@@ -1,0 +1,17 @@
+{
+  "name": "Little Acres — a Proovit game",
+  "short_name": "Little Acres",
+  "description": "Run a small farm park, care for the animals, and watch it grow. Free and open source.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#bfe3f2",
+  "theme_color": "#7fb069",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

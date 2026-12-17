@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-site/
+coverage/
+*.local
+
+# Python and Blender scratch
+__pycache__/
+*.pyc
+*.blend1
+*.patch
+
+# Screenshots dropped at the repository root while testing
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
+# Secrets and keys
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+*.p12
+
+# Editor and OS files
+.DS_Store
+.vscode/
+.idea/

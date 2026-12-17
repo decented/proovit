@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Safety &amp; privacy — Little Acres</title>
+<meta name="description" content="How Little Acres protects children: no data collection by Proovit, no accounts, no ads, no in-app purchases, no dark patterns, optional AI extras that stay off unless a grown-up adds their own key, and one thing about spoken labels worth knowing — with the full detail a parent, teacher or DPO would want.">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<nav class="site-nav" aria-label="Main">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
+      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
+    </a>
+    <a class="nav-link" href="../guide/">User guide</a>
+    <a class="nav-link" href="../parents/">Parents</a>
+    <a class="nav-link" href="../home-education/">Home education</a>
+    <a class="nav-link" href="../schools/">Schools</a>
+    <a class="nav-link" href="../worlds/">Worlds</a>
+    <a class="nav-link" href="./" aria-current="page">Safety &amp; privacy</a>
+    <a class="btn btn-primary btn-small" href="../play/">Play free</a>
+  </div>
+</nav>
+
+<header class="page-hero">
+  <div class="wrap">
+    <p class="eyebrow">Safety &amp; privacy</p>
+    <h1>The safest data is data that doesn't exist</h1>
+    <p class="lede">Most children's software protects data by policy. Little Acres protects it by architecture: there are no accounts, no Proovit servers and no telemetry, so there is nothing for us to breach, sell, subpoena or apologise for. There is one optional exception, which stays off until a grown-up switches it on, and it is described in full below. This page is the whole picture &mdash; including the parts you should still think about.</p>
+  </div>
+</header>
+
+<main>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Privacy</p>
+      <h2>What we collect: nothing</h2>
+      <div class="card-grid">
+        <div class="card">
+          <h3>No accounts, no identity</h3>
+          <p>No sign-up, no email, no password, no age gate asking for a birthday. A keeper's name is whatever the child types, stored only on the device, meaningful only to your family.</p>
+        </div>
+        <div class="card">
+          <h3>Almost nothing leaves the device</h3>
+          <p>Farms, learning history, settings &mdash; everything lives in the browser's storage on your device. After the first load the game itself runs offline, which you can verify by playing it in aeroplane mode. Two things can send words off the device, and neither goes to Proovit: the optional AI extras, which are off until a grown-up adds their own key (see <a href="#ai-extras">Optional AI extras</a> below), and the spoken labels on a device with no built-in voice (see <a href="#voice">Spoken labels</a> below).</p>
+        </div>
+        <div class="card">
+          <h3>No analytics, no partners</h3>
+          <p>No usage tracking, no crash reporting, no advertising SDKs, no fonts or scripts fetched from other companies, no cookies used for anything but the game itself. There is no &ldquo;data we share with partners&rdquo; section because Proovit has no partners. If a household turns on the optional AI extras, it talks to the AI provider it chose directly, with its own key; Proovit is not in the middle. On a device with no built-in voice, the browser's maker may receive the words it reads aloud (see <a href="#voice">Spoken labels</a>).</p>
+        </div>
+        <div class="card">
+          <h3>Verifiable, not just promised</h3>
+          <p>The entire game is open source under the MIT licence, and <a href="https://github.com/decented/proovit">the code is on GitHub</a>. Any parent, teacher, DPO or journalist can read it &mdash; or ask someone technical to &mdash; and confirm every claim on this page. Trust backed by inspection beats trust backed by a policy PDF.</p>
+        </div>
+      </div>
+      <div class="callout callout-meadow">
+        <h3>For schools and DPOs</h3>
+        <p>Because no personal data reaches Proovit, deploying Little Acres does not create a data-sharing relationship with Proovit: there is no processor agreement to sign because no processing happens on our side. Pupil data protection reduces to your existing device policies, as long as the optional AI extras (below) stay off, which is how the game ships, and as long as the devices have a built-in voice or <em>Read things out loud</em> is off (see <a href="#voice">Spoken labels</a>). If a grown-up does switch the extras on, game lines to be read aloud, or hint text and a one-word mastery tier, go to the AI provider they chose, under that household's own account and the provider's own terms; for a school that is a decision for you, and the simple answer is to leave the extras off. One more operational fact: progress is stored per device and per browser profile, so wiping a device or clearing site data erases its farms.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep" id="ai-extras">
+    <div class="wrap">
+      <p class="eyebrow">Optional AI extras</p>
+      <h2>Optional AI extras (off by default)</h2>
+      <p class="lede measure">The game plays fully without any of this. Two small extras exist for grown-ups who want them, and they are the one place where the game itself sends anything to a company you chose. Here is exactly what they do.</p>
+      <div class="card-grid">
+        <div class="card">
+          <h3>Off until a grown-up adds a key</h3>
+          <p>Both extras live in the grown-ups' area, behind the PIN. Nothing is switched on, and nothing is sent, until a grown-up pastes in their own key from an AI provider (the settings screen offers OpenAI or Groq) and turns an extra on. The one exception is the Test button, which sends a one-word &ldquo;Hello&rdquo; with the key to check it works; it carries nothing about a child. The key is stored only on that device, and the game sends it only to the provider it belongs to.</p>
+        </div>
+        <div class="card">
+          <h3>Better voice</h3>
+          <p>Sends the game's own lines, as they would be read aloud, to the provider so they can be spoken in a more natural voice. A line can include a name that you or your child chose, such as an animal's. Nothing your child says is sent, and nothing they type is sent except a name they gave an animal, if a line mentions it. The audio that comes back is kept on the device so each line is fetched once.</p>
+        </div>
+        <div class="card">
+          <h3>Spoken hints</h3>
+          <p>When a child is given a hint, sends the wording of that hint (which can mention the numbers and items in the task) and one word for the child's mastery tier, meaning how well they are doing on that skill, to the provider, which words the hint again in plain language. No recording goes with it. The game checks the reply and rejects any that states the answer.</p>
+        </div>
+        <div class="card">
+          <h3>Who sees it</h3>
+          <p>Only the provider the grown-up chose, under the grown-up's own account and the provider's own terms and privacy policy. Nothing goes to Proovit, which has no servers to send it to. Turning an extra off stops anything being sent; &ldquo;Forget this key&rdquo; removes the key from the device.</p>
+        </div>
+      </div>
+      <p style="margin-top:1rem;">Two further features, a typed &ldquo;ask Pip&rdquo; question box and a push-to-talk reply, exist in the source code but are not connected to anything in the game and cannot be switched on. They are described here so that nobody reading the code mistakes them for a live data flow; if they are ever connected, this page will change first.</p>
+    </div>
+  </section>
+
+  <section class="section" id="voice">
+    <div class="wrap">
+      <p class="eyebrow">Spoken labels</p>
+      <h2>Reading aloud, and the device's own voice</h2>
+      <p class="lede measure">Spoken labels use your device's own voice. If a device has no built-in English voice, the browser may use its maker's online voice service instead, which then receives the words being read. Turning off <em>Read things out loud</em> in Settings avoids this.</p>
+      <p>This is the browser's own speech feature, not something Proovit adds, and it only matters on a device that has no English voice installed. A voice that comes with the device keeps the words on the device. The same switch also stops the hold-to-hear reading.</p>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <p class="eyebrow">Wellbeing</p>
+      <h2>The manipulation that isn't in here</h2>
+      <p class="lede measure">The attention tricks that make children's apps profitable are banned in Little Acres &mdash; not by editorial restraint, but by an ethics layer in the code that every piece of content passes through.</p>
+      <div class="split">
+        <ul class="cross-list">
+          <li><strong>No timers</strong> &mdash; nothing on screen ever counts down or hurries a child</li>
+          <li><strong>No streaks or daily rewards</strong> &mdash; missing a day costs nothing and is never mentioned</li>
+          <li><strong>No notifications or re-engagement</strong> &mdash; the game never calls your child back; banned phrases include &ldquo;missed you&rdquo; and &ldquo;hurry&rdquo;</li>
+          <li><strong>No random rewards or loot boxes</strong> &mdash; every reward is predictable and earned</li>
+        </ul>
+        <ul class="cross-list">
+          <li><strong>No leaderboards or social comparison</strong> &mdash; no child is ranked against another</li>
+          <li><strong>No guilt</strong> &mdash; no sad animals, no wilting anything; the farm rests when the child does</li>
+          <li><strong>No &ldquo;wrong!&rdquo;</strong> &mdash; feedback describes the arrangement, never judges the child; red is never used for feedback</li>
+          <li><strong>No identity praise</strong> &mdash; &ldquo;three each &mdash; everyone's fed&rdquo;, not &ldquo;you're a genius!&rdquo;; effort and method over labels</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Money</p>
+      <h2>Real money and children: the rules</h2>
+      <p class="lede measure">Real money near a children's product is a child-safety question before it is a business one, so the refusals are stated here alongside the others.</p>
+      <ul class="tick-list">
+        <li><strong>No in-app purchases, ever.</strong> The game is complete and free; nothing playable, cosmetic or otherwise is sold for real money.</li>
+        <li><strong>No card details.</strong> The game collects and holds no payment information; the current settle-up rails are placeholders that say so on their face.</li>
+        <li><strong>Nothing is taken automatically.</strong> No subscriptions, no auto-renewals, no silent balances.</li>
+        <li><strong>The pocket-money feature stays in your household.</strong> If a family switches it on, the amount is set by the grown-up, paid by the household to its own child, and never touches Proovit.</li>
+        <li><strong>Supporting the project is value-for-value.</strong> The box opens empty, suggests no figure, and names time and talent alongside money. Giving nothing has no consequence of any kind &mdash; zero leaves a household in exactly the same place as everything.</li>
+        <li><strong>No spending pressure on a child, ever.</strong> Our ask lives in the grown-ups' area, behind the PIN, addressed to adults.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <p class="eyebrow">Accessibility</p>
+      <h2>A floor, not a feature list</h2>
+      <p class="lede measure">These hold on every screen, always &mdash; they are the build's acceptance criteria, not optional extras:</p>
+      <div class="split">
+        <ul class="tick-list">
+          <li>Audio on every label and instruction; press-and-hold reads anything aloud</li>
+          <li>Touch targets at least 48px, defaulting larger</li>
+          <li>Text contrast at least 4.5:1; adjustable text size; easier-reading mode</li>
+          <li>Every icon labelled; every action reachable by keyboard</li>
+        </ul>
+        <ul class="tick-list">
+          <li>Reduced-motion mode that keeps every meaning</li>
+          <li>No flashing content, ever; no colour-only signals</li>
+          <li>Captions for meaningful sounds</li>
+          <li>Tap-to-place everywhere dragging exists</li>
+        </ul>
+      </div>
+      <p style="margin-top:1rem;">Just as important is what the adaptive engine is forbidden to conclude: <strong>needing access support is never read as weak maths.</strong> Slow responses never lower a child's estimated understanding, and using an easier input mode never lowers what the maths asks of them.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Being straight with you</p>
+      <h2>What a careful adult should still consider</h2>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">!</div>
+        <div><h3>Local-only storage cuts both ways</h3><p>The reason your child's data can't leak from us is that it stays on the device &mdash; which also means clearing the browser's site data deletes the farm permanently, and progress doesn't follow a child between devices yet. An optional, family-controlled sync is planned and will never become a requirement.</p></div>
+      </div>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">!</div>
+        <div><h3>A browser is a browser</h3><p>Nothing in the child's play links out, and there is no chat, no user-generated content and no way to meet strangers. The grown-ups' area does link to the official curriculum documents, which open in a new tab. The game runs inside a browser, and the rest of the internet is one address bar away &mdash; your device's ordinary parental controls still matter. Installing it as an app gives it its own window without browser controls, which many families prefer.</p></div>
+      </div>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">!</div>
+        <div><h3>Independent review is welcome</h3><p>These claims are checkable in the source code, and we'd rather be checked than believed. If you find anything that contradicts this page, that is a serious bug &mdash; <a href="https://github.com/decented/proovit/security/advisories/new">report it privately</a> (or <a href="https://github.com/decented/proovit/issues">open an issue</a> if it is not sensitive) and it will be treated as one.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-meadow">
+    <div class="wrap" style="text-align:center;">
+      <h2>Questions we haven't answered?</h2>
+      <p class="lede" style="margin-left:auto; margin-right:auto; max-width:40rem;">The user guide covers the game itself in detail, and the project's <a href="https://github.com/decented/proovit/blob/main/research/vision-and-roadmap.md">research and roadmap</a> are public &mdash; including the honest register of what isn't finished.</p>
+      <div style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap; margin-top:1.5rem;">
+        <a class="btn btn-primary" href="../guide/">Read the user guide</a>
+        <a class="btn btn-quiet" href="../play/" style="border-color:#fdf9ef; color:#fdf9ef;">Play Little Acres</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <h3>Little Acres</h3>
+      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+    </div>
+    <div>
+      <h3>Explore</h3>
+      <ul>
+        <li><a href="../guide/">User guide</a></li>
+        <li><a href="../worlds/">The six worlds</a></li>
+        <li><a href="./">Safety &amp; privacy</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>For you</h3>
+      <ul>
+        <li><a href="../parents/">Parents</a></li>
+        <li><a href="../home-education/">Home educators</a></li>
+        <li><a href="../schools/">Schools</a></li>
+      </ul>
+    </div>
+    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings.</p>
+  </div>
+</footer>
+
+</body>
+</html>

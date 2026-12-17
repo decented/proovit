@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>For schools — Little Acres</title>
+<meta name="description" content="Little Acres for schools: no per-pupil subscription, no accounts, no child data collected. Runs on Chromebooks and tablets, deploys from any static server, a school portal, or a USB stick.">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<nav class="site-nav" aria-label="Main">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
+      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
+    </a>
+    <a class="nav-link" href="../guide/">User guide</a>
+    <a class="nav-link" href="../parents/">Parents</a>
+    <a class="nav-link" href="../home-education/">Home education</a>
+    <a class="nav-link" href="./" aria-current="page">Schools</a>
+    <a class="nav-link" href="../worlds/">Worlds</a>
+    <a class="nav-link" href="../safety/">Safety &amp; privacy</a>
+    <a class="btn btn-primary btn-small" href="../play/">Play free</a>
+  </div>
+</nav>
+
+<header class="page-hero">
+  <div class="wrap">
+    <p class="eyebrow">For schools</p>
+    <h1>Mastery maths practice with a budget line of zero</h1>
+    <p class="lede">About one in four children leaves primary school below the expected standard in maths (<a href="https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-2-attainment-national-headlines/2024-25">DfE key stage 2 statistics</a>), and the tools built to help charge by the pupil, by the year. Little Acres is free for every school, for ever &mdash; open source, offline-capable, and built SEN-first. This page covers the three things schools actually need to know: cost, data, and deployment.</p>
+  </div>
+</header>
+
+<main>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">The short version</p>
+      <h2>Three answers before you ask</h2>
+      <div class="card-grid">
+        <div class="card">
+          <span class="chip chip-live">Cost</span>
+          <h3>&pound;0, with no catch to find</h3>
+          <p>No per-pupil licence, no school tier, no renewal, no &ldquo;free for teachers, paid for classes&rdquo;. MIT-licensed open source: the same complete game for every school, funded by voluntary value-for-value support and never by fees. If it saves you a subscription, that money can go where you need it.</p>
+        </div>
+        <div class="card">
+          <span class="chip chip-live">Data</span>
+          <h3>No child data is collected. None.</h3>
+          <p>No accounts, no sign-ups, no email addresses, no analytics, no cloud. Everything stays in the browser on the device it happens on and is never transmitted to us. There is no data processor relationship with Proovit to paper, because we process nothing. Two things can send words off the device, neither of them to us. The game has optional AI extras, off by default and switched on only by a grown-up adding their own key; if they are on, game lines to be read aloud, or hint text and a one-word mastery tier, go to that provider, so for a school the simple answer is to leave them off (<a href="../safety/#ai-extras">details</a>). And spoken labels use the device's own voice: if a device has no built-in English voice, the browser may use its maker's online voice service, which then receives the words being read. Turning off <em>Read things out loud</em> in Settings avoids it (<a href="../safety/#voice">details</a>).</p>
+        </div>
+        <div class="card">
+          <span class="chip chip-live">Deployment</span>
+          <h3>It's a static web page</h3>
+          <p>The whole game is a bundle of static files. Serve it from anything &mdash; your existing school portal or VLE, an internal server, GitHub Pages, even a USB stick &mdash; and it installs as an app on Chromebooks and tablets, then plays fully offline. No backend, no maintenance contract, nothing to patch on a schedule.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <div class="split">
+        <div>
+          <p class="eyebrow">The pedagogy</p>
+          <h2>What's actually inside</h2>
+          <p>Beneath a calm farm world sits a serious engine, built from the research literature and unusually open about it:</p>
+          <ul class="tick-list" style="margin-top:1rem;">
+            <li><strong>Mastery sequencing:</strong> a prerequisite graph gates every fact behind the concepts beneath it &mdash; an approach the Education Endowment Foundation's <a href="https://educationendowmentfoundation.org.uk/education-evidence/teaching-learning-toolkit/mastery-learning">toolkit</a> rates as effective.</li>
+            <li><strong>Spaced retrieval:</strong> a scheduler returns each fact just before it fades, building durable fluency across the tables to 12&nbsp;&times;&nbsp;12 without a single timed test.</li>
+            <li><strong>Misconception diagnosis:</strong> common error patterns are recognised and answered with the right representation, not a red cross.</li>
+            <li><strong>CPA throughout:</strong> concrete manipulatives (arrays, tens frames, number tracks, balance scales) fade to abstract forms as each idea becomes secure.</li>
+            <li><strong>No anxiety machinery:</strong> no timers, no leaderboards, no streaks, no public scores &mdash; the pressure features the incumbents lean on are banned here in code.</li>
+          </ul>
+        </div>
+        <figure>
+          <img class="shot" src="../assets/shots/sharing.png" alt="A feeding task sharing grain between six named chickens" loading="lazy" width="1280" height="800">
+          <figcaption>Multiplication as equal groups &mdash; the model first, the fact when it's ready.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Inclusion</p>
+      <h2>SEN-first is the design, not a mode</h2>
+      <p class="lede measure">Little Acres was designed from the start for the children other tools quietly fail, and the floor is non-negotiable in every screen:</p>
+      <div class="split">
+        <ul class="tick-list">
+          <li>Audio on every label and prompt &mdash; press and hold to hear anything; readers are never assumed</li>
+          <li>Large touch targets (48px minimum), uncluttered trays, one thing at a time</li>
+          <li>Adjustable text size, easier-reading mode, reduced motion, no flashing ever</li>
+          <li>Full keyboard operability and switch-friendly tap-to-place as alternatives to dragging</li>
+        </ul>
+        <ul class="tick-list">
+          <li>No visible timers &mdash; processing speed is never confused with understanding</li>
+          <li>Slower answers are never penalised by the learner model; access difficulty is treated as its own explanation, not as maths failure</li>
+          <li>Support never looks like a special version &mdash; no child is visibly singled out</li>
+          <li>Anonymous by architecture: no names, no photos, and nothing for us to safeguard off-device</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <p class="eyebrow">Practicalities</p>
+      <h2>Running it in a classroom</h2>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">1</div>
+        <div><h3>Point devices at the page</h3><p>Use the hosted address, or ask your IT support to drop the static bundle onto the school portal or an internal server &mdash; it's an ordinary folder of files with no server-side component. On a Chromebook it installs as an app in two clicks and then works without connectivity.</p></div>
+      </div>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">2</div>
+        <div><h3>One keeper per child, per device</h3><p>Children create a keeper with any name &mdash; first names, initials or farm aliases all work, and the name never leaves the device. Profiles keep each child's farm and learning model separate. The practical consequence: a child should use the same device each time, since progress lives on the device.</p></div>
+      </div>
+      <div class="chore-card">
+        <div class="chore-icon" aria-hidden="true">3</div>
+        <div><h3>Ten to fifteen minutes is a session</h3><p>One farm day fits a registration slot, an intervention window or an early-finisher moment. The game saves continuously, so ending a session mid-day loses nothing.</p></div>
+      </div>
+      <div class="honesty">
+        <p><strong>Shared-device group practice.</strong> In Grown-ups, open “Co-op and school group on this device”. Tick existing keepers or enter new aliases one per line, choose a number-bond set or times table and save. The first suitable job each farm morning uses this focus for seven days. Print the group note for individual examples and a next teaching step. Each device holds its own group. <a href="field-notes/">Pilot instructions and printable observations</a>.</p><p>For an individual pupil, open “Maths coverage” in Grown-ups. Filter the farm activities by England year reference or print a times table with separate multiplication and division observations. Groups and reports stay on the device. Each printed practice map includes links to the relevant England maths objectives. Physical classroom devices and delayed learning still need a partner trial.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-meadow">
+    <div class="wrap" style="text-align:center;">
+      <h2>Judge it the fast way</h2>
+      <p class="lede" style="margin-left:auto; margin-right:auto; max-width:40rem;">Open it on a school Chromebook, play one farm day yourself, and read the safety page with your DPO hat on. Twenty minutes, total, and no forms &mdash; because there's nothing to sign up for.</p>
+      <div style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap; margin-top:1.5rem;">
+        <a class="btn btn-primary" href="../play/">Open Little Acres</a>
+        <a class="btn btn-quiet" href="../safety/" style="border-color:#fdf9ef; color:#fdf9ef;">Read safety &amp; privacy</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <h3>Little Acres</h3>
+      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+    </div>
+    <div>
+      <h3>Explore</h3>
+      <ul>
+        <li><a href="../guide/">User guide</a></li>
+        <li><a href="../worlds/">The six worlds</a></li>
+        <li><a href="../safety/">Safety &amp; privacy</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>For you</h3>
+      <ul>
+        <li><a href="../parents/">Parents</a></li>
+        <li><a href="../home-education/">Home educators</a></li>
+        <li><a href="./">Schools</a></li>
+      </ul>
+    </div>
+    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings.</p>
+  </div>
+</footer>
+
+</body>
+</html>

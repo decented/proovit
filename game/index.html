@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#7fb069" />
+    <meta name="description" content="Little Acres — run a small farm park, care for the animals, and watch it grow. A free, open-source Proovit game." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>Little Acres</title>
+    <style>
+      /* The front door before the game has loaded (N-75): the same gate picture
+         and name board the welcome screen draws, so the first paint is the farm,
+         never a blank page. Colours mirror feel.palette (meadow, meadowDark, uiDoorAction,
+         barnRoof, uiPanel). It sits outside #app, so it stays up while the game
+         clears #app and loads; the welcome screen takes it down once it is drawn. */
+      html, body { margin: 0; height: 100%; background: #7fb069; }
+      .la-boot { position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; overflow: hidden;
+        background: linear-gradient(180deg, #7fb069 0, #5e8c4f 100%);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+      .la-boot picture { display: block; width: 100%; height: min(82vw, 46vh); flex: 0 0 auto; }
+      .la-boot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
+      .la-boot__sign { position: relative; display: flex; flex-direction: column; align-items: center;
+        width: min(460px, calc(100% - 24px)); margin: -30px auto 0; }
+      .la-boot__mark { display: flex; align-items: center; justify-content: center; gap: 12px; width: 88%; box-sizing: border-box;
+        padding: 8px 14px; border-radius: 14px; background: #b3503e; color: #fdf9ef;
+        border-top: 6px solid #fdf9ef; border-bottom: 6px solid #fdf9ef; box-shadow: 0 5px 0 #8f4436, 0 10px 22px rgb(0 0 0 / 0.22);
+        font-size: clamp(28.8px, 4.2vw, 39.6px); line-height: 1.1; font-weight: 800; text-shadow: 0 2px 0 #8f4436; }
+      .la-boot__mark svg { width: 18px; height: 16px; fill: #fdf9ef; flex: 0 0 auto; }
+      .la-boot__dots { display: flex; gap: 10px; margin-top: 18px; padding: 8px 12px; border-radius: 999px; background: rgb(47 58 52 / 0.3); }
+      .la-boot__dots span { width: 12px; height: 12px; border-radius: 50%; background: #fdf9ef; opacity: 0.5;
+        animation: la-boot-dot 1.2s ease-in-out infinite; }
+      .la-boot__dots span:nth-child(2) { animation-delay: 0.2s; }
+      .la-boot__dots span:nth-child(3) { animation-delay: 0.4s; }
+      @keyframes la-boot-dot { 50% { opacity: 1; } }
+      @media (min-width: 720px) and (min-aspect-ratio: 1/1) {
+        .la-boot { display: block; }
+        .la-boot picture { position: absolute; inset: 0; height: auto; }
+        .la-boot img { object-position: 24% 60%; }
+        .la-boot__sign { position: absolute; top: 0; bottom: 0; right: max(24px, 4vw); width: min(460px, 44vw);
+          margin: 0; justify-content: center; }
+      }
+      @media (prefers-reduced-motion: reduce) { .la-boot__dots span { animation: none; opacity: 0.8; } }
+    </style>
+    <noscript><style>#la-boot { display: none; }</style></noscript>
+  </head>
+  <body>
+    <div id="la-boot" class="la-boot" aria-hidden="true">
+      <picture>
+        <source media="(min-width: 720px) and (min-aspect-ratio: 1/1)" srcset="/src/app/shell/art/hero-wide.webp" />
+        <img src="/src/app/shell/art/hero-phone.webp" alt="" fetchpriority="high" />
+      </picture>
+      <div class="la-boot__sign">
+        <div class="la-boot__mark"><svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg>Little Acres<svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg></div>
+        <div class="la-boot__dots"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+    <div id="app">
+      <noscript>Little Acres needs JavaScript to run.</noscript>
+    </div>
+    <script>
+      /* If the game's script never arrives, take the splash down and say so,
+         rather than leave a loading picture up for ever. The error event is
+         the definite failure; the timer is the backstop for a request that
+         hangs, and it only counts while main.ts has not yet run (main.ts sets
+         data-la-started as its first act), so a slow load that is still
+         working keeps its splash until the app removes it. */
+      var LA_BOOT_TIMEOUT_MS = 45000;
+      function laBootFailed() {
+        var boot = document.getElementById('la-boot');
+        if (!boot || document.documentElement.hasAttribute('data-la-started')) return;
+        boot.remove();
+        var app = document.getElementById('app');
+        if (app) {
+          app.textContent = 'Little Acres could not start. Please check your connection and reload the page.';
+          app.style.cssText = 'margin:24px auto;max-width:28em;padding:16px;border-radius:12px;background:#fdf9ef;color:#2f3a34;font:18px/1.5 system-ui,sans-serif';
+        }
+      }
+      setTimeout(laBootFailed, LA_BOOT_TIMEOUT_MS);
+    </script>
+    <script type="module" src="/src/app/main.ts" onerror="laBootFailed()"></script>
+  </body>
+</html>

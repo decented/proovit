@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Little Acres app icon: sky, sun, meadow hill, red barn -->
+  <rect width="512" height="512" rx="96" fill="#bfe3f2"/>
+  <circle cx="392" cy="120" r="52" fill="#ffd97a"/>
+  <path d="M0 340 Q128 268 256 316 Q384 364 512 300 L512 512 L0 512 Z" fill="#7fb069"/>
+  <path d="M0 396 Q160 340 300 388 Q420 428 512 392 L512 512 L0 512 Z" fill="#5e8c4f"/>
+  <g>
+    <rect x="150" y="256" width="180" height="140" fill="#c65d4a"/>
+    <path d="M132 262 L240 176 L348 262 Z" fill="#8f4436"/>
+    <rect x="216" y="312" width="48" height="84" rx="6" fill="#8f4436"/>
+    <rect x="228" y="200" width="24" height="36" fill="#fdf9ef" opacity="0.9" rx="4"/>
+  </g>
+  <ellipse cx="404" cy="424" rx="34" ry="26" fill="#e9dcc3"/>
+  <circle cx="428" cy="404" r="15" fill="#e9dcc3"/>
+  <circle cx="433" cy="401" r="2.6" fill="#2f3a34"/>
+  <path d="M420 392 l-6 -12 l10 4 Z" fill="#8b6f52"/>
+</svg>

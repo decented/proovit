@@ -1,0 +1,37 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Copyright (c) 2026 The Proovit contributors
+
+This licence applies to the following material in this repository:
+
+  - art and images: the sculpted model data in game/src/world/sculpt/data/,
+    the pictures in game/src/**/art/, game/public/icons/, game/docs/art-review/
+    and site/assets/shots/;
+  - writing: everything in research/, everything in site/ (the page text), and
+    the documents in game/docs/.
+
+Code is not covered by this licence. It is MIT licensed: see LICENSE.
+
+You are free to:
+
+  Share: copy and redistribute the material in any medium or format, for any
+  purpose, even commercially.
+
+  Adapt: remix, transform, and build upon the material for any purpose, even
+  commercially.
+
+Under the following terms:
+
+  Attribution: you must give appropriate credit (for example "Little Acres,
+  by The Proovit contributors"), provide a link to the licence, and indicate
+  if changes were made. You may do so in any reasonable manner, but not in any
+  way that suggests the licensor endorses you or your use.
+
+  No additional restrictions: you may not apply legal terms or technological
+  measures that legally restrict others from doing anything the licence
+  permits.
+
+The full legal text of the licence is at:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+This summary is not a substitute for the licence text.

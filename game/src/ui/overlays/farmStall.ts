@@ -1,0 +1,92 @@
+/**
+ * The egg stall front — where the morning's basket becomes money.
+ *
+ * This panel is the DECISION, not the maths: countable eggs (never just a
+ * numeral), today's price on the board, and one action. Pressing it steps
+ * into the sale itself, which the orchestrator mounts as an ordinary in-world
+ * task — the same way every other maths moment on this farm is played, and
+ * the reason this panel deliberately has no task slot of its own to be
+ * covered up by one.
+ *
+ * Leaving without selling is always safe — the basket keeps until tomorrow.
+ */
+
+import type { CurrencyDef } from '@core/types';
+import type { AudioPromptService } from '@core/ports';
+import { h, iconLabel, button, overlay } from './dom';
+import { itemArt } from '@ui/minigames/shared/item-art';
+
+export interface FarmStallDeps {
+  eggs: number;
+  pricePerEggMinor: number;
+  currency: CurrencyDef;
+  audio: AudioPromptService;
+  /** Step into the sale — the maths, then the money. */
+  onSell: () => void;
+  /** Leaving keeps the basket — nothing is lost by walking away. */
+  onExit: () => void;
+}
+
+export interface FarmStallApi {
+  el: HTMLElement;
+  destroy(): void;
+}
+
+/** How many eggs are drawn before the basket switches to a counted row. */
+const MAX_DRAWN_EGGS = 24;
+
+export function createFarmStall(deps: FarmStallDeps): FarmStallApi {
+  const parts = overlay({
+    titleKey: 'stall.title',
+    audio: deps.audio,
+    onExit: deps.onExit,
+    wide: true,
+  });
+
+  // ——— The basket, countable ———
+  parts.body.appendChild(
+    iconLabel({
+      key: 'stall.basket',
+      slots: { count: deps.eggs },
+      audio: deps.audio,
+      tag: 'p',
+    }),
+  );
+  const basket = h('div', 'la-stall-basket');
+  basket.setAttribute('role', 'img');
+  basket.setAttribute('aria-label', `${deps.eggs}`);
+  for (let i = 0; i < Math.min(deps.eggs, MAX_DRAWN_EGGS); i++) {
+    basket.insertAdjacentHTML('beforeend', itemArt('egg', { size: 28 }));
+  }
+  parts.body.appendChild(basket);
+
+  // ——— Today's price board ———
+  parts.body.appendChild(
+    iconLabel({
+      key: 'stall.price',
+      slots: { price: deps.currency.format(deps.pricePerEggMinor) },
+      audio: deps.audio,
+      tag: 'p',
+    }),
+  );
+
+  // Own row: an IconLabel paragraph is inline-flex, so a bare button after
+  // one sits beside the sentence instead of under it.
+  const actions = h('div', 'la-row');
+  actions.appendChild(
+    button({
+      key: 'stall.action.sell',
+      kind: 'primary',
+      audio: deps.audio,
+      onPress: deps.onSell,
+    }),
+  );
+  parts.body.appendChild(actions);
+
+  return {
+    el: parts.root,
+    destroy() {
+      parts.root.remove();
+    },
+  };
+}

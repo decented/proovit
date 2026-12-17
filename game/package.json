@@ -1,0 +1,45 @@
+{
+  "name": "little-acres",
+  "description": "Little Acres: a gentle 3D farm-park game with an adaptive maths engine inside, the first world of Proovit.",
+  "private": true,
+  "author": "The Proovit contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/decented/proovit.git",
+    "directory": "game"
+  },
+  "homepage": "https://github.com/decented/proovit",
+  "bugs": {
+    "url": "https://github.com/decented/proovit/issues"
+  },
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/build-sw-manifest.mjs",
+    "build:site": "npm run build && node scripts/build-site.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:pace": "SIM_SEEDS=16 vitest run tests/progression-sim.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:play": "npm run build:site && node scripts/playtest.mjs"
+  },
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "@types/three": "^0.185.3",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^30.0.1",
+    "playwright-core": "1.65.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.0",
+    "vitest": "^4.1.10"
+  }
+}
