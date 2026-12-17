@@ -60,6 +60,7 @@ things out loud" in Settings avoids this.
 | Code (`game/src`, `game/scripts`, the scripts in `game/art`, `site/assets/site.css`) | MIT, see [`LICENSE`](LICENSE) (and [`game/LICENSE`](game/LICENSE)) |
 | Art and images (the sculpted models, icons, screenshots and hero images) | CC BY 4.0, see [`LICENSE-CONTENT`](LICENSE-CONTENT) |
 | Writing (`research/`, the text of `site/`, `game/docs/`) | CC BY 4.0, see [`LICENSE-CONTENT`](LICENSE-CONTENT) |
+| Everything else (tests, build and config files, HTML entry points, the service worker) | MIT, see [`LICENSE`](LICENSE) |
 
 All the art is generated from the scripts in `game/art`; no outside artwork
 is used. The AI transport code is ported from
