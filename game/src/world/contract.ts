@@ -19,6 +19,8 @@ export type InteractableId =
   | 'guinea-bench'
   | 'rabbit-bench'
   | 'path-litter'
+  | `scrap:${import('@core/session/paths').ScrapId}`
+  | `visitor:${string}`
   | 'egg-counter'
   | 'picnic'
   | 'valuebox'
@@ -43,7 +45,8 @@ export type InteractableId =
 export type FrameScene = 'farm' | 'room' | 'visitors';
 
 export interface WorldEvents {
-  onLitterDrop(id: import('@core/session/paths').ScrapId): void;
+  onLitterDrop(id: import('@core/session/paths').ScrapId, site: import('@core/session/paths').DropSite): void;
+  onScrapOwnerLeft(): void;
   onStallCollection(): void;
   /** Keeper arrived within interaction range of something (or left: null). */
   onProximity(target: InteractableId | null): void;

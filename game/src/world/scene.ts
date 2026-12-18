@@ -706,6 +706,8 @@ export function buildFarmScene(plan = fullFarm, initialTier: 'high' | 'low' = 'h
       stall.sun.visible = project?.sign === 'sun'
       stall.clover.visible = project?.sign === 'clover'
       stall.carton.visible = project?.stage === 'stocked'
+      stall.half.visible = project?.boxSize !== 12
+      stall.dozen.visible = project?.boxSize === 12
     },
     setExpansionBuilt,
     applyGrassTier,

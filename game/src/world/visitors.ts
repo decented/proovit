@@ -7,7 +7,9 @@
  * little coin arc into the value box on the way.
  */
 
-import { scraps, type ScrapId } from '@core/session/paths'
+import type { EggBox } from '@core/economy/produce'
+import { scrapModel } from './pathSweep'
+import { scraps, type ScrapId, type DropSite } from '@core/session/paths'
 import * as THREE from 'three'
 import { releaseSculpts } from './sculpt'
 import { createRng } from '@core/rng'
@@ -103,7 +105,7 @@ class VisitorActor {
   /** Set at settlement: seconds until this visitor starts leaving. */
   leaveDelay = 0
   private coinDropped = false
-  private carryingCarton = false
+  private carryingCarton?: EggBox
   private paths: ReturnType<typeof visitorRoutes>
   private route: readonly Pt[]
   /** This visitor as a solid body: the keeper and other visitors walk round it. */
@@ -114,11 +116,34 @@ class VisitorActor {
   private exitStart: Pt = { x: 0, z: 0 }
   private readonly giveWay = newGiveWayState()
 
-  /** Which arrival party this visitor came in with — they leave with it too. */
   scrap?: ScrapId
+  private walkedAfterStop = 0
+  private waitForKeeper = 0
+
+  waitBriefly(): void { this.waitForKeeper = 6 }
+
+  reply(accepted?: ScrapId): void {
+    this.waitForKeeper = 1.2
+    if (!accepted) return
+    const piece = scrapModel(accepted)
+    piece.position.fromArray(this.rig.hand)
+    this.rig.foreR.add(piece)
+    this.rig.motion.carrying = true
+  }
+
+  // Distance on the tour, never time queued or crossing the entrance.
+  takeDrop(step: number): ScrapId | undefined {
+    if (!this.scrap || !this.stopsVisited || this.mode !== 'pottering' || step <= 0) return
+    this.walkedAfterStop += step
+    if (this.walkedAfterStop < .65 + scraps.indexOf(this.scrap) * 1.1) return
+    const id = this.scrap
+    this.scrap = undefined
+    return id
+  }
+  /** Which arrival party this visitor came in with — they leave with it too. */
   readonly partyId: number
 
-  constructor(readonly visitorId: string, private readonly seed: number, partyId = 0, child?: boolean, private collect?: () => boolean, private readonly pickupOnly = false, partyMember = 0, partySize = 1, paths = visitorRoutes(starterPlan)) {
+  constructor(readonly visitorId: string, private readonly seed: number, partyId = 0, child?: boolean, private collect?: () => EggBox | false, private readonly pickupOnly = false, partyMember = 0, partySize = 1, paths = visitorRoutes(starterPlan)) {
     this.rng = createRng(seed, visitorId)
     this.paths = paths
     this.route = collect ? this.paths.collection : this.paths.loop
@@ -143,13 +168,13 @@ class VisitorActor {
   }
 
   /** Change the scenery under a live party without admitting or paying it twice. */
-  resume(paths: ReturnType<typeof visitorRoutes>, collect: () => boolean): void {
+  resume(paths: ReturnType<typeof visitorRoutes>, collect: () => EggBox | false): void {
     const old = this.route
     this.paths = paths
     if (this.collect) this.collect = collect
     this.route = this.collect ? paths.collection : paths.loop
     this.rig = buildVisitor(this.seed, this.rig.child)
-    if (this.carryingCarton) this.addCarton()
+    if (this.carryingCarton) this.addCarton(this.carryingCarton)
 
     // The office and entrance never move. A party on an unchanged route
     // keeps its exact place, including a queue at the box or door.
@@ -193,11 +218,11 @@ class VisitorActor {
     this.rig.root.rotation.y = this.yaw
   }
 
-  private addCarton(): void {
-    const carton = eggCarton()
-    carton.position.set(0.22, 0.85, 0.3)
+  private addCarton(size: EggBox): void {
+    const carton = eggCarton(size)
+    carton.position.set(size === 12 ? 0 : .22, .85, .3)
     this.rig.root.add(carton)
-    this.carryingCarton = true
+    this.carryingCarton = size
   }
 
   private targetPoint(): Pt {
@@ -235,6 +260,10 @@ class VisitorActor {
     reducedMotion: boolean,
   ): void {
     const speed = feel.visitors.walkSpeed * (this.rig.child ? 1.15 : 1)
+    if (this.waitForKeeper > 0 && this.mode !== 'leaving') {
+      this.waitForKeeper -= dt
+      return
+    }
     let moving = false
 
     switch (this.mode) {
@@ -244,8 +273,9 @@ class VisitorActor {
         if (!moving) {
           this.mode = 'pottering'
           if (this.route === this.paths.collection && this.collect && this.loopIndex === collectionIndex) {
-            if (this.collect()) {
-              if (!this.carryingCarton) this.addCarton()
+            const size = this.collect()
+            if (size) {
+              if (!this.carryingCarton) this.addCarton(size)
               this.mode = 'dwelling'
               this.dwellTimer = 2.5
             } else if (this.pickupOnly) this.beginLeaving(0)
@@ -403,8 +433,26 @@ interface CoinArc {
 }
 
 export class VisitorsSystem {
-  onDrop?: (id: ScrapId) => void
-  collectOrder: (() => void) | null = null
+  private dropSites: DropSite[] = []
+  onDrop?: (id: ScrapId, site: DropSite) => void
+
+  forEachGuest(visit: (id: string, root: THREE.Object3D) => void): void {
+    for (const a of this.actors) visit(a.visitorId, a.rig.root)
+  }
+
+  hasGuest(id: string): boolean { return this.actors.some(a => a.visitorId === id && a.mode !== 'gone') }
+
+  replyToKeeper(id: string, accepted?: ScrapId): void {
+    const guest = this.actors.find(a => a.visitorId === id)
+    if (!guest) return
+    guest.reply(accepted)
+    this.emotes.spawn(new THREE.Vector3(guest.pos.x, guest.rig.child ? 1.4 : 1.9, guest.pos.z), accepted ? 'heart' : 'question')
+  }
+
+  waitForHandoff(id: string): void {
+    this.actors.find(a => a.visitorId === id)?.waitBriefly()
+  }
+  collectOrder: (() => EggBox | void) | null = null
   private actors: VisitorActor[] = []
   private plan = starterPlan
 
@@ -456,6 +504,7 @@ export class VisitorsSystem {
     this.arrivalRng = previous.arrivalRng
     this.arrivalSeed = previous.arrivalSeed
     this.arrivalTimer = previous.arrivalTimer
+    this.dropSites = previous.dropSites
     this.spawned = previous.spawned
     this.parties = previous.parties
     this.collectOrder = previous.collectOrder
@@ -478,10 +527,9 @@ export class VisitorsSystem {
     previous.coinArcs = []
   }
 
-  private readonly collect = (): boolean => {
+  private readonly collect = (): EggBox | false => {
     if (!this.collectOrder) return false
-    this.collectOrder()
-    return true
+    return this.collectOrder() ?? 6
   }
 
   setVisitors(count: number, moodLevel: number, seed: number): void {
@@ -495,6 +543,7 @@ export class VisitorsSystem {
       this.arrivalSeed = seed
       this.arrivalRng = createRng(seed, 'arrivals')
       this.arrivalTimer = 0
+      this.dropSites = []
       this.spawned = 0
       this.parties = 0
     }
@@ -635,11 +684,7 @@ export class VisitorsSystem {
       near.length = 0
       if (this.keeperHere) near.push(this.keeperBody)
       for (const o of this.actors) if (o !== a && o.mode !== 'gone') near.push(o.circle)
-      // A visitor loses a piece only as they actually walk past the keeper's path.
-      if (a.scrap && a.mode === 'pottering' && a.pos.z <= 18 && a.pos.z >= 16 && Math.abs(a.pos.x) < 1) {
-        this.onDrop?.(a.scrap)
-        a.scrap = undefined
-      }
+      const x = a.pos.x, z = a.pos.z
       a.neighbours = near
       a.update(
         dt,
@@ -649,6 +694,15 @@ export class VisitorsSystem {
         (from) => this.spawnCoinArc(from),
         reducedMotion,
       )
+      // Leave room to tap each piece even when families follow the same route.
+      if (a.scrap && this.dropSites.every(site => Math.hypot(site.x - x, site.z - z) >= 1.2)) {
+        const scrap = a.takeDrop(Math.hypot(a.pos.x - x, a.pos.z - z))
+        if (scrap) {
+          const site = { visitorId: a.visitorId, x, z }
+          this.dropSites.push(site)
+          this.onDrop?.(scrap, site)
+        }
+      }
     }
     // Remove finished actors
     for (let i = this.actors.length - 1; i >= 0; i--) {

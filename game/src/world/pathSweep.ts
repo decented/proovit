@@ -1,3 +1,4 @@
+import type { GameDayState } from '@core/types'
 import type { KeeperSystem } from './keeper'
 import { reach } from './reach'
 import { feel } from '@tuning/index'
@@ -24,6 +25,8 @@ const panPoint = { x:.87, z:.04 }
 const scrapModels: Record<ScrapId, unknown> = { cup: sweepCup, wrapper: sweepWrapper, paper: sweepPaper }
 const prop = (data: unknown, x = 0, z = 0): THREE.Group => grp(x, 0, z, sculptMesh(data as SculptData))
 
+export function scrapModel(id: ScrapId): THREE.Group { return prop(scrapModels[id]) }
+
 /** Small pebbles pressed into the path, in two shades: two draw calls for all of them. */
 function buildGravel(): THREE.InstancedMesh[] {
   const each = 16
@@ -44,11 +47,15 @@ function buildGravel(): THREE.InstancedMesh[] {
 export class PathSweep {
   readonly root = grp(0,FEET_Y+.006,17)
   readonly pieces = new Map(scraps.map(s => {
-    const mesh = prop(scrapModels[s.id])
+    const mesh = scrapModel(s.id)
     mesh.position.set(s.x,0,s.z)
     this.root.add(mesh)
     return [s.id,mesh] as const
   }))
+  private readonly gravel = buildGravel()
+  private readonly falling = new Map<ScrapId, number>()
+  private readonly hand = new THREE.Group()
+  private held?: ScrapId
   private readonly brush = prop(sweepBrush)
   private readonly pan = prop(sweepPan, panPoint.x, panPoint.z)
   private readonly panIds = new Set<ScrapId>()
@@ -62,9 +69,47 @@ export class PathSweep {
     this.root.add(this.brush,this.pan)
     this.restBrush()
     // Small inset gravel chips give the close-up the texture of a worn path.
-    this.root.add(...buildGravel())
+    this.root.add(...this.gravel)
     scene.add(this.root)
     this.root.updateMatrixWorld(true)
+  }
+
+  // The close-up arranges all the scraps on the sweeping mat. In free play
+  // place each on the ground exactly where the visitor walked.
+  scatter(ids: readonly ScrapId[], sites: GameDayState['pathSites']) {
+    this.showLitter(ids)
+    this.root.visible = !!ids.length
+    for (const [id, piece] of this.pieces) {
+      const site = sites?.[id]
+      if (site) piece.position.set(this.root.position.z - site.z, 0, site.x)
+    }
+    this.root.updateMatrixWorld(true)
+  }
+
+  drop(id: ScrapId) {
+    this.falling.set(id, 0)
+  }
+
+  update(dt: number) {
+    for (const [id, elapsed] of this.falling) {
+      const piece = this.pieces.get(id)!
+      const time = elapsed + dt
+      piece.position.y = Math.max(0, .83 - 4.9 * time * time)
+      if (piece.position.y && piece.visible) this.falling.set(id, time)
+      else this.falling.delete(id)
+    }
+  }
+
+  carry(keeper: KeeperSystem, id?: ScrapId) {
+    if (this.held === id) return
+    this.held = id
+    this.hand.removeFromParent()
+    this.hand.clear()
+    keeper.rig.motion.carrying = !!id
+    if (!id) return
+    this.hand.position.fromArray(keeper.rig.hand)
+    this.hand.add(scrapModel(id))
+    keeper.rig.foreR.add(this.hand)
   }
 
   /** In free play, only fallen litter is visible. */
@@ -97,6 +142,7 @@ export class PathSweep {
   placeBrush(p: Pt) { this.brush.position.set(p.x,0,p.z) }
 
   setToolsReady(ready: boolean) {
+    for (const chip of this.gravel) chip.visible = ready
     this.pan.visible = this.brush.visible = ready
     this.pan.position.z = ready ? panPoint.z : -.60
     if (ready) this.restBrush()
@@ -104,6 +150,7 @@ export class PathSweep {
   }
 
   restore(ids: readonly string[], ready: boolean) {
+    if (ready) this.falling.clear()
     this.panIds.clear()
     for (const s of scraps) {
       if (ids.includes(s.id)) this.collect(s.id)

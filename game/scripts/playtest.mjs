@@ -288,16 +288,18 @@ async function playFocus(context, origin, focus) {
     await click('Make an egg stall');
     await click('Clover Eggs');
     await page.getByText('Your sign is up.',{exact:false}).waitFor();
-    await click(await button('Choose boxes of four').count() ? 'Choose boxes of four' : 'Pack the stall order');
-    async function pack(expression) {
+    await click('Half a dozen (6 eggs)');
+    async function pack(size) {
       await form.waitFor();
       const world = await waitForWorld(page,w => w.dayState.resumePoint?.project === 'egg-stall');
       const task = world.dayState.resumePoint.taskInstance;
-      assert.equal(task.canonicalExpression,expression);
+      const { capacity, groupSize, have, total } = task.variables;
+      assert.equal(capacity ?? groupSize, size);
+      assert.equal(task.canonicalExpression, capacity ? `${size} - ${have}` : `${total} / ${size}`);
       await answer(task);
       await click('Put the order on your stall');
     }
-    await pack('24 / 4');
+    await pack(6);
     await page.getByText(/Finish the morning jobs, then open the gate/).waitFor();
     await click('Back to the farm');
     await click('Save and finish for now');
@@ -339,11 +341,13 @@ async function playFocus(context, origin, focus) {
     await page.reload();
     await click('Visit your egg stall');
     await click('Take another egg order');
-    await click('Choose boxes of four');
-    await pack('12 / 4');
+    await click('A dozen (12 eggs)');
+    await pack(12);
     await page.getByText(/Look for your customer at the egg counter/).waitFor();
     await click('Back to the farm');
     const second = await waitForWorld(page,w => w.eggStall.ordersCollected === 2,undefined,210000);
+    assert.equal(firstPickup.eggStall.boxSize, 6);
+    assert.equal(second.eggStall.boxSize, 12);
     assert.equal(second.eggStall.sign,'clover');
     assert.equal(second.eggStall.stage,'collected');
     assert.deepEqual(second.dayState.gateVisit.turnout, firstPickup.dayState.gateVisit.turnout);

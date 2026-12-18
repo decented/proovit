@@ -87,7 +87,7 @@ export function applyEggCollection(
 /**
  * Today's stall price per egg. Deterministic from the day's own visitor seed,
  * drawn from `feel.produce.eggPricesMinor` — a small set of round prices, so
- * "13 eggs at 10p each" is always a multiplication the child can reach for
+ * "12 eggs at 10p each" is always a multiplication the child can reach for
  * rather than an arbitrary sum.
  */
 export function eggPriceMinorFor(visitorSeed: number): Minor {
@@ -100,11 +100,20 @@ export function basketValueMinor(eggs: number, priceMinor: Minor): Minor {
   return Math.max(0, Math.round(eggs)) * priceMinor;
 }
 
-/** Selling: the basket empties, the wallet is credited by the caller. */
-export function emptyBasket(save: WorldSave): WorldSave {
+export const EGG_BOXES = [6, 12] as const;
+export type EggBox = (typeof EGG_BOXES)[number];
+
+/** Take exactly one full box and pay for those eggs. Loose eggs carry over. */
+export function sellEggBox(save: WorldSave, size: EggBox, priceMinor: Minor): WorldSave {
+  const left = basketCount(save) - size;
+  if (!EGG_BOXES.includes(size) || left < 0 || priceMinor <= 0) return save;
   const supplies = { ...save.inventory.supplies };
-  delete supplies[EGG_ITEM_KIND];
-  return { ...save, inventory: { ...save.inventory, supplies } };
+  if (left) supplies[EGG_ITEM_KIND] = left;
+  else delete supplies[EGG_ITEM_KIND];
+  return {
+    ...save, wallet: credit(save.wallet, basketValueMinor(size, priceMinor)),
+    inventory: { ...save.inventory, supplies },
+  };
 }
 
 function clamp01(n: number): number {

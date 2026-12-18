@@ -13,6 +13,7 @@ import { sculptInstances, sculptMesh, type SculptData, type SculptDetail } from 
 import barn from '../sculpt/data/barn.json'
 import coopHouse from '../sculpt/data/coopHouse.json'
 import duckPond from '../sculpt/data/duckPond.json'
+import type { EggBox } from '@core/economy/produce'
 import carton6 from '../sculpt/data/eggCarton.json'
 import eggStall from '../sculpt/data/eggStall.json'
 import emptyPenSign from '../sculpt/data/emptyPenSign.json'
@@ -52,9 +53,14 @@ export function buildBarn(): THREE.Group {
   return model(barn)
 }
 
-/** Half a dozen eggs in their tray. */
-export function eggCarton(): THREE.Group {
-  return model(carton6)
+/** A dozen uses two joined six-egg sections, each with two rows of three. */
+export function eggCarton(size: EggBox = 6): THREE.Group {
+  const left = model(carton6)
+  if (size === 6) return left
+  const right = model(carton6)
+  left.position.x = -.32
+  right.position.x = .32
+  return grp(0, 0, 0, left, right)
 }
 
 /** Where the stall's round plaque is, and how far it leans back. */
@@ -75,7 +81,9 @@ export function buildEggCounter() {
   }
   const sun = onPlaque(stallSun)
   const clover = grp(0, 0, 0, onPlaque(stallClover))
-  const carton = eggCarton()
+  const half = eggCarton()
+  const dozen = eggCarton(12)
+  const carton = grp(0, 0, 0, half, dozen)
   carton.position.y = 0.928
   // Goods on show: in the awning's shade the eggs would turn grey.
   carton.traverse((o) => {
@@ -83,7 +91,7 @@ export function buildEggCounter() {
   })
   counter.add(sun, clover, carton)
   counter.visible = false
-  return { counter, sun, clover, carton }
+  return { counter, sun, clover, carton, half, dozen }
 }
 
 export function buildOffice(): THREE.Group {

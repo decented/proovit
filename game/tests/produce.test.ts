@@ -18,7 +18,7 @@ import {
   basketValueMinor,
   eggPriceMinorFor,
   eggsLaidBy,
-  emptyBasket,
+  sellEggBox,
   EGG_ITEM_KIND,
 } from '@core/economy/produce';
 import { buildProduceSaleTemplate, buildProduceSaleTask } from '@core/economy/produceTask';
@@ -94,13 +94,19 @@ describe('the egg basket', () => {
     expect(basketCount(save)).toBe(feel.produce.basketCapacity);
   });
 
-  it('selling empties it completely', () => {
-    const save = applyEggCollection(makeSave(), 'chicken-coop', animalRegistry);
-    expect(basketCount(save)).toBeGreaterThan(0);
-    const sold = emptyBasket(save);
-    expect(basketCount(sold)).toBe(0);
-    expect(EGG_ITEM_KIND in sold.inventory.supplies).toBe(false);
-  });
+  it.each([6, 12] as const)('sells only a full box of %i and keeps every other egg', size => {
+    for (let eggs = 0; eggs <= feel.produce.basketCapacity; eggs++) {
+      const save = makeSave()
+      save.inventory.supplies[EGG_ITEM_KIND] = eggs
+      const sold = sellEggBox(save, size, 10)
+      if (eggs < size) expect(sold).toBe(save)
+      else {
+        expect(basketCount(sold)).toBe(eggs - size)
+        expect(sold.wallet.balanceMinor).toBe(save.wallet.balanceMinor + 10 * size)
+        if (eggs === size) expect(EGG_ITEM_KIND in sold.inventory.supplies).toBe(false)
+      }
+    }
+  })
 
   it('duck eggs join the same basket once the pond is built, still under the ceiling', () => {
     const base = makeSave(0.5);

@@ -195,6 +195,15 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
   background: ${p.uiPanelEdge}22; border: 1px solid ${p.uiPanelEdge};
 }
 
+.la-stall-carton, .la-stall-loose {
+  display: grid; grid-template-columns: repeat(3, 30px); align-content: center; gap: 2px;
+}
+.la-stall-carton {
+  padding: 5px; border-radius: 12px; background: ${p.woodLight}77;
+  border: 2px solid ${p.uiPanelEdge}; box-shadow: 0 3px 0 ${p.woodDark}66;
+}
+.la-stall-carton svg { background: ${p.woodDark}26; border-radius: 50%; }
+
 .la-jobs-board .la-overlay__header { flex-wrap: wrap; gap: 6px 12px; }
 .la-jobs-progress { font-size: .9em; font-variant-numeric: tabular-nums; }
 .la-jobs-scroll { overflow-x: auto; padding-block: 3px; }

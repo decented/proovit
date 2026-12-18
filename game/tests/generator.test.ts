@@ -1,4 +1,4 @@
-import { collectedOrders, stallOrderFact } from '@content/eggStall'
+import { collectedOrders, stallOrder } from '@content/eggStall'
 /**
  * Task generator + QA property suite (automated-item-generation brief,
  * acceptance checks 1–8).
@@ -863,18 +863,15 @@ describe('the unit facts are retired (no 1× table, N-60)', () => {
 
 describe('the home edition fact coverage', () => {
   it('can pack every repeat stall order using the same saved sign and known egg equipment', () => {
-    const gen = makeRealGenerator()
     const world = realStarterWorld()
     for (let i = 0; i < 5; i++) {
-      for (const groups of [false, true]) {
-        const fact = stallOrderFact({stage:'signed',sign:'clover',ordersCollected:i}, groups)
-        const template = templates.find(t => t.templateId === (groups ? 'egg-box-groups' : 'tens-frame-egg-box'))!
-        let found = false
-        for (let seed = 0; seed < 32 && !found; seed++) {
-          const task = gen.buildFromSeed(template, seed, makeIntent(fact), world)
-          found = !!task && deliveredFact(task,fact) === fact && gen.validate(task,world).ok
-        }
-        expect(found, fact).toBe(true)
+      for (const groups of [false, true]) for (const size of [6, 12] as const) {
+        const { fact, template } = stallOrder({stage:'signed',sign:'clover',ordersCollected:i}, size, groups)
+        const gen = makeGenerator({ templates: [template] })
+        const task = gen.buildFromFallback(template, 0, makeIntent(fact), world)!
+        expect(task.variables[groups ? 'groupSize' : 'capacity']).toBe(size)
+        expect(deliveredFact(task, fact)).toBe(fact)
+        expect(gen.validate(task, world).ok, fact).toBe(true)
       }
     }
     expect(collectedOrders({stage:'collected',sign:'sun'})).toBe(1)

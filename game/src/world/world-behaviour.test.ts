@@ -8,6 +8,7 @@
 
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { PathSweep } from './pathSweep'
 import { AnimalActor } from './animals'
 import type { AnimalView } from './contract'
 import type { EmoteSystem } from './emotes'
@@ -158,6 +159,10 @@ function admitAll(vs: VisitorsSystem, count: number): void {
 
 /** Party make-up and leave timing are internal; a behaviour test may look. */
 interface ActorPeek {
+  carryingCarton?: number
+  visitorId: string
+  stopsVisited: number
+  mode: string
   partyId: number
   pos: {x:number; z:number}
   leaveDelay: number
@@ -307,20 +312,27 @@ describe('visitor arrivals', () => {
   it.each([false, true])('collects one packed order at the office counter, reduced motion %s', reduced => {
     const vs = new VisitorsSystem(new THREE.Scene(), stubEmotes())
     const farm = buildFarmScene()
-    farm.setEggStall({sign:'clover', stage:'stocked'})
+    const boxSize = reduced ? 6 : 12
+    farm.setEggStall({sign:'clover', stage:'stocked', boxSize})
     let pickups = 0
     vs.collectOrder = () => {
       const counter = farm.eggCounter.position
       expect(visitorActors(vs).some(a => Math.hypot(a.pos.x - counter.x, a.pos.z - counter.z) < 2)).toBe(true)
       pickups++
       vs.collectOrder = null
+      return boxSize
     }
     vs.setVisitors(3, 0.5, 17)
     vs.setDayPhase('gatesOpen')
     for (let t = 0; t < 120; t++) vs.update(DT, reduced)
     expect(pickups).toBe(0)
     vs.setArrivalsOpen(true)
-    for (let t = 0; t < 60 * 100; t++) vs.update(DT, reduced)
+    const carried = new Set<number>()
+    for (let t = 0; t < 60 * 100; t++) {
+      vs.update(DT, reduced)
+      for (const visitor of visitorActors(vs)) if (visitor.carryingCarton) carried.add(visitor.carryingCarton)
+    }
+    expect(carried).toEqual(new Set([boxSize]))
     expect(pickups).toBe(1)
     vs.dispose()
     farm.dispose()
@@ -499,10 +511,20 @@ describe('scene dispose', () => {
   })
 })
 
-it('drops litter only when guests actually walk along the entrance path', () => {
+it('drops litter on the walk after a pen visit, never on arrival', () => {
   const visitors = new VisitorsSystem(new THREE.Scene(), stubEmotes())
   const drops: string[] = []
-  visitors.onDrop = id => drops.push(id)
+  const sites: { x: number, z: number }[] = []
+  visitors.onDrop = (id, site) => {
+    const actor = visitorActors(visitors).find(a => a.visitorId === site.visitorId)!
+    expect(actor.stopsVisited).toBeGreaterThan(0)
+    expect(actor.mode).toBe('pottering')
+    expect(Math.hypot(site.x - actor.pos.x, site.z - actor.pos.z)).toBeLessThan(.4)
+    expect(visitors.hasGuest(site.visitorId)).toBe(true)
+    for (const other of sites) expect(Math.hypot(site.x - other.x, site.z - other.z)).toBeGreaterThanOrEqual(1.2)
+    sites.push(site)
+    drops.push(id)
+  }
   visitors.setVisitors(5, .5, 21)
   visitors.setArrivalsOpen(false)
   visitors.setDayPhase('gatesOpen')
@@ -514,4 +536,21 @@ it('drops litter only when guests actually walk along the entrance path', () => 
   for (let i = 0; i < 1000; i++) visitors.update(.1, false)
   expect(drops.sort()).toEqual(['cup', 'paper', 'wrapper'])
   visitors.dispose()
+})
+
+it('shows a dropped piece where it fell and brings it into reach for the sweep', () => {
+  const path = new PathSweep(new THREE.Scene())
+  path.scatter(['wrapper'], { wrapper: { x: 3.2, z: -4.5, visitorId: 'v0' } })
+  const piece = path.pieces.get('wrapper')!
+  const at = piece.getWorldPosition(new THREE.Vector3())
+  expect(at.x).toBeCloseTo(3.2)
+  expect(at.z).toBeCloseTo(-4.5)
+  path.drop('wrapper')
+  path.update(.1)
+  expect(piece.position.y).toBeGreaterThan(0)
+  path.update(.5)
+  expect(piece.position.y).toBe(0)
+  path.restore([], true)
+  expect(Math.abs(piece.position.x)).toBeLessThan(1)
+  expect(Math.abs(piece.position.z)).toBeLessThan(1)
 })

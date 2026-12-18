@@ -88,7 +88,7 @@ import {
 } from '@core/session/evening';
 import type { SessionContext } from '@core/evidence/assemble';
 import { startGateVisit, latchGateVisit, visitTimeLeft } from '@core/economy/gateVisit';
-import { createWallet, credit, purchase } from '@core/economy/wallet';
+import { createWallet, purchase } from '@core/economy/wallet';
 import {
   expectedDailyTakingsMinor,
   husbandryScore,
@@ -107,7 +107,7 @@ import {
   basketCount,
   basketValueMinor,
   eggPriceMinorFor,
-  emptyBasket,
+  sellEggBox, EGG_BOXES, type EggBox,
 } from '@core/economy/produce';
 import { buildProduceSaleTask, type ProduceSaleTaskDeps } from '@core/economy/produceTask';
 import {
@@ -141,7 +141,7 @@ import { buildPurchaseTask, purchaseAtom, purchasePrompts, type PurchaseQuestion
 import { mintValidated } from '@core/generator/validator';
 import { choosePracticeFact, isPracticeSet, nextPracticeFact, practiceFacts, type PracticeSet } from '@core/scheduler/tablePractice';
 import { parseFactOperands, templateServesAtom } from '@core/generator/authoring';
-import { collectedOrders, stockedStallNote, stallOrderFact } from '@content/eggStall';
+import { collectedOrders, stockedStallNote, stallOrder } from '@content/eggStall';
 import type { EggStallProject } from '@core/types';
 import { activeFocus } from '@core/scheduler/groupFocus';
 import { currentGroupTurn, learningDayFor, practiceToday } from '@core/scheduler/practiceDay';
@@ -236,7 +236,7 @@ import { createPetting } from '@ui/overlays/petting';
 import { buildStarterHutch, isPlayerNamed, nameAnimal, namingCareDays, recordCareDay } from '@core/economy/animalGrowth';
 import { holdingBenches, landmarks, planFarm, siteChoices, starterLayout, insideHabitat, pathObstacles, type FarmPlan, type HeldSpecies } from '@world/layout';
 import { nextMorningNumber } from '@app/farmDay';
-import { carryLitter, dropScrap, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
+import { carryLitter, dropScrap, pickUpScrap, offerScrap, type ScrapId, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
 import { carryValueBox, dayDate, decideDayOnLoad, valueBoxMinor } from '@core/session/calendarDay';
 import { createPacking } from '@ui/overlays/packing';
 import { createHomePlan } from '@ui/overlays/homePlan';
@@ -1264,7 +1264,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       world.setExpansionBuilt(save.unlockedSpecies.includes('duck'));
       world.setDayPhase(day.phase, day.chores.some(c =>
         c.choreId === 'egg-collection' && c.habitat === 'chicken-coop' && c.status === 'done'));
-      world.setPathLitter(unswept(day));
+      world.setPathLitter(unswept(day), day.pathSites, day.heldScrap);
       world.setAnimals(views);
       world.setCleanliness(save.habitatCleanliness);
       world.setDecorations(save.inventory.placedDecorations);
@@ -2589,6 +2589,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const note = document.createElement('p');
       note.setAttribute('role','status');
       parts.body.append(note);
+      if (day.heldScrap) parts.body.append(uiButton({ key: 'sweep.bin', audio, onPress: () => {
+        leave();
+        if (day.heldScrap) updateScrap({ ...day, heldScrap: undefined }, 'sweep.binned');
+      } }));
       for (const [id,key,doneKey,done] of [
         ['tidy-paths','session.optional.tidy','sweep.done',day.pathTidied],
         ['top-up-water','session.optional.water','gates.waterDone',day.visitorWaterDone],
@@ -2677,16 +2681,15 @@ export async function startGame(root: HTMLElement): Promise<void> {
         }
       } else if (project.stage === 'signed') {
         const resume = project.orderResume ?? (day.resumePoint?.project === 'egg-stall' ? day.resumePoint : undefined);
-        const defaultGroups = readyForGroupedOrder();
-        const key = collectedOrders(project) && !resume
-          ? (defaultGroups ? 'project.groupOrder' : 'project.tenOrder') : 'project.signed';
-        parts.body.append(uiButton({key, audio, onPress:() => packStallOrder(resume, defaultGroups)}));
-        if (!resume) {
-          const useGroups = !defaultGroups;
-          parts.body.append(uiButton({
-            key: useGroups ? 'project.groupOrder' : 'project.tenOrder', audio,
-            onPress: () => packStallOrder(undefined, useGroups),
-          }));
+        if (resume) {
+          parts.body.append(uiButton({key: 'project.signed', audio, onPress: () => packStallOrder(resume)}));
+        } else {
+          for (const size of EGG_BOXES) {
+            parts.body.append(uiButton({
+              key: size === 6 ? 'project.halfOrder' : 'project.dozenOrder', audio,
+              onPress: () => packStallOrder(undefined, size),
+            }));
+          }
         }
       } else if (project.stage === 'packed') {
         parts.body.append(uiButton({key:'project.packed', audio, onPress:() => void advance({...project, stage:'stocked'})}));
@@ -2706,27 +2709,29 @@ export async function startGame(root: HTMLElement): Promise<void> {
         && a.support.independentSuccesses >= 2);
     }
 
-    function packStallOrder(resume?: ResumePoint, groups = readyForGroupedOrder()): void {
+    function packStallOrder(resume?: ResumePoint, size: EggBox = 6): void {
       const project = save.eggStall;
       if (project?.stage !== 'signed') return;
-      const intent = resume?.intent ?? adhocIntent(stallOrderFact(project, groups), 'choreRequired');
+      const { fact, template } = stallOrder(project, size, readyForGroupedOrder());
+      const intent = resume?.intent ?? adhocIntent(fact, 'choreRequired');
       let task = resume?.taskInstance;
       if (!task) {
-        const spec = templates.find(t => t.templateId === (groups ? 'egg-box-groups' : 'tens-frame-egg-box'))!;
         const snapshot = worldSnapshot('chicken-coop');
-        for (let seed = 0; seed < 32 && !task; seed++) {
-          const candidate = generator.buildFromSeed(spec, seed, intent, snapshot);
-          if (!candidate || !matchesRequestedFact(candidate, intent.atomId)) continue;
-          const checked = generator.validate(candidate, snapshot);
-          if (checked.ok) task = mintValidated(candidate, checked);
-        }
+        const orders = new DeterministicTaskGenerator({
+          templates: [template], animals: animalRegistry, currencies: currencyRegistry, resolveString,
+        }, APP_VERSION);
+        const candidate = orders.buildFromFallback(template, 0, intent, snapshot);
+        if (!candidate || !matchesRequestedFact(candidate, intent.atomId)) return;
+        const checked = orders.validate(candidate, snapshot);
+        if (checked.ok) task = mintValidated(candidate, checked);
       }
       if (!task) return;
       const order = task;
       closeOverlay();
       mountMinigame(order, intent, result => {
         if (!result.mathematicallyCorrect) { openStallProject(); return; }
-        save = { ...save, eggStall: {...project, orderResume:undefined, stage:'packed'} };
+        const boxSize = (order.variables.groupSize ?? order.variables.capacity) === 12 ? 12 : 6;
+        save = { ...save, eggStall: {...project, boxSize, orderResume:undefined, stage:'packed'} };
         runGuarded('pack-stall-order', async () => {
           await persistWorld();
           await recordActivity(order, result, intent, true);
@@ -2800,7 +2805,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     async function openGates(): Promise<void> {
       if (day.phase !== 'morning' || !readyForVisitors(day)) return;
       day = director.advancePhase(day); // -> gatesOpen
-      day = { ...day, gateOpen: true, pathDrops: [], pathLitterInPan: [], pathTidied: false };
+      day = { ...day, gateOpen: true, pathDrops: [], pathSites: {}, heldScrap: undefined, pathLitterInPan: [], pathTidied: false };
       day = { ...day, gateVisit:startGateVisit(day,save,shopItems,clock.nowUtcMs()) };
       syncWorld();
       hud?.setObjectiveHint('shell.hud.visitorsAbout');
@@ -3447,31 +3452,28 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     /**
      * The egg stall — the produce half of the trade loop (economy/produce.ts).
-     * Reached through the farm office whenever the basket has something in
-     * it; the sale's multiplication is built from the REAL basket and the
+     * Reached through the farm office whenever the basket has a full box in
+     * it; the sale's multiplication is built from the chosen box and the
      * REAL price board, so the number the child works out is the number that
      * lands in the wallet. Walking away keeps the basket for tomorrow.
      */
     function openFarmStall(): void {
       const eggs = basketCount(save);
-      if (eggs <= 0) {
+      if (eggs < EGG_BOXES[0]) {
         openWholesaler();
         return;
       }
       const priceMinor = eggPriceMinorFor(day.visitorSeed);
-      const totalMinor = basketValueMinor(eggs, priceMinor);
-
-      /** The money lands, the basket empties, the day carries on. */
-      const completeSale = (): void => {
+      const completeSale = (size: EggBox): void => {
         runGuarded(
           'stall-sell',
           async () => {
-            save = { ...save, wallet: credit(save.wallet, totalMinor) };
-            save = emptyBasket(save);
+            save = sellEggBox(save, size, priceMinor);
             cue.purchase();
             hud?.setWallet(save.wallet.balanceMinor);
             deliverFeedbackKeys(['stall.sold'], {
-              amount: walletCurrency.format(totalMinor),
+              amount: walletCurrency.format(basketValueMinor(size, priceMinor)),
+              left: basketCount(save),
             });
             syncWorld();
             await persistWorld();
@@ -3490,9 +3492,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
         pricePerEggMinor: priceMinor,
         currency: walletCurrency,
         audio,
-        onSell: () => {
+        onSell: size => {
           closeOverlay();
-          trade('eggs', eggs, priceMinor, completeSale);
+          trade('eggs', size, priceMinor, () => completeSale(size));
         },
         onExit: () => {
           closeOverlay();
@@ -3952,8 +3954,38 @@ export async function startGame(root: HTMLElement): Promise<void> {
       else { closeOverlay(); refreshPhaseOffer(); }
     }
 
+    function updateScrap(next: GameDayState, feedback: StringKey): void {
+      day = next;
+      world.setPathLitter(unswept(day), day.pathSites, day.heldScrap);
+      refreshPhaseOffer();
+      deliverFeedbackKeys([feedback], {});
+      runGuarded('visitor-litter', () => persistWorld());
+    }
+
     function handleInteract(target: InteractableId): void {
       if (activeOverlay || activeMinigame || choreInFlight) return;
+      if (target.startsWith('scrap:')) {
+        if (day.heldScrap) return;
+        if (day.phase !== 'gatesOpen') { runOptionalTask('tidy-paths'); return; }
+        const id = target.slice(6) as ScrapId;
+        let next = pickUpScrap(day, id);
+        if (next === day) return;
+        if (next.pathTidied) next = recordOptionalTask(setCleanliness(next, next.cleanliness + feel.shell.optionalTidyCleanlinessGain));
+        const owner = next.pathSites?.[id]?.visitorId;
+        const present = next.heldScrap && owner && world.hasGuest(owner);
+        if (present) updateScrap(next, 'sweep.holding');
+        else updateScrap({ ...next, heldScrap: undefined }, 'sweep.gone');
+        return;
+      }
+      if (target.startsWith('visitor:')) {
+        const id = target.slice(8);
+        if (!day.heldScrap || !world.hasGuest(id)) return;
+        const next = offerScrap(day, id);
+        world.guestReply(id, next === day ? undefined : day.heldScrap);
+        if (next === day) deliverFeedbackKeys(['sweep.other'], {});
+        else updateScrap(next, 'sweep.mine');
+        return;
+      }
       if (target.startsWith('decoration:placed-')) {
         const instanceId = target.slice('decoration:placed-'.length);
         const it = (save.inventory.placedItems ?? []).find((p) => p.instanceId === instanceId);
@@ -4013,10 +4045,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
           break;
         case 'office':
           if (day.phase === 'morning' && stallProjectAvailable()) { openStallProject(); break; }
-          // A full basket is the first thing the clerk mentions: sell the
-          // eggs, then order supplies. Empty basket goes straight to the form.
+          // Offer a sale once the basket holds a half-dozen. Sell the
+          // eggs, then order supplies. Loose eggs stay in the basket.
           if (day.phase === 'spendSave' || day.phase === 'gatesOpen' || day.phase === 'dayComplete') {
-            if (basketCount(save) > 0) openFarmStall();
+            if (basketCount(save) >= EGG_BOXES[0]) openFarmStall();
             else openWholesaler();
           }
           break;
@@ -4067,6 +4099,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
       if (muckSceneActive) return null;
       if ((target === 'gate' || target === 'valuebox') && day.phase === 'morning' && unswept(day).length) return withPress('session.optional.tidy', 'broom');
+      if (target.startsWith('scrap:')) return day.phase === 'gatesOpen' && !day.heldScrap
+        ? withPress('sweep.pick', 'hand') : withPress('session.optional.tidy', 'broom');
+      if (target.startsWith('visitor:')) return day.heldScrap ? withPress('sweep.offer', 'hand') : null;
       if (target === 'path-litter') return unswept(day).length
         ? withPress('session.optional.tidy', 'broom') : null;
       if (target.startsWith('habitat:')) {
@@ -4121,7 +4156,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         case 'office':
           if (day.phase === 'morning' && stallProjectAvailable()) return withPress(projectAction(), 'egg');
           if (day.phase !== 'spendSave' && day.phase !== 'gatesOpen' && day.phase !== 'dayComplete') return null;
-          return basketCount(save) > 0
+          return basketCount(save) >= EGG_BOXES[0]
             ? withPress('shell.interact.stall', 'egg')
             : withPress('shell.interact.wholesaler', 'catalogue');
         case 'valuebox':
@@ -4747,11 +4782,14 @@ export async function startGame(root: HTMLElement): Promise<void> {
       onboardingRunner.onInteract(target);
       handleInteract(target);
     };
-    world.events.onLitterDrop = id => {
-      const next = dropScrap(day, id);
+    world.events.onScrapOwnerLeft = () => {
+      if (day.heldScrap) updateScrap({ ...day, heldScrap: undefined }, 'sweep.gone');
+    };
+    world.events.onLitterDrop = (id, site) => {
+      const next = dropScrap(day, id, site);
       if (next === day) return;
       day = next;
-      world.setPathLitter(unswept(day));
+      world.setPathLitter(unswept(day), day.pathSites, day.heldScrap);
       refreshPhaseOffer();
       runGuarded('visitor-litter', () => persistWorld());
     };

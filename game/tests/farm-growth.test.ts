@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProfileId } from '@core/types'
 import { createSessionDirector } from '@core/session/director'
-import { carryLitter, dropScrap, sweepScraps, unswept } from '@core/session/paths'
+import { carryLitter, dropScrap, pickUpScrap, offerScrap, sweepScraps, unswept } from '@core/session/paths'
 import {
   habitatBySpecies, insideHabitat, planFarm, siteChoices, staticObstacles, treePositions,
 } from '@world/layout'
@@ -79,6 +79,26 @@ describe('the entrance path', () => {
     expect(dropScrap(swept, 'cup')).toBe(swept)
     expect(unswept(dropScrap(swept, 'paper'))).toEqual(['paper'])
     expect(unswept(dropScrap({ ...swept, gateOpen: false }, 'wrapper'))).toEqual([])
+  })
+
+  it('remembers the owner and location and only lets that visitor take the piece back', () => {
+    const site = { visitorId: 'v1', x: -3, z: 8 }
+    const dropped = dropScrap(open, 'wrapper', site)
+    const picked = pickUpScrap(dropped, 'wrapper')
+    expect(unswept(picked)).toEqual([])
+    expect(picked.heldScrap).toBe('wrapper')
+    const restored = JSON.parse(JSON.stringify(picked))
+    expect(restored.pathSites.wrapper).toEqual(site)
+    expect(offerScrap(restored, 'v0')).toBe(restored)
+    expect(pickUpScrap(restored, 'wrapper')).toBe(restored)
+    const returned = offerScrap(restored, 'v1')
+    expect(returned.heldScrap).toBeUndefined()
+    expect(offerScrap(returned, 'v1')).toBe(returned)
+    expect(dropScrap(returned, 'wrapper', site)).toBe(returned)
+    expect(carryLitter(first, picked).heldScrap).toBeUndefined()
+    const morning = carryLitter(first, dropped)
+    expect(morning.pathSites?.wrapper).toEqual(site)
+    expect(pickUpScrap(morning, 'wrapper').heldScrap).toBeUndefined()
   })
 
   it('keeps just the missed pieces through closing, a reload and several mornings', () => {

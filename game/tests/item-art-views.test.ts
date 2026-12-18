@@ -111,18 +111,23 @@ describe('flat views draw items from the shared item art', () => {
     for (const bag of bags) expect(bag.outerHTML).toContain(feel.palette.chickenWhite);
   });
 
-  it('the egg stall draws filled eggs', () => {
+  it.each([4, 6, 8, 12, 17, 24])('the stall offers only full boxes from %i eggs', count => {
+    const sales: number[] = [];
     const noop = () => undefined;
     const stall = createFarmStall({
-      eggs: 4,
+      eggs: count,
       pricePerEggMinor: 30,
       currency: { format: (n: number) => `${n}p` } as never,
       audio: { speak: () => Promise.resolve(), speakText: () => Promise.resolve(), cancel: noop, attachHoldToHear: noop } as never,
-      onSell: noop,
+      onSell: size => sales.push(size),
       onExit: noop,
     });
     const eggs = stall.el.querySelectorAll('.la-stall-basket svg');
-    expect(eggs).toHaveLength(4);
+    expect(eggs).toHaveLength(count);
+    expect(stall.el.querySelectorAll('.la-stall-carton')).toHaveLength(Math.floor(count / 6));
+    expect(stall.el.querySelectorAll('.la-stall-loose svg')).toHaveLength(count % 6);
+    for (const button of stall.el.querySelectorAll<HTMLButtonElement>('.la-row button')) button.click();
+    expect(sales).toEqual([6, 12].filter(size => size <= count));
     for (const egg of eggs) expect(egg.outerHTML).toContain(feel.palette.chickenWhite);
     stall.destroy();
   });

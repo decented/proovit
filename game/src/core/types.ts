@@ -931,8 +931,10 @@ export interface GameDayState {
     openedUtc: number | null;
   };
   visitorWaterDone?: boolean;
-  /** Pieces dropped on the entrance path, including those already swept up. */
+  /** Pieces dropped during the visit, including those already swept up. */
   pathDrops?: import('./session/paths').ScrapId[];
+  pathSites?: Partial<Record<import('./session/paths').ScrapId, import('./session/paths').DropSite>>;
+  heldScrap?: import('./session/paths').ScrapId;
   pathLitterInPan?: string[];
   pathTidied?: boolean;
   optionalTasksDone: number;
@@ -1298,6 +1300,7 @@ export interface Profile {
 }
 
 export interface EggStallProject {
+  boxSize?: import('./economy/produce').EggBox;
   ordersCollected?: number;
   sign: 'sun' | 'clover';
   orderResume?: ResumePoint;

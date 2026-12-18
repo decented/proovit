@@ -7,8 +7,9 @@ import type { StringCatalogue } from '../index';
  */
 export const shell: StringCatalogue = {
   'project.start': { text: 'Make an egg stall', iconId: 'egg' },
-  'project.tenOrder': { text: 'Choose a ten-egg box', iconId: 'egg' },
-  'project.groupOrder': { text: 'Choose boxes of four', iconId: 'basket' },
+  'project.halfOrder': { text: 'Half a dozen (6 eggs)', iconId: 'egg' },
+  'project.dozenOrder': { text: 'A dozen (12 eggs)', iconId: 'basket' },
+  'project.fillBox': { text: 'The box holds {capacity} eggs. There are {have} inside. How many more will fill it?', iconId: 'egg' },
   'project.signed': { text: 'Pack the stall order', iconId: 'basket' },
   'project.packed': { text: 'Put the order on your stall', iconId: 'shop' },
   'project.stocked': { text: 'Visit your egg stall', iconId: 'shop' },

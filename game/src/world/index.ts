@@ -10,7 +10,7 @@
  */
 
 import * as THREE from 'three'
-import type { DayPhase, EggStallProject, PlacedItem } from '@core/types'
+import type { GameDayState, DayPhase, EggStallProject, PlacedItem } from '@core/types'
 import { feel } from '@tuning/index'
 import { AnimalsSystem, spiritsFor } from './animals'
 import { ChickBrood } from './brood'
@@ -45,7 +45,7 @@ import { FarmRadio } from './radio'
 import { disposeMaterials, mat, P } from './palette'
 import { disposePartGeometries } from './models/parts'
 import { disposeSculpts, fitDetailToDistance, setSculptDetail } from './sculpt'
-import { PathSweep } from './pathSweep'
+import { PathSweep, type ScrapId } from './pathSweep'
 import { NameTags } from './nameTags'
 import { PettingScene, type PettingView } from './pettingScene'
 import { RendererCore } from './renderer'
@@ -77,7 +77,9 @@ export interface WorldExtras {
   setFarmPlan(plan: FarmPlan): void
   /** Pause play and frame the farm for the layout HUD. */
   beginFarmEdit(): FarmEditView
-  setPathLitter(litter: readonly import('./pathSweep').ScrapId[]): void
+  setPathLitter(litter: readonly ScrapId[], sites?: GameDayState['pathSites'], held?: ScrapId): void
+  hasGuest(id: string): boolean
+  guestReply(id: string, accepted?: ScrapId): void
   openPathSweep(): SweepView | null
   /**
    * Petting in the farm view (N-52): the camera closes in on the pair, the
@@ -280,7 +282,10 @@ class World implements WorldApi {
     brood.soundHook = (p) => this.soundHook?.(p)
     farm.scene.add(brood.mesh)
     const visitors = new VisitorsSystem(farm.scene, emotes)
-    visitors.onDrop = id => this.events.onLitterDrop?.(id)
+    visitors.onDrop = (id, site) => {
+      if (!this.reducedMotion && !this.sweeping && !this.interactables?.has(`scrap:${id}`)) this.pathSweep?.drop(id)
+      this.events.onLitterDrop?.(id, site)
+    }
     visitors.soundHook = (p) => this.soundHook?.(p)
     const coinTarget = new THREE.Vector3()
     farm.valueBoxCoinTarget.getWorldPosition(coinTarget)
@@ -463,6 +468,8 @@ class World implements WorldApi {
     }
     this.petting?.update(dt)
     this.visitors.update(dt, this.reducedMotion, this.keeper.position)
+    if (this.heldOwner) this.updateGuestTargets()
+    this.pathSweep?.update(dt)
     this.emotes?.update(dt, this.reducedMotion)
     // The entrance gate swings for visitors passing through it; pen gates
     // swing for the keeper alone.
@@ -1004,17 +1011,50 @@ class World implements WorldApi {
     }
   }
 
-  setPathLitter(litter: readonly import('./pathSweep').ScrapId[]): void {
-    const path = this.pathSweep
-    if (!path || !this.interactables) return
-    if (this.sweeping) return path.addLitter(litter)
-    path.root.visible = litter.length > 0
-    if (litter.length) {
-      path.showLitter(litter)
-      if (!this.interactables.has('path-litter')) this.interactables.register({
-        id:'path-litter', object:path.root, rangeM:2.2, anchorHeightM:.4,
+  hasGuest(id: string): boolean { return this.visitors?.hasGuest(id) ?? false }
+
+  guestReply(id: string, accepted?: ScrapId): void { this.visitors?.replyToKeeper(id, accepted) }
+
+  private heldOwner?: string
+  private ownerPresent = false
+  private readonly guests = new Set<string>()
+
+  private updateGuestTargets(): void {
+    const items = this.interactables
+    if (!items || !this.visitors) return
+    this.guests.clear()
+    if (this.heldOwner) {
+      this.visitors.forEachGuest((id, object) => {
+        this.guests.add(id)
+        const target = `visitor:${id}` as const
+        if (!items.has(target)) items.register({ id: target, object, rangeM: 2, anchorHeightM: .9 })
       })
-    } else this.interactables.unregister('path-litter')
+    }
+    for (const id of this.guestTargets) if (!this.guests.has(id)) items.unregister(`visitor:${id}`)
+    this.guestTargets.clear()
+    for (const id of this.guests) this.guestTargets.add(id)
+    const wasHere = this.ownerPresent
+    this.ownerPresent = !!this.heldOwner && this.guests.has(this.heldOwner)
+    if (wasHere && this.heldOwner && !this.ownerPresent) this.events.onScrapOwnerLeft?.()
+  }
+
+  private readonly guestTargets = new Set<string>()
+
+  setPathLitter(litter: readonly ScrapId[], sites?: GameDayState['pathSites'], held?: ScrapId): void {
+    const path = this.pathSweep
+    if (!path || !this.interactables || !this.keeper) return
+    this.heldOwner = held && sites?.[held]?.visitorId
+    path.carry(this.keeper, held)
+    this.updateGuestTargets()
+    if (this.sweeping) return path.addLitter(litter)
+    path.scatter(litter, sites)
+    for (const [id, object] of path.pieces) {
+      const target = `scrap:${id}` as const
+      // While returning a piece, a tap at a visitor's feet should reach
+      // the visitor even if they are standing over a second piece.
+      if (!held && object.visible) this.interactables.register({ id: target, object, rangeM: 1.6, anchorHeightM: .12 })
+      else this.interactables.unregister(target)
+    }
   }
 
   openPathSweep(): SweepView | null {
@@ -1022,7 +1062,7 @@ class World implements WorldApi {
     if (!path || !core || !rig || !path.root.visible) return null
     this.sweeping = true
     rig.focusOnGround(path.root.position, this.reducedMotion)
-    path.setToolsReady(true)
+    path.restore([], true)
     this.keeper?.setStance({pose:'crouch', at:path.stance(), yaw:0, lift:0})
     // The sweep controls own input, while the normal farm loop keeps visitors
     // walking and follows the camera as it moves in towards the litter.
@@ -1091,6 +1131,7 @@ class World implements WorldApi {
     if (!this.interactables || !this.keeper || this.farmEdit) return false
     const p = this.interactables.positionOf(target)
     if (!p) return false
+    if (target.startsWith('visitor:')) this.visitors?.waitForHandoff(target.slice(8))
     // Stop a stride short of the thing itself, not inside it — and somewhere a
     // body actually fits. A pen's anchor is its gate, which sits ON the fence
     // line, so the old straight-line stop point regularly landed inside a fence
@@ -1146,7 +1187,10 @@ class World implements WorldApi {
       } else if (!project) this.interactables.unregister('egg-counter')
     }
     if (this.visitors) {
-      this.visitors.collectOrder = project?.stage === 'stocked' ? () => this.events.onStallCollection?.() : null
+      this.visitors.collectOrder = project?.stage === 'stocked' ? () => {
+        this.events.onStallCollection?.()
+        return project.boxSize ?? 6
+      } : null
     }
   }
 

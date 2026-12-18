@@ -418,7 +418,7 @@ export const tasks: StringCatalogue = {
   },
   // The egg stall — numbers ARE the real basket and today's price board
   'tasks.stall.eggs.total': {
-    text: 'The stall pays {price} for every egg. There are {eggs} eggs in the basket. How much is the basket worth?',
+    text: 'The stall pays {price} for every egg. You are selling a box of {eggs} eggs. How much is the box worth?',
     iconId: 'egg',
   },
 

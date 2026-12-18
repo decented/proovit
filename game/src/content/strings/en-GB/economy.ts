@@ -160,10 +160,11 @@ export const economy: StringCatalogue = {
   // --- The egg stall (produce → money; the other half of the trade loop) --
   'stall.title': { text: 'The egg stall', iconId: 'egg' },
   'stall.visit.invite': { text: 'Take the basket to the stall', iconId: 'egg' },
-  'stall.basket': { text: 'This morning you collected {count} eggs.', iconId: 'basket' },
+  'stall.basket': { text: 'Your basket holds {count} eggs.', iconId: 'basket' },
   'stall.price': { text: 'The board says the stall pays {price} an egg today.', iconId: 'coin' },
-  'stall.action.sell': { text: 'Sell the basket', iconId: 'coin' },
-  'stall.sold': { text: '{amount} into the wallet. The basket goes back to the coop.', iconId: 'coin' },
+  'stall.action.half': { text: 'Sell half a dozen (6 eggs)', iconId: 'egg' },
+  'stall.action.dozen': { text: 'Sell a dozen (12 eggs)', iconId: 'egg' },
+  'stall.sold': { text: '{amount} into the wallet. Eggs left in the basket: {left}.', iconId: 'coin' },
   'stall.keep': {
     text: 'The basket keeps until tomorrow — nothing spoils while you decide.',
   },
