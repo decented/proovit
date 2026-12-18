@@ -5,16 +5,19 @@
  *   (architecture.md data-flow step; adaptive-retrieval D15).
  * - World/learner saves are write-then-swap envelopes with a previous-good
  *   recovery copy (db.ts).
- * - `requestPersistence` is gentle and only ever called by the orchestrator
- *   once a profile has ≥ 3 game-days (never a wall, never repeated nagging).
+ * - The farm can ask for persistent storage after three days. A grown-up
+ *   can also ask explicitly for any world from the device check.
  * - Multi-tab: the first tab is authoritative; this store exposes
  *   `isReadOnly` and silently skips writes in read-only tabs so a second
  *   window can never corrupt the first window's save. The shell shows the
  *   friendly notice (`app.tabs.readOnly`).
  */
 
-import type { SaveStore } from '@core/ports'
+import { EVERYDAY_ID, EVERYDAY_KEY, isEverydayLog, type EverydayLog } from '../everyday/state'
+import { isJourneyLog, type JourneyLog } from '../adventures/state'
+import type { SaveStore, StorageHealth } from '@core/ports'
 import type { EvidenceRecord, ItemState, LearnerState, Profile, ProfileId, WorldSave } from '@core/types'
+import { feel } from '@tuning/index'
 import {
   isValidLearnerState,
   isValidWorldSave,
@@ -24,9 +27,12 @@ import {
   requestToPromise,
   STORES,
   saveEnveloped,
+  stageEnvelope,
+  journeyKey,
   tablePracticeKey,
   transactionDone,
 } from './db'
+import { removeKeeperSettings } from './practiceRegister'
 import type { TabGuard } from './tabGuard'
 import { acquireTabGuard } from './tabGuard'
 
@@ -35,6 +41,28 @@ export interface IdbSaveStoreOptions {
   factory?: IDBFactory
   /** Injectable for tests; defaults to acquiring the real guard. */
   tabGuard?: TabGuard
+}
+
+function reportedBytes(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+/** A restricted browser can throw even on property access or never answer
+ * an optional check. Limit the read, never a permission prompt. */
+async function checkStorage<T>(read: () => Promise<T> | undefined): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), feel.shell.offlineCheckTimeoutMs)
+      }),
+    ])
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export class IdbSaveStore implements SaveStore {
@@ -77,6 +105,7 @@ export class IdbSaveStore implements SaveStore {
 
   async putProfile(profile: Profile): Promise<void> {
     if (!this.canWrite()) return
+    if (profile.profileId === EVERYDAY_ID) throw new Error('Reserved ID')
     const tx = this.db.transaction(STORES.profiles, 'readwrite')
     tx.objectStore(STORES.profiles).put(profile)
     await transactionDone(tx)
@@ -87,7 +116,10 @@ export class IdbSaveStore implements SaveStore {
     if (!this.canWrite()) return
     const stores = [STORES.profiles, STORES.worlds, STORES.learners, STORES.items, STORES.evidence, STORES.meta]
     const tx = this.db.transaction(stores, 'readwrite')
+    removeKeeperSettings(tx, profileId)
     tx.objectStore(STORES.meta).delete(tablePracticeKey(profileId))
+    tx.objectStore(STORES.meta).delete(journeyKey(profileId))
+    if (profileId === EVERYDAY_ID) tx.objectStore(STORES.meta).delete(EVERYDAY_KEY)
     tx.objectStore(STORES.profiles).delete(profileId)
     tx.objectStore(STORES.worlds).delete(profileId)
     tx.objectStore(STORES.learners).delete(profileId)
@@ -114,6 +146,27 @@ export class IdbSaveStore implements SaveStore {
   async saveLearner(state: LearnerState): Promise<void> {
     if (!this.canWrite()) return
     await saveEnveloped(this.db, STORES.learners, state.profileId, state, isValidLearnerState)
+  }
+
+  loadJourneys(profileId: ProfileId): Promise<JourneyLog | null> {
+    return loadEnveloped(this.db, STORES.meta, journeyKey(profileId),
+      (v): v is JourneyLog => isJourneyLog(v) && v.profileId === profileId)
+  }
+
+  async saveJourneys(log: JourneyLog): Promise<void> {
+    if (!this.canWrite()) return
+    if (!isJourneyLog(log)) throw new Error('Invalid journey')
+    await saveEnveloped(this.db, STORES.meta, journeyKey(log.profileId), log, isJourneyLog)
+  }
+
+  loadEveryday(): Promise<EverydayLog | null> {
+    return loadEnveloped(this.db, STORES.meta, EVERYDAY_KEY, isEverydayLog)
+  }
+
+  async saveEveryday(log: EverydayLog): Promise<void> {
+    if (!this.canWrite()) return
+    if (!isEverydayLog(log)) throw new Error('Invalid everyday save')
+    await saveEnveloped(this.db, STORES.meta, EVERYDAY_KEY, log, isEverydayLog)
   }
 
   // -- Item states ----------------------------------------------------------
@@ -150,45 +203,72 @@ export class IdbSaveStore implements SaveStore {
    * evidence so a duplicate [profileId, seq] aborts the whole transaction
    * rather than silently overwriting append-only history.
    */
-  async commitOutcome(record: EvidenceRecord, state: ItemState | null): Promise<void> {
+  async commitOutcome(
+    record: EvidenceRecord, state: ItemState | null,
+    checkpoint?: { learner: LearnerState; world?: WorldSave; journeys?: JourneyLog; everyday?: EverydayLog },
+  ): Promise<void> {
     if (!this.canWrite()) return
-    const tx = this.db.transaction([STORES.evidence, STORES.items], 'readwrite')
-    if (state) tx.objectStore(STORES.items).put(state)
-    tx.objectStore(STORES.evidence).add(record)
-    await transactionDone(tx)
+    const { learner, world, journeys, everyday } = checkpoint ?? {}
+    const id = record.profileId
+    if ([state, learner, world, journeys, everyday].some(value => value && value.profileId !== id)) {
+      throw new Error('A learning checkpoint must belong to one keeper')
+    }
+    if (journeys && !isJourneyLog(journeys)) throw new Error('Invalid journey')
+    if (everyday && (!isEverydayLog(everyday) || world || journeys)) throw new Error('Invalid everyday save')
+    const stores: string[] = [STORES.evidence, STORES.items]
+    if (learner) stores.push(STORES.learners)
+    if (world) stores.push(STORES.worlds)
+    if (journeys || everyday) stores.push(STORES.meta)
+    const tx = this.db.transaction(stores, 'readwrite')
+    const done = transactionDone(tx)
+    try {
+      if (state) tx.objectStore(STORES.items).put(state)
+      tx.objectStore(STORES.evidence).add(record)
+      if (learner) stageEnvelope(tx, STORES.learners, id, learner, isValidLearnerState)
+      if (world) stageEnvelope(tx, STORES.worlds, id, world, isValidWorldSave)
+      if (everyday) stageEnvelope(tx, STORES.meta, EVERYDAY_KEY, everyday, isEverydayLog)
+      if (journeys) stageEnvelope(tx, STORES.meta, journeyKey(id), journeys, isJourneyLog)
+    } catch (error) {
+      tx.abort()
+      await done.catch(() => {})
+      throw error
+    }
+    await done
   }
 
   // -- Storage health -------------------------------------------------------
 
-  async storageHealth(): Promise<{ persistent: boolean; estimateBytes: number | null }> {
-    if (typeof navigator === 'undefined' || !navigator.storage) {
-      return { persistent: false, estimateBytes: null }
+  async storageHealth(): Promise<StorageHealth> {
+    const health: StorageHealth = {
+      local: 'unavailable', persistent: null, canRequest: false, estimateBytes: null, quotaBytes: null,
     }
-    let persistent = false
-    let estimateBytes: number | null = null
+    // Opening a transaction checks the live connection without reading
+    // keeper data, writing a test record, or claiming future writes will fit.
+    const connected = await checkStorage(() =>
+      transactionDone(this.db.transaction(STORES.meta, 'readonly')).then(() => true))
+    if (!connected) return health
+    health.local = this.isReadOnly ? 'readOnly' : 'available'
+    // These are independent. An absent estimate says nothing about the
+    // persistence grant or how much space is available.
+    if (typeof navigator === 'undefined') return health
     try {
-      persistent = (await navigator.storage.persisted?.()) ?? false
-    } catch {
-      // Health checks must never throw into gameplay.
-    }
-    try {
-      const estimate = await navigator.storage.estimate?.()
-      estimateBytes = estimate?.usage ?? null
-    } catch {
-      // Ditto.
-    }
-    return { persistent, estimateBytes }
+      health.canRequest = !this.isReadOnly && typeof navigator.storage?.persist === 'function'
+    } catch { /* No request available. */ }
+    const [persistent, estimate] = await Promise.all([
+      checkStorage(() => navigator.storage?.persisted?.()),
+      checkStorage(() => navigator.storage?.estimate?.()),
+    ])
+    if (typeof persistent === 'boolean') health.persistent = persistent
+    health.estimateBytes = reportedBytes(estimate?.usage)
+    health.quotaBytes = reportedBytes(estimate?.quota)
+    return health
   }
 
-  /**
-   * Gentle persistent-storage request. The orchestrator calls this exactly
-   * once a profile reaches ≥ 3 game-days (architecture.md: "never a wall").
-   * The browser may show its own prompt; we never add one of our own.
-   */
+  /** Invoke the browser directly so an adult's click keeps its user activation. */
   async requestPersistence(): Promise<boolean> {
-    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false
+    if (typeof navigator === 'undefined' || this.isReadOnly) return false
     try {
-      return await navigator.storage.persist()
+      return (await navigator.storage?.persist?.()) === true
     } catch {
       return false
     }

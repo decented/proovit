@@ -20,6 +20,8 @@ export type StringCatalogue = Record<string, StringEntry>;
 
 import { common } from './en-GB/common';
 import { shell } from './en-GB/shell';
+import { farmEditor } from './en-GB/farmEditor';
+import { layoutProblems } from './en-GB/layoutProblems';
 import { look } from './en-GB/look';
 import { chores } from './en-GB/chores';
 import { minigames } from './en-GB/minigames';
@@ -40,11 +42,26 @@ import { mgBalanceScale } from './en-GB/mg-balance-scale';
 import { mgPacks } from './en-GB/mg-packs';
 import { brooder } from './en-GB/brooder';
 import { evening } from './en-GB/evening';
+import { worlds } from './en-GB/worlds';
+import { dragonAcademy } from './en-GB/dragon-academy';
+import { railwayIsland } from './en-GB/railway-island';
+import { dinosaurExpedition } from './en-GB/dinosaur-expedition';
+import { monsterHotel } from './en-GB/monster-hotel';
+import { curriculum } from './en-GB/curriculum';
+import { practiceGroups } from './en-GB/practiceGroups';
+import { derivation } from './en-GB/derivation';
+import { everyday } from './en-GB/everyday';
+import { everydayDesk } from './en-GB/everydayDesk';
+import { backup } from './en-GB/backup';
+import { starbase } from './en-GB/starbase';
+import { picnic } from './en-GB/picnic';
 import { radio } from './en-GB/radio';
 
 export const catalogue: StringCatalogue = {
   ...common,
   ...shell,
+  ...farmEditor,
+  ...layoutProblems,
   ...look,
   ...chores,
   ...minigames,
@@ -66,6 +83,19 @@ export const catalogue: StringCatalogue = {
   ...brooder,
   ...evening,
   ...radio,
+  ...picnic,
+  ...starbase,
+  ...everyday,
+  ...everydayDesk,
+  ...backup,
+  ...curriculum,
+  ...practiceGroups,
+  ...derivation,
+  ...monsterHotel,
+  ...dinosaurExpedition,
+  ...railwayIsland,
+  ...dragonAcademy,
+  ...worlds,
 };
 
 /**
@@ -82,6 +112,11 @@ function entryFor(key: string, slots?: Record<string, string | number>): StringC
  * never touched.
  */
 const COUNT_NOUNS = [
+  'fossil', 'bone', 'track', 'print', 'slab', 'cast', 'dinosaur', 'spike', 'mark', 'tile', 'display', 'case', 'peg', 'step',
+  'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train',
+  'guest', 'pancake', 'towel', 'balloon', 'room', 'table',
+  'set', 'apple', 'dome', 'flower', 'plate',
+  'cell', 'pod', 'valve', 'panel', 'bank', 'tank', 'ember', 'drop', 'plum', 'petal', 'pack', 'rock',
   'bottle', 'ball', 'scoop', 'bag', 'day', 'egg', 'bundle', 'bucket', 'handful', 'nest', 'tray', 'carrot', 'coin', 'piece', 'poo',
   'cup', 'crate', 'stack', 'hole', 'jug', 'group', 'trip', 'pail', 'stall', 'row', 'week', 'order', 'post', 'stone',
   'pace', 'block', 'chick', 'armful', 'basket', 'barrow', 'bowl', 'bin', 'pen', 'trough', 'visitor', 'minute', 'hop', 'jump',
@@ -113,7 +148,8 @@ const THE_ONE_THING_VERB = new RegExp(`\\b(the|The) 1 (${NOUN}) (need|get|use|la
  */
 export function agree(text: string): string {
   return text
-    // "1 goes" is the one irregular plural a count can meet.
+    // Irregular plurals need their own forms.
+    .replace(new RegExp(`${NOT_PART_OF_A_NUMBER}\\b1 strawberries\\b`, 'g'), '1 strawberry')
     .replace(new RegExp(`${NOT_PART_OF_A_NUMBER}\\b1 goes\\b`, 'g'), '1 go')
     .replace(ONE_NOUN_SUBJECT, (_m, lead: string, adjective: string, noun: string, verb: string) =>
       `${lead}1 ${adjective}${noun} ${SINGULAR_VERB[verb]}`)

@@ -210,6 +210,7 @@ function mount(
     ? BalanceScaleModel.restore(resumeState as SerializedBalanceScale)
     : new BalanceScaleModel(setup);
   const cfg = model.config;
+  const canPair = cfg.mode === 'compare' && task.representation === 'animal-manipulative';
 
   const promptKey =
     cfg.mode === 'compare'
@@ -335,6 +336,17 @@ function mount(
       shell.markActivity();
     });
     addRow.append(takeBtn, addBtn);
+  } else if (canPair) {
+    takeBtn.type = 'button';
+    takeBtn.className = 'bs-add';
+    takeBtn.textContent = host.t('minigame.balanceScale.takePair');
+    takeBtn.addEventListener('click', () => {
+      if (!model.takePair().accepted) return;
+      shell.interaction.noteMode('tapToPlace');
+      shell.markActivity();
+      render();
+    });
+    addRow.append(takeBtn);
   }
 
   const commit = document.createElement('button');
@@ -411,7 +423,7 @@ function mount(
   let shownDeg: number | null = null;
   function render(dropped = false): void {
     const leftLoad = model.leftLoad();
-    const rightLoad = cfg.rightCount;
+    const rightLoad = model.rightLoad();
     leftCountEl.textContent = String(leftLoad);
     rightCountEl.textContent = String(rightLoad);
     const newBag = showBags('left', leftBags, leftLoad, dropped);
@@ -438,6 +450,7 @@ function mount(
     shownDeg = deg;
 
     if (cfg.mode === 'compare') {
+      takeBtn.disabled = !leftLoad || !rightLoad;
       const chosen = model.state().choice;
       for (const [choice, btn] of choiceButtons) {
         btn.classList.toggle('bs-choice--chosen', chosen === choice);
@@ -486,7 +499,9 @@ function mount(
     highlight: () => stage.classList.add('mg-highlight'),
     prompt: (key, slots) => shell.promptCaption(key, slots),
     async demonstrateStep() {
-      if (cfg.mode === 'compare') {
+      if (canPair) {
+        model.takePair();
+      } else if (cfg.mode === 'compare') {
         model.pickSide(model.trueRelation());
       } else if (model.leftLoad() < cfg.rightCount) {
         model.addBag();

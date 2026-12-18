@@ -18,8 +18,8 @@ import type { AudioPromptService } from '@core/ports';
 import { t } from '@content/strings/index';
 import { h, clear, svgIcon, iconLabel, button, overlay } from '@ui/overlays/dom';
 import { injectUiStyles } from '@ui/overlays/styles';
-import { createKeeperPreview, type KeeperPreviewApi } from '@world/keeperPreview';
-import { itemThumbnail } from '@world/itemThumbnails';
+import type { KeeperPreviewApi } from '@world/keeperPreview';
+import type { itemThumbnail, ThumbableItem } from '@world/itemThumbnails';
 import { feel } from '@tuning/index';
 import { createLookPicker } from './lookPicker';
 
@@ -77,7 +77,10 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   const parts = overlay({
     titleKey: 'shell.wardrobe.title',
     audio: deps.audio,
-    onExit: deps.onBack,
+    onExit: () => {
+      picker.destroy();
+      deps.onBack();
+    },
     wide: true,
   });
   // The fitting room: character fixed on the left,
@@ -91,26 +94,8 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   const layout = h('div', 'la-fit');
   const previewPane = h('div', 'la-fit__left');
   let preview: KeeperPreviewApi | null = null;
-  try {
-    preview = createKeeperPreview({
-      reducedMotion: deps.reducedMotion,
-      sizePx: feel.preview.fitSizePx,
-      look: deps.look,
-    });
-    previewPane.appendChild(preview.el);
-  } catch {
-    // No WebGL (rare, headless): the wardrobe still works, list-only.
-  }
-  if (preview && deps.reducedMotion) {
-    const turnRow = h('div', 'la-row');
-    turnRow.appendChild(
-      button({ key: 'shell.wardrobe.turnLeft', kind: 'quiet', audio: deps.audio, onPress: () => preview?.turnBy(Math.PI / 4) }),
-    );
-    turnRow.appendChild(
-      button({ key: 'shell.wardrobe.turnRight', kind: 'quiet', audio: deps.audio, onPress: () => preview?.turnBy(-Math.PI / 4) }),
-    );
-    previewPane.appendChild(turnRow);
-  }
+  let thumbnail: typeof itemThumbnail | undefined;
+  const pending = new Map<HTMLElement, ThumbableItem>();
   const tryingLine = h('p', 'la-quiet-line');
   previewPane.appendChild(tryingLine);
 
@@ -122,16 +107,38 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   // The first rack: how the keeper looks. Built once, so a tap never costs the keyboard its place.
   const lookRack = h('div', 'la-wardrobe-rack la-wardrobe-rack--look');
   lookRack.appendChild(iconLabel({ key: 'shell.look.title', audio: deps.audio, tag: 'h3' }));
-  lookRack.appendChild(
-    createLookPicker({
-      look: deps.look,
-      audio: deps.audio,
-      onChange: (look) => {
-        preview?.setLook(look);
-        deps.onLook?.(look);
+  const picker = createLookPicker({
+    look: deps.look,
+    audio: deps.audio,
+    onChange: (look) => deps.onLook?.(look),
+    preview: {
+      host: previewPane,
+      reducedMotion: deps.reducedMotion,
+      sizePx: feel.preview.fitSizePx,
+      onReady(api, picture) {
+        preview = api;
+        preview.setOutfit(previewOutfit());
+        thumbnail = picture;
+        // Upgrade pictures in place, preserving the focused row and scroll.
+        for (const [thumb, item] of pending) paintThumb(thumb, item);
+        pending.clear();
       },
-    }).el,
-  );
+    },
+  });
+  lookRack.appendChild(picker.el);
+
+  function paintThumb(thumb: HTMLElement, item: ThumbableItem): void {
+    if (!thumbnail) {
+      pending.set(thumb, item);
+      return;
+    }
+    const url = thumbnail(item);
+    if (!url) return;
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    thumb.replaceChildren(img);
+  }
 
   function previewOutfit(): WornOutfit {
     return trying ? { ...worn, [trying.slot]: trying.itemId } : worn;
@@ -166,15 +173,8 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
     }
     if (opts.trying) row.classList.add('la-fitrow--trying');
     const thumb = h('div', 'la-fitrow__thumb');
-    const url = itemThumbnail(opts.thumbItem);
-    if (url) {
-      const img = document.createElement('img');
-      img.src = url;
-      img.alt = '';
-      thumb.appendChild(img);
-    } else {
-      thumb.appendChild(svgIcon(opts.iconId, 32));
-    }
+    paintThumb(thumb, opts.thumbItem);
+    if (!thumb.firstChild) thumb.appendChild(svgIcon(opts.iconId, 32));
     row.appendChild(thumb);
     const name = h('div', 'la-fitrow__name');
     name.appendChild(h('span', undefined, t(opts.nameKey)));
@@ -186,6 +186,7 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   }
 
   function render(): void {
+    pending.clear();
     clear(racks);
     racks.appendChild(lookRack);
     for (const slot of SLOT_ORDER) {
@@ -274,7 +275,7 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   return {
     el: parts.root,
     destroy() {
-      preview?.destroy();
+      picker.destroy();
       parts.root.remove();
     },
   };

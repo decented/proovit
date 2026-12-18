@@ -86,6 +86,14 @@ describe('advancement (D7)', () => {
     expect(decideStage('M0', noBridge, 2000)).toEqual({ kind: 'hold' });
   });
 
+  it('retains the stage for repaired answers, including a repaired bridge', () => {
+    expect(independentlyCorrect(trial({ selfCorrected: true }))).toBe(false);
+    for (const window of [passingWindow().map(t => ({ ...t, selfCorrected: true })),
+      passingWindow().map(t => ({ ...t, selfCorrected: t.isBridgeItem }))]) {
+      expect(decideStage('M0', window, 2000)).toEqual({ kind: 'hold' });
+    }
+  });
+
   it('holds when the stage median latency exceeds the child’s OWN baseline ratio', () => {
     const slow = passingWindow().map((t) => ({ ...t, activeResponseMs: 3000 }));
     expect(decideStage('M0', slow, 2000)).toEqual({ kind: 'hold' }); // 3000 > 1.25 × 2000

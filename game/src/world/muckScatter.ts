@@ -11,13 +11,14 @@
 
 import { createRng } from '@core/rng'
 import { feel } from '@tuning/index'
-import type { HabitatLayout, ObstacleCircle, Pt } from './layout'
+import { clampKeeper, insideHabitat, type HabitatLayout, type ObstacleCircle, type Pt } from './layout'
 
 export interface MuckScatterOpts {
   habitat: HabitatLayout
   count: number
   seed: string | number
   obstacles: readonly ObstacleCircle[]
+  homes?: readonly HabitatLayout[]
 }
 
 function clearOfObstacles(p: Pt, obstacles: readonly ObstacleCircle[], clearance: number): boolean {
@@ -73,6 +74,9 @@ export function scatterMuckPiles(opts: MuckScatterOpts): Pt[] {
       }
     }
     const p = candidate()
+    const reachable = clampKeeper(p)
+    if (p.x !== reachable.x || p.z !== reachable.z) continue
+    if (apron && opts.homes?.some(other => other !== h && insideHabitat(other, p))) continue
     if (!clearOfObstacles(p, opts.obstacles, m.obstacleClearanceM)) continue
     if (!farEnough(p, placed, spacing)) continue
     placed.push(p)

@@ -100,6 +100,7 @@ describe('spoken prompts', () => {
       const done = prompt.speakText('Hello');
       vi.advanceTimersByTime((ttsStartTimeoutMs + ttsRestartGapMs) * ttsMaxAttempts);
       await done;
+      expect(prompt.speechUnavailable).toBe(true);
     }
     expect(onUnavailable).toHaveBeenCalledTimes(1);
   });
@@ -109,7 +110,9 @@ describe('spoken prompts', () => {
     const done = prompt.speakText('Hello');
     synth.spoken[0]!.onerror!({ error: 'not-allowed' });
     await done;
+    expect(prompt.speechUnavailable).toBe(true);
     void prompt.speakText('Again');
+    expect(prompt.speechUnavailable).toBe(false);
     expect(synth.spoken[1]!.voice!.voiceURI).toBe('local-gb');
     expect(onUnavailable).not.toHaveBeenCalled();
   });

@@ -118,9 +118,12 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
 .la-plan-map .preview { fill: #fff1a6; stroke: ${action}; stroke-dasharray: 1 .5; }
 .la-plan-map .pond.preview { fill: #88dbf8; }
 .la-plan-map .new-path { stroke: #fff1a6; }
+.la-plan-map .entrance { fill: ${action}; stroke: ${p.uiPanel}; stroke-width: .75; stroke-linejoin: round; paint-order: stroke; }
 .la-plan-controls { display: grid; gap: 14px; }
-.la-plan-choices { display: flex; flex-wrap: wrap; gap: 10px; }
-.la-plan-choices .la-btn { padding: 6px 14px; min-height: 48px; }
+.la-plan-controls p { margin: 0; }
+.la-plan-controls [role=status] { font-weight: 700; }
+.la-plan-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.la-plan-choices .la-btn { padding: 6px 12px; margin: 0; min-height: 48px; line-height: 1.25; }
 .la-plan .la-btn[aria-pressed=true] { background: ${p.uiGood}; color: white; outline: 3px solid ${p.uiPanel}; }
 .la-plan .la-btn:focus-visible { outline: 4px solid ${focus}; }
 .la-plan-symbol, .la-plan .la-plan-pin { position: absolute; transform: translate(-50%, -50%); }
@@ -149,12 +152,12 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
   .la-plan .la-overlay__body { grid-template-columns: 1fr; gap: 0; }
   .la-plan-map { width: min(100%, 370px); justify-self: center; }
   .la-plan-controls { gap: 8px; margin-top: 8px; }
-  .la-plan-controls p { margin: 0; }
-  .la-plan-choices { order: 1; gap: 4px; }
+  .la-plan-choices { order: 1; }
   .la-plan-choices .la-btn { padding-inline: 9px; font-size: .95em; }
   .la-plan .la-overlay__header { margin-bottom: 8px; gap: 4px; }
   .la-plan .la-overlay__title { font-size: 1.08em; padding-inline: 8px; }
   .la-plan .la-overlay__panel { padding: 10px; }
+  .la-plan .la-plan-pin b { width: 27px; height: 27px; }
   .la-plan { padding: 8px; }
   .la-plan-symbol .la-icon { width: 19px; height: 19px; }
 }
@@ -359,6 +362,27 @@ button.la-fitrow { cursor: pointer; }
    control in focus stands on a paper halo and the ring sits on paper. */
 .la-hud :focus-visible { outline: 3px solid ${focus}; outline-offset: 2px; box-shadow: 0 0 0 8px ${p.uiPanel}; }
 .la-hud__stars { top: 12px; right: 12px; color: ${p.uiStar}; }
+.la-hud .la-hud__arrange {
+  position: absolute; top: calc(24px + ${minTarget}px); right: 12px;
+  min-height: ${minTarget}px; padding: 6px 14px; gap: 6px;
+}
+.la-hud:has(.la-hud__arrange) .la-hud__fullscreen { top: calc(36px + ${minTarget * 2}px); }
+@media (max-width: 680px) {
+  .la-hud .la-hud__arrange {
+    top: 12px; margin: 0; padding: 0; width: ${minTarget}px;
+    min-width: ${minTarget}px; justify-content: center;
+  }
+  .la-hud__arrange .la-btn__label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .la-hud:has(.la-hud__arrange) .la-hud__stars { right: calc(20px + ${minTarget}px); gap: 2px; padding: 5px 9px; }
+  .la-hud:has(.la-hud__arrange) .la-hud__stars .la-icon { width: 16px; }
+  .la-hud .la-hud__centre { max-width: calc(100% - 12px); }
+  .la-hud .la-hud__centre .la-hud__chip { padding-inline: 9px; gap: 4px; font-size: .92em; }
+}
+@media (max-width: 370px) {
+  .la-hud__centre .la-hud__phase .la-icon { display: none; }
+  .la-hud .la-hud__centre .la-hud__chip { white-space: normal; }
+  .la-hud .la-hud__wallet { padding-inline: 10px; gap: 4px; }
+}
 .la-hud__pause { position: absolute; bottom: 12px; right: 12px; }
 /* Music and sounds buttons: one row with the Farm menu button, which keeps its
    corner (the row is anchored there and the pair grows to its left). */
@@ -398,16 +422,6 @@ button.la-fitrow { cursor: pointer; }
   border-radius: 999px; font: inherit; font-weight: 800; cursor: pointer;
   box-shadow: 0 4px 0 ${focus}, 0 8px 16px rgb(0 0 0 / 0.18);
 }
-.la-place-bar {
-  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 20px); box-sizing: border-box;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center;
-  padding: 10px 12px; z-index: 30;
-}
-@media (max-width: 680px) {
-  .la-place-bar > :first-child { flex-basis: 100%; justify-content: center; }
-  .la-place-bar .la-btn { padding-inline: 8px; }
-}
 .la-hud__joystick {
   position: absolute; bottom: 24px; left: 24px;
   width: ${target * 2}px; height: ${target * 2}px; border-radius: 50%;
@@ -426,6 +440,7 @@ button.la-fitrow { cursor: pointer; }
    chip and pause are. Every HUD control therefore stands down for the
    duration — the chore's own "Come back later" (top-left, alone) is the way
    out, so there is exactly ONE thing to press in each corner. */
+.la-hud--chore .la-hud__arrange,
 .la-hud--chore .la-hud__wallet,
 .la-hud--chore .la-hud__centre,
 .la-hud--chore .la-hud__stars,
@@ -441,6 +456,7 @@ button.la-fitrow { cursor: pointer; }
    The world IS the working surface, so the contextual button and the
    joystick stay — they are how the child scoops — while every chip stands
    down for the task's own chrome (prompt bar, keypad, finish). */
+.la-hud--farm .la-hud__arrange,
 .la-hud--farm .la-hud__wallet,
 .la-hud--farm .la-hud__centre,
 .la-hud--farm .la-hud__stars,
@@ -625,7 +641,25 @@ button.la-fitrow { cursor: pointer; }
   box-shadow: inset 0 -3px 0 ${rim}, 0 4px 0 ${p.woodDark}, 0 10px 20px rgb(0 0 0 / 0.10);
 }
 .la-grownups > header h2 { font-size: 1.3em; }
+.la-grownups > header h2:first-child { margin-right: auto; }
+@media (max-width: 419px) {
+  .la-grownups > header { padding-inline: 10px; gap: 8px; }
+  .la-grownups > header h2:first-child { width: 100%; }
+  .la-grownups > header .la-btn { padding-inline: 10px; margin: 0; }
+}
+.la-grownups .la-sections:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  padding: 8px; border-radius: 14px; background: ${p.uiPanel}; gap: 4px;
+}
+.la-grownups .la-sections button { justify-content: flex-start; min-height: 48px; font-size: .96em; }
+@media (min-width: 720px) and (min-height: 640px) {
+  .la-grownups { scroll-padding-block-start: 8em; }
+  .la-grownups > header { position: sticky; top: 0; z-index: 4; }
+}
+.la-grownups .la-setting-row { flex-wrap: wrap; gap: 8px 16px; }
+.la-grownups .la-setting-row > .la-input { flex: 1 1 8em; min-width: 0; }
 .la-grownups .la-setting-row > .la-btn { flex: 0 0 auto; }
+.la-grownups .la-btn { max-width: calc(100% - 8px); overflow-wrap: anywhere; }
 .la-grownups > header .la-btn { background: ${p.uiPanel}; border-color: ${p.uiPanelEdge}; }
 .la-grownups .la-panel {
   max-width: 720px; padding: 20px 22px; border-radius: 14px;
@@ -661,7 +695,7 @@ button.la-fitrow { cursor: pointer; }
   box-shadow: 0 4px 0 ${rim}, 0 10px 24px rgb(0 0 0 / 0.16);
   padding: 12px 14px;
 }
-.la-guide-bubble[hidden] { display: none; }
+.la-guide-bubble[hidden], .la-guide-bubble[inert] { display: none; }
 .la-guide-bubble__controls { margin-top: 8px; }
 .la-reduced-motion .la-motion-sample, .la-motion-sample--still { animation: none; }
 @keyframes la-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }

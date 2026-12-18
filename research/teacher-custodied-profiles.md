@@ -1,48 +1,36 @@
-# Teacher-Custodied Student Profiles
+# Teacher-custodied profiles
 
-**Date:** 2026-03-26
-**Context:** How to onboard children and teachers onto Proovit without requiring each child to hold their own verified identity up front.
+**Local implementation, 18 December 2026.** A teacher or co-op organiser can run a session without issuing child credentials. The browser stores the register and the learning history for each alias. One local adult PIN opens the controls on that browser. Anyone with the PIN can see all keepers there. Aliases on the start screen are selectable by anyone using the game.
 
-## The Problem
+## Start a group
 
-Teachers want to use Proovit in class immediately. Some parents will set up a verified-adult credential for themselves and their children when prompted, but many won't, at least not straight away. Children without their own identity still need to use the app and build up profile data (progress, scores, achievements).
+1. On a new device, choose **Set up a group**. On a device with keepers, open **Grown-ups → Sections → Groups**. Set or enter the local PIN.
+2. Name the group. Use aliases that can be shown together on screen. Choose existing keepers or enter new ones, one per line. Choose a practice focus for seven days.
+3. At handover, save the current job and return to the keeper picker. Check the group and keeper before playing. A suitable activity can use the focus on the farm or in another world. A decline rests it for the day.
+4. Read **Group practice note**. Names open individual weekly notes and maths maps. A blank entry can mean no recorded opportunity. Keep printed notes private.
+5. Moving a keeper between groups requires an explicit choice. A new group’s window starts at the later of its start and the keeper’s joining time. Leaving or removing a group preserves individual work. Deleting a keeper is a separate operation.
 
-Creating a credential on behalf of the child is not viable. It creates key-transfer problems and breaks the ceremony model a verified identity depends on (the user enters the details, a verifier confirms, guardian links cannot be edited after the fact, and so on).
+[Classroom guide](../site/schools/index.html) · [Register and migration](../game/src/core/scheduler/groupFocus.ts) · [Atomic changes](../game/src/app/persistence/practiceRegister.ts) · [Group note](../game/src/app/shell/parent/groupNote.ts)
 
-## The Solution
+## What can move
 
-**This is a Proovit feature, not a change to the identity system.** The credential scheme does not need to change at all.
+Use a school-approved handover process. A teacher can give a family a printed individual note if they only need examples. For continuity, select **one** keeper and choose **Back up or restore a keeper**. The file and separate recovery code give access to the whole selected record, including saved work and settings. Anyone with both can read it or restore a copy. A nickname is visible to other players on the destination device.
 
-### How it works
+The recipient opens **Restore a keeper**, proves access to the local adult controls and selects **Check file**. Check the alias and creation date. **View progress** shows the record as it stood on that date. Returning to the preview and closing it leaves local keepers unchanged. **Restore as new keeper** creates a separate copy, which the next teacher can assign to a group. Copies can diverge. Keep the old device intact until the recipient checks the new copy.
 
-1. **The teacher has their own verified-adult credential.** This is the only credential needed to start.
-2. **The teacher creates student entries within their own Proovit profile**, just like a mark book (for example "Year 4, Sam, seat 3"). No credential is needed for the student.
-3. **Student progress is saved against the teacher's identity.** The data is held by the teacher's key and tagged with an internal student identifier.
-4. **When a student gets their own credential**, the teacher does a handover: scans the child's QR code, Proovit migrates the profile data to the child's new identity, and the teacher's copy can be pruned.
+The group register, device PIN, AI configuration, household money settings and shared adult practice stay behind. No file is uploaded. The app has no lost-code recovery, automatic deletion of other copies or remote revocation. A change to an old installation cannot erase a file already shared.
 
-### Why this works
+## Decisions for this release
 
-- **No orphaned keys.** No throwaway keys are created for children who may never claim them.
-- **The school device problem disappears.** Data is held under the teacher's identity, not on any specific device.
-- **Class transitions work.** When a child moves to a new teacher, the old teacher can hand the data to the new teacher (teacher-to-teacher transfer, same mechanism).
-- **GDPR is cleaner.** The school is the data controller (as it already is for student records), and the teacher's key is the technical mechanism.
-- **It maps to existing practice.** Teachers already custody student data in mark books, Google Classroom, MyMaths and similar.
+The original March proposal placed a register under a verified teacher credential and envisaged a QR handover. This release implements the classroom workflow locally. The following decisions also define the boundary of a future sign-in integration.
 
-## Adoption Funnel
+| Question | Current decision |
+|---|---|
+| Who controls the register? | The adult with access to this browser’s PIN. A successful local check makes no identity, parenthood or age claim. |
+| Who gets a child identity? | No child account or key is required. Each keeper has a local identifier and a visible alias. Restoring creates a fresh identifier. |
+| What can a family see? | A printed individual note or the dated view of a single encrypted file. Never grant access to the class register to show one pupil’s work. |
+| What happens on a move? | Confirm same-device group reassignment or make a separate copy for another device. No automatic reconciliation or deletion of records. |
+| What if verification fails? | The adult control stays closed. Keep ordinary play available. A bad file or a failed restore leaves the existing keepers intact. |
+| What gets cached? | The static game, worksheets and file reader. No identity library, remote token, class data or recovery code enters the service-worker file cache. |
 
-This design enables a zero-friction adoption path:
-
-1. **Teacher tries Proovit.** Their credential is the only one needed.
-2. **Kids enjoy it.** "Mum, we did this thing in maths today."
-3. **Parents get curious**, or the teacher mentions it at parents' evening.
-4. **A parent sets up a credential** and can now see their child's progress.
-5. **The child gets their own credential.** The teacher verifies at parents' evening, and the profile data hands over.
-
-Each step is optional. Nobody is blocked waiting for someone else to act. The teacher doesn't need parental permission to use a maths app in class, and the child doesn't need a credential to do maths.
-
-## Design Questions (for later)
-
-- **Handover UX:** What does the teacher-scans-child's-QR handover flow look like in the app?
-- **Teacher-to-teacher transfer:** When a child changes class or year, how does the old teacher pass the profile to the new teacher?
-- **Parent visibility:** Can a parent see their child's Proovit progress before the child has their own credential? (For example, the teacher shares a read-only view.)
-- **Data format:** What does the student profile data look like as signed, encrypted records under the teacher's key?
+A future connected service still needs an agreed issuer and verification policy, adult-to-device binding, defined school permissions, expiry and recovery rules, independent review of the chosen library and its offline cost, and a conflict policy for divergent work. The [AdultGate interface](../game/src/app/shell/ports.ts) keeps that work separate. Treat an actual school’s arrangements for collecting, sharing and retaining pupil work as a deployment decision. No classroom pilot or legal approval is implied here.

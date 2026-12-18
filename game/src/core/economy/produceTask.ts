@@ -32,9 +32,8 @@ export function buildProduceSaleTemplate(
     templateId: `stall-${kind}-day${dayNumber}`,
     templateVersion: TEMPLATE_VERSION,
     status: 'live',
-    // Rate first, then the times-table fact it rests on, then the money
-    // total it lands in — whichever of those the child is due, this serves.
-    atomSelectors: ['rate.*', 'mult.fact.*', 'money.total.*'],
+    // Outside the registered tables the sale is still repeated addition.
+    atomSelectors: ['mult.fact.*', 'mult.concept.repeated-addition'],
     scenarioTags: [kind, 'wholesaler'],
     minigameId: 'numeric',
     intrinsicIntegrationNote:

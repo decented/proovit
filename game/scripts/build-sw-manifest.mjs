@@ -23,15 +23,21 @@ const files = walk(dist)
   .filter((f) => f !== 'sw.js' && !f.endsWith('.map'))
   .map((f) => `./${f.split('\\').join('/')}`);
 
-const hash = createHash('sha256');
+const swPath = join(dist, 'sw.js');
+const sw = readFileSync(swPath, 'utf8');
+const hash = createHash('sha256').update(sw);
 for (const f of [...files].sort()) {
   hash.update(f);
   hash.update(readFileSync(join(dist, f.slice(2))));
 }
 const version = hash.digest('hex').slice(0, 12);
 
-const swPath = join(dist, 'sw.js');
-const sw = readFileSync(swPath, 'utf8');
+// Identify the bundle that actually loaded, even without a connection or
+// while an updated service worker is waiting for the next launch.
+const indexPath = join(dist, 'index.html');
+const html = readFileSync(indexPath, 'utf8');
+writeFileSync(indexPath, html.replace('</head>', `  <meta name="little-acres-build" content="${version}">\n  </head>`));
+
 const injected = `self.__PRECACHE_MANIFEST = ${JSON.stringify(files)};\nself.__CACHE_VERSION = ${JSON.stringify(version)};\n${sw}`;
 writeFileSync(swPath, injected);
 console.log(`sw.js: precache manifest injected (${files.length} files, version ${version})`);

@@ -1,0 +1,327 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, describe, expect, it } from 'vitest';
+import { defaultPreferences } from '@app/accessibility/prefs';
+import { pictures, sharedIdeas } from '@app/adventures/scrapbook';
+import { visibleMinutes } from '@app/adventures/visits';
+import { learningDayFor, practiceToday } from '@core/scheduler/practiceDay';
+import { createJourneySession } from '@app/adventures/session';
+import { buildQuestion, probeFor, restoreQuestion } from '@app/adventures/questions';
+import { missionResult } from '@app/adventures/result';
+import { newWorldSave } from '@app/game';
+import { IdbSaveStore } from '@app/persistence/saveStore';
+import { IdbEvidenceStore } from '@app/persistence/evidenceStore';
+import { putMeta, tablePracticeKey } from '@app/persistence/db';
+import { animalRegistry } from '@content/animals';
+import { catalogue, t } from '@content/strings';
+import { currencies } from '@content/currencies';
+import { templates } from '@content/templates';
+import { wholesalerItems } from '@content/wholesaler';
+import { createSessionDirector } from '@core/session/director';
+import { DAY_MS, fixedClock } from '@core/clock';
+import { assembleEvidence } from '@core/evidence/assemble';
+import { isIndependentSuccess } from '@core/evidence/independence';
+import { independentSource } from '@core/evidence/transfer';
+import { DeterministicTaskGenerator } from '@core/generator/generator';
+import { createEmptyLearnerState } from '@core/learner/learnerModel';
+import { mintValidated } from '@core/generator/validator';
+import { initItemState } from '@core/scheduler/stability';
+import type { ActivityResult, EvidenceRecord, Profile, TaskIntent } from '@core/types';
+import { adventures } from '../src/worlds';
+import { starbase } from '../src/worlds/starbase';
+
+const stores: IdbSaveStore[] = [];
+afterEach(() => stores.splice(0).forEach(s => s.close()));
+const id = 'keeper-1';
+const at = 1_786_100_000_000;
+const profile: Profile = { profileId: id, displayName: 'Jean', farmName: 'Hilltop', createdAtUtc: at,
+  avatarSeed: 3, settings: defaultPreferences() };
+const timing = {
+  decisionMs: 1300, executionMs: 2100, excludedMs: 0, interactionDemand: 'tap' as const,
+  renderReadyAt: 200, firstActionAt: 1500, submittedAt: 3600, interrupted: false, backgroundMs: 0,
+};
+
+async function setup() {
+  const saveStore = await IdbSaveStore.open({
+    factory: new IDBFactory(), tabGuard: { isReadOnly: false, subscribe: () => () => {}, dispose: () => {} },
+  });
+  stores.push(saveStore);
+  const clock = fixedClock(at);
+  const evidenceStore = new IdbEvidenceStore(saveStore.database);
+  const visit = (keeper = profile) => createJourneySession({ profile: keeper, saveStore, evidenceStore,
+    worlds: adventures, clock, appVersion: 'tests', contentVersion: 'tests' });
+  await saveStore.putProfile(profile);
+  return { visit, saveStore, evidenceStore, clock };
+}
+
+function intent(atomId: string): TaskIntent {
+  return {
+    atomId, cueItemId: atomId + '#story', familyId: 'fam.' + atomId, promptForm: 'story',
+    targetRepresentation: 'neutral-manipulative', stage: 'M1', purpose: 'due', schedulerReason: 'test',
+    selectionReasonCodes: [], predictedRecall: null, previousIntervalSeconds: null,
+    contextNovelty: 'practised', isBridgeItem: false, isDelayedCheck: false,
+  };
+}
+
+function earlier() {
+  const gen = new DeterministicTaskGenerator({
+    templates, animals: animalRegistry, currencies: Object.fromEntries(currencies.map(c => [c.code, c])),
+    wholesaler: wholesalerItems, resolveString: key => catalogue[key]?.text ?? key,
+  }, 'testing');
+  const prior = intent('div.concept.grouping');
+  const farm = {
+    animals: animalRegistry.flatMap(d => d.defaultNames.slice(0, d.count).map(name => ({ speciesId: d.speciesId, name }))),
+    unlockedSpecies: animalRegistry.map(d => d.speciesId), supplies: {}, currencyCode: 'GBP', locationId: null,
+  };
+  const raw = gen.buildFromSeed(templates.find(t => t.templateId === 'feed-tray-array')!, 1, prior, farm)!;
+  const task = mintValidated(raw, gen.validate(raw, farm));
+  const result: ActivityResult = {
+    taskInstanceId: task.instanceId, minigameId: task.minigameId,
+    firstResponse: task.canonicalAnswer, finalResponse: task.canonicalAnswer, mathematicallyCorrect: true,
+    selfCorrected: false, independentlyCorrect: true, assistLevel: 0, hints: [], errorCodes: [],
+    misconceptionCode: null, repaired: false, workedSolutionShown: false, randomSearch: false,
+    representationRevealCount: 0, latency: timing, misdropCount: 0, undoCount: 0, instructionReplays: 0,
+    dragCancellations: 0, nearMissCount: 0, inputModesUsed: ['tapToPlace'], strategyObservations: [],
+    usedManipulative: true, stateSnapshots: [], completionState: 'completed',
+  };
+  return assembleEvidence({
+    instance: task, result, intent: prior, diagnosis: null, stateBefore: [], stateAfter: [],
+    adaptation: { presentationModesOffered: ['text'], presentationModesUsed: ['tapToPlace'], inputMode: 'tapToPlace',
+      adaptationReasonsActive: [], accessDiscountApplied: 0, childRelativeLatencyZ: null },
+    session: { profileId: id, sessionId: 'farm', seq: 0, gameDay: 3, dayPhase: 'morning', appVersion: 'test', contentVersion: 'test' },
+    clock: fixedClock(at), scaffoldLevel: 'A', scaffolds: null, scored: true,
+  });
+}
+
+describe('a shared keeper, independent destinations', () => {
+  it('starts in space, resumes edits in order, and publishes one learning event without starting a farm', async () => {
+    const { visit, saveStore } = await setup();
+    const first = await visit();
+    const job = first.create(starbase, starbase.missions[0]!)!;
+    expect(job.task.intent.atomId).toBeTruthy();
+    await Promise.all([first.draft(starbase, job.draft), first.draft(starbase, { ...job.draft, pieces: [0] }),
+      first.draft(starbase, { ...job.draft, pieces: [0, 1], draft: '19', firstResponse: 19, misses: 1 })]);
+    const again = await visit();
+    const restored = again.resume(starbase)!;
+    expect(restored.task).toEqual(job.task);
+    expect(restored.draft).toMatchObject({ draft: '19', pieces: [0, 1], misses: 1 });
+    const result = missionResult(restored.task, restored.draft, 'number', timing, true);
+    const record = await again.finish(starbase, restored, result);
+    expect(record).toMatchObject({ seq: 0, dayPhase: 'adventure', response: { firstResponse: 19, selfCorrected: true } });
+    expect(record.interaction.latency.interrupted).toBe(true);
+    await expect(again.finish(starbase, restored, result)).rejects.toThrow();
+    expect(await saveStore.loadWorld(id)).toBeNull();
+    expect((await saveStore.loadLearner(id))!.atoms[job.task.intent.atomId]).toBeTruthy();
+    expect((await saveStore.loadItemStates(id))).toHaveLength(1);
+    expect((await visit()).region(starbase)).toEqual({ completed: 1, visits: { launch: 1 }, lastMission: 'launch' });
+    const other = await visit({ ...profile, profileId: 'someone-else' });
+    expect(other.region(starbase)).toEqual({ completed: 0, visits: {} });
+    expect(other.invitation(starbase)).toBeNull();
+  });
+
+  it('carries a genuine tray question into rover trips and back to the same cue without changing the farm', async () => {
+    const { visit, saveStore, clock } = await setup();
+    const original = earlier();
+    const { cueItemId, familyId, atomIds: [atomId] } = original.task;
+    expect(independentSource(original)?.constructId).toBe('grouping');
+    const item = initItemState({ profileId: id, atomId: atomId!, cueItemId, familyId, difficultyDefault: 0.4 });
+    const farm = newWorldSave(id);
+    farm.dayState = createSessionDirector({ lastDayNumber: () => 2 }).startDay(id);
+    const learner = createEmptyLearnerState(id);
+    await saveStore.commitOutcome(original, { ...item, lastScoredReviewAt: at, reviewCount: 1 }, { learner, world: farm });
+    clock.advance(3 * DAY_MS);
+    const session = await visit();
+    const probe = session.invitation(starbase)!;
+    expect(probe.mission.id).toBe('rover');
+    expect(probe.task.equivalenceKey).toBe(original.task.equivalenceKey);
+    expect(probe.task.contextFamily).not.toBe(original.task.contextFamily);
+    expect(probe.task.canonicalAnswer).toBe(original.task.question!.answer);
+    const draft = { ...probe.draft, pieces: [1, 2], usedManipulative: true };
+    await session.draft(starbase, draft);
+    const reloaded = await visit();
+    const resumed = reloaded.resume(starbase)!;
+    const result = missionResult(resumed.task, resumed.draft, 'physical', timing, true);
+    const record = await reloaded.finish(starbase, resumed, result);
+    expect(record).toMatchObject({ seq: 1, gameDay: 3, task: { worldId: 'starbase', mechanicId: 'route-full-loads',
+      probeSource: { seq: 0, worldId: 'little-acres' }, transferDistance: 'cross-context',
+      contextChange: 'changed-representation', atomIds: [atomId], cueItemId, familyId },
+      selection: { delayedRecallOpportunity: true, purpose: 'transfer' } });
+    expect((await saveStore.loadLearner(id))?.atoms[atomId!]?.channels.transferNovel?.effectiveEvidence).toBeGreaterThan(0);
+    expect(await saveStore.loadItemStates(id)).toMatchObject([{ cueItemId, reviewCount: 2, lastScoredReviewAt: clock.nowUtcMs() }]);
+    expect(await saveStore.loadWorld(id)).toEqual(farm);
+    expect((await visit()).invitation(starbase)).toBeNull();
+    expect(sharedIdeas(reloaded.recent(), id)).toHaveLength(1);
+    expect(sharedIdeas(reloaded.recent(), 'another')).toEqual([]);
+    expect(sharedIdeas([record], id)).toEqual([]);
+    expect(sharedIdeas([original, { ...record, task: { ...record.task, equivalenceKey: 'changed' } }], id)).toEqual([]);
+    expect(pictures(reloaded).map(p => p.id)).toEqual(['little-acres', 'starbase']);
+    await reloaded.favourite('starbase');
+    expect((await visit()).cover()).toBe('starbase');
+    expect((await visit({ ...profile, profileId: 'someone-else' })).cover()).toBeUndefined();
+  });
+
+  it('does not turn matching totals, another keeper, a repaired answer or a paint change into a probe', () => {
+    const record = earlier();
+    const probe = (r: EvidenceRecord) => probeFor(starbase, [r], id, -1, 2, () => intent('div.concept.grouping'));
+    expect(probe(record)).not.toBeNull();
+    expect(probe({ ...record, profileId: 'other' })).toBeNull();
+    expect(probe({ ...record, response: { ...record.response, selfCorrected: true } })).toBeNull();
+    expect(probe({ ...record, task: { ...record.task, equivalenceKey: 'equal-sharing:12/3' } })).toBeNull();
+    expect(probe({ ...record, task: { ...record.task, mechanicId: 'route-full-loads' } })).toBeNull();
+    expect(probe({ ...record, task: { ...record.task, worldId: 'starbase' } })).toBeNull();
+  });
+
+  it('honours focused practice, and records a voluntary decline without building the colony', async () => {
+    const { visit, saveStore } = await setup();
+    await putMeta(saveStore.database, tablePracticeKey(id), 9);
+    const session = await visit();
+    const mission = starbase.missions.find(m => m.id === 'array')!;
+    const job = session.create(starbase, mission)!;
+    expect(job.task.canonicalExpression).toMatch(/9/);
+    expect(job.task.intent.selectionReasonCodes).toContain('FOCUSED_PRACTICE');
+    await session.draft(starbase, job.draft);
+    const row = await session.finish(starbase, job, missionResult(job.task, job.draft, 'declined', timing, false));
+    expect(row.response).toMatchObject({ scored: false, completionState: 'declined' });
+    expect(session.region(starbase).completed).toBe(0);
+    expect(session.resume(starbase)).toBeNull();
+  });
+
+  it('cannot turn a changed saved quantity or a worked example into independent success', async () => {
+    const { visit } = await setup();
+    const session = await visit();
+    const job = session.create(starbase, starbase.missions[0]!)!;
+    const bad = { ...job.draft, variables: { ...job.draft.variables, [job.task.unknownSlot]: job.task.canonicalAnswer + 1 } };
+    expect(restoreQuestion(starbase, bad)).toBeNull();
+    await session.draft(starbase, job.draft);
+    const row = await session.finish(starbase, job, missionResult(job.task, job.draft, 'worked', timing, false));
+    expect(row.response.scored).toBe(false);
+    expect(isIndependentSuccess(row)).toBe(false);
+  });
+});
+
+const cases = ['mult.fact.12x12', 'div.fact.144by12', 'bonds.to20.7plus13', 'counting.cardinality.to5',
+  'add.fact.3plus4', 'sub.fact.10minus4'];
+for (const world of adventures) {
+  it(world.id + ' offers a validated, resumable activity for every relation, including the first counting step', () => {
+    const ids = new Set<string>();
+    for (const mission of world.missions) {
+      expect(buildQuestion(world, mission, intent('counting.cardinality.to5'), 31, [])).not.toBeNull();
+      for (const atom of cases) {
+        const question = buildQuestion(world, mission, intent(atom), 31, []);
+        if (!question) continue;
+        const { task, draft } = question;
+        ids.add(draft.relation);
+        expect(task.worldId).toBe(world.id);
+        expect(task.mechanicId).toBe(mission.actions?.[draft.relation]);
+        expect(restoreQuestion(world, draft)?.task).toEqual(task);
+        expect(t(task.promptTextKey, task.promptSlots)).not.toMatch(/[⟦{}]/);
+        expect(draft.variables[task.unknownSlot]).toBe(task.canonicalAnswer);
+      }
+    }
+    expect([...ids].sort()).toEqual(['addition', 'count', 'equal-groups', 'equal-sharing', 'grouping', 'missing-part', 'subtraction']);
+  });
+}
+
+describe('same-device visits across worlds', () => {
+  it('advances a learner without a farm only on dates with a turn, even across midnight in an open tab', async () => {
+    const { visit, saveStore, clock } = await setup();
+    async function complete(session: Awaited<ReturnType<typeof visit>>) {
+      const job = session.create(starbase, starbase.missions[0]!)!;
+      await session.draft(starbase, job.draft);
+      return session.finish(starbase, job, missionResult(job.task, job.draft, 'number', timing, false));
+    }
+    const first = await visit();
+    expect((await complete(first)).gameDay).toBe(1);
+    expect((await complete(await visit())).gameDay).toBe(1);
+    clock.advance(8 * DAY_MS);
+    const reloaded = await visit();
+    expect((await complete(reloaded)).gameDay).toBe(2);
+    clock.advance(DAY_MS);
+    expect((await complete(reloaded)).gameDay).toBe(3);
+    const learner = (await saveStore.loadLearner(id))!;
+    expect(learningDayFor(learner, clock.localDate(), 1)).toBe(3);
+    expect(learningDayFor(learner, clock.localDate(), 12)).toBe(12);
+    clock.advance(-DAY_MS);
+    expect((await complete(await visit())).gameDay).toBe(3);
+    expect(await saveStore.loadWorld(id)).toBeNull();
+  });
+
+  it('parks a group turn once across worlds and keeps the pieces as personal work after midnight', async () => {
+    const { visit, saveStore, clock } = await setup();
+    const array = starbase.missions.find(m => m.id === 'array')!;
+    const other = adventures.find(w => w.id === 'dragon-academy')!;
+    const mission = other.missions.find(m => m.prompts['equal-groups'])!;
+    await putMeta(saveStore.database, 'practiceGroup', { keeperIds: [id], focus: 9, until: at + 4 * DAY_MS });
+    const session = await visit();
+    const job = session.create(starbase, array)!;
+    expect(job.draft.offeredOn).toEqual(clock.localDate());
+    await session.draft(starbase, { ...job.draft, draft: '31' });
+    const next = await visit();
+    expect(next.create(other, mission)!.task.intent.selectionReasonCodes).not.toContain('GROUP_FOCUS');
+    expect(next.resume(starbase)!.task.intent.selectionReasonCodes).toContain('GROUP_FOCUS');
+    clock.advance(DAY_MS);
+    const resumed = next.resume(starbase)!;
+    expect(resumed.draft.draft).toBe('31');
+    expect(resumed.task.intent.selectionReasonCodes).not.toContain('GROUP_FOCUS');
+    const result = await next.finish(starbase, resumed, missionResult(resumed.task, resumed.draft, 'number', timing, true));
+    expect(result.selection.reasonCodes).not.toContain('GROUP_FOCUS');
+    expect(next.create(other, mission)!.task.intent.selectionReasonCodes).toContain('GROUP_FOCUS');
+  });
+
+  it.each(['declined', 'number'] as const)('remembers a %s group turn across reload and resets next date', async route => {
+    const { visit, saveStore, clock } = await setup();
+    const mission = starbase.missions.find(m => m.id === 'array')!;
+    await putMeta(saveStore.database, 'practiceGroup', { keeperIds: [id], focus: 9, until: at + 4 * DAY_MS });
+    const session = await visit();
+    const job = session.create(starbase, mission)!;
+    expect(job.task.intent.selectionReasonCodes).toContain('GROUP_FOCUS');
+    expect(job.task.intent.practiceFocus).toBe(9);
+    await session.draft(starbase, job.draft);
+    await session.finish(starbase, job, missionResult(job.task, job.draft, route, timing, false));
+    const learner = (await saveStore.loadLearner(id))!;
+    const remembered = practiceToday(learner, clock.localDate());
+    expect(remembered.groupOffered).toBe(true);
+    expect(remembered.rested).toEqual(route === 'declined' ? [9] : undefined);
+    const replay = (await visit()).create(starbase, mission)!;
+    expect(replay.task.intent.selectionReasonCodes).not.toContain('GROUP_FOCUS');
+    expect(await saveStore.loadWorld(id)).toBeNull();
+    clock.advance(DAY_MS);
+    expect(practiceToday(learner, clock.localDate()).groupOffered).toBeFalsy();
+    expect((await visit()).create(starbase, mission)!.task.intent.selectionReasonCodes).toContain('GROUP_FOCUS');
+  });
+
+  it('respects a family decline through a reload without stopping ordinary activities', async () => {
+    const { visit, saveStore } = await setup();
+    await putMeta(saveStore.database, tablePracticeKey(id), 8);
+    const mission = starbase.missions.find(m => m.id === 'array')!;
+    const session = await visit();
+    const job = session.create(starbase, mission)!;
+    await session.draft(starbase, job.draft);
+    await session.finish(starbase, job, missionResult(job.task, job.draft, 'declined', timing, false));
+    expect((await visit()).create(starbase, mission)!.task.intent.selectionReasonCodes).not.toContain('FOCUSED_PRACTICE');
+  });
+
+  it('totals only visible time with no double count on a draft, and prunes old dates', async () => {
+    const { visit, clock } = await setup();
+    const session = await visit();
+    session.visible(starbase);
+    clock.advance(15_000);
+    await session.draft(starbase, session.create(starbase, starbase.missions[0]!)!.draft);
+    clock.advance(30_000);
+    session.visible();
+    clock.advance(5 * 60_000);
+    session.visible(starbase);
+    clock.advance(15_000);
+    session.visible();
+    await session.flush();
+    const next = await visit();
+    expect(visibleMinutes(next.region(starbase).playDays, clock.localDate())).toBe(1);
+    clock.advance(8 * DAY_MS);
+    expect(visibleMinutes(next.region(starbase).playDays, clock.localDate())).toBe(0);
+    next.visible(starbase);
+    clock.advance(3000);
+    next.visible();
+    await next.flush();
+    expect(next.region(starbase).playDays).toEqual({ [clock.localDate()]: 3000 });
+  });
+});

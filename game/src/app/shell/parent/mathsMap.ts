@@ -2,12 +2,13 @@ import { atoms, multAtomId } from '@content/atoms';
 import { t } from '@content/strings';
 import { bondPairs, isPracticeSet, practiceTableOrder, type PracticeSet } from '@core/scheduler/tablePractice';
 import { parseFactOperands } from '@core/generator/authoring';
-import { deliveredFact } from '@core/generator/deliveredFact';
+import { deliveredFact, matchesRequestedFact } from '@core/generator/deliveredFact';
 import { isRetiredAtom } from '@core/curriculum/tableLadder';
 import type { EvidenceRecord, Profile } from '@core/types';
 import { h } from '@ui/overlays/dom';
-import { renderPracticeReference } from './curriculumReference';
-import { observedOutcome, observedQuestion, printNote } from './weeklyNote';
+import { renderPracticeReference, renderCurriculumReference, referencesForAtom } from './curriculumReference';
+import { activityWorld } from './worldPractice';
+import { describeOutcome, isDerivation, observedOutcome, observedQuestion, printNote } from './weeklyNote';
 
 const byId = new Map(atoms.map(atom => [atom.id, atom]));
 const years = [...new Set(atoms.map(atom => atom.curriculumTags?.englandYear)
@@ -16,6 +17,7 @@ const domains = [...new Set(atoms.map(atom => atom.domain))];
 const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 interface Observation {
+  world?: string;
   question: string;
   description: string;
   timestamp: number;
@@ -48,20 +50,25 @@ export async function readMathsMap(
     const completed = record.response.completionState === 'completed';
     const observation = {
       question: question.text,
-      description: t('parent.note.' + outcome, { amount: question.label }),
+      world: activityWorld(record),
+      description: describeOutcome(record, outcome, question.label),
       timestamp: record.timestamp, seq: record.seq,
     };
-    const asked = { canonicalExpression: question.expression, canonicalAnswer: question.answer };
-    const actual = deliveredFact(asked, record.task.atomIds[0] ?? '');
+    const asked = {
+      canonicalExpression: question.expression, canonicalAnswer: question.answer,
+      unknownSlot: record.task.unknownSlot, divisionSemantics: record.task.divisionSemantics,
+    };
+    const strategy = isDerivation(record);
+    const actual = strategy ? null : deliveredFact(asked, record.task.atomIds[0] ?? '');
     const ids = new Set<string>();
     if (actual) ids.add(actual);
     // A farm addition or missing-part question can also exhibit a registered
     // bond, regardless of which skill the scheduler had requested.
-    const bond = deliveredFact(asked, 'bonds.');
+    const bond = strategy ? null : deliveredFact(asked, 'bonds.');
     if (bond?.startsWith('bonds.')) ids.add(bond);
     for (const id of record.task.atomIds) {
       // A historical task can name a scheduled fact that the selected question never asked.
-      if (!parseFactOperands(id) || deliveredFact(asked, id) === id) ids.add(id);
+      if (matchesRequestedFact(asked, id)) ids.add(id);
     }
     for (const id of ids) {
       // The unit facts are not the farm's maths (N-60): an old record of one
@@ -109,7 +116,7 @@ function renderFactTable(set: PracticeSet, latest: ReadonlyMap<string, Observati
   }
   const rows = facts.createTBody();
   const unseen = 'No question recorded yet.';
-  const outcome = (r: Observation) => date.format(r.timestamp) + ' · ' + r.description;
+  const outcome = (r: Observation) => date.format(r.timestamp) + ' · ' + (r.world ? r.world + ' · ' : '') + r.description;
   if (isTable) {
     section.append(h('p', 'la-quiet-line', 'Multiplication includes either order of the factors. Division has its own record. The table covers all years.'));
     for (let i = 2; i <= 12; i++) { // no 1× row: never practised
@@ -213,7 +220,7 @@ export function createMathsMap(
         showSetting();
         const actions = h('div','la-row');
         actions.append(choose, stop);
-        settings.append(active, actions, h('p', 'la-quiet-line', 'Up to three morning jobs use this choice, with ordinary jobs in between. Choose “Not today” on a focused job to rest this practice for the farm day.'));
+        settings.append(active, actions, h('p', 'la-quiet-line', 'Up to three morning jobs and suitable activities in other worlds use this choice, with ordinary jobs in between. Choose “Not today” on a focused job to rest this practice for the farm day.'));
       }
       const article = h('article', 'la-stack');
       const print = h('button', 'la-btn la-btn--secondary', 'Print this maths map');
@@ -222,10 +229,11 @@ export function createMathsMap(
       function render() {
         const selectedYear = year.select.value;
         article.replaceChildren(h('h3', undefined, child.displayName + '’s maths map'));
-        article.append(h('h4', undefined, selectedYear === 'all' ? 'Maths across the farm' : 'England Year ' + selectedYear + ' on the farm'));
-        article.append(h('p', 'la-quiet-line', 'Year labels group the farm’s activities. Each example shows the latest completed question saved on this device for that area.'));
+        article.append(h('h4', undefined, selectedYear === 'all' ? 'Maths across worlds' : 'England Year ' + selectedYear + ' across worlds'));
+        article.append(h('p', 'la-quiet-line', 'Year labels group the activities across all worlds. Each example shows the latest completed question saved on this device for that area.'));
         const areas = h('dl', 'la-map-areas');
-        const mapped = atoms.filter(atom => selectedYear === 'all' || atom.curriculumTags?.englandYear === Number(selectedYear));
+        const mapped = atoms.filter(atom => referencesForAtom(atom.id)
+          .some(ref => selectedYear === 'all' || ref.year === Number(selectedYear)));
         for (const domain of domains) {
           const group = mapped.filter(atom => atom.domain === domain);
           if (!group.length) continue;
@@ -235,9 +243,9 @@ export function createMathsMap(
             if (entry && newer(entry, last)) last = entry;
           }
           areas.append(h('dt', undefined, t('parent.domain.' + domain)),
-            h('dd', undefined, last ? date.format(last.timestamp) + ' · ' + last.question + ' ' + last.description : 'No question recorded yet.'));
+            h('dd', undefined, last ? date.format(last.timestamp) + ' · ' + (last.world ? last.world + ' · ' : '') + last.question + ' ' + last.description : 'No question recorded yet.'));
         }
-        article.append(areas, renderFactTable(selection(), latest));
+        article.append(areas, renderFactTable(selection(), latest), renderCurriculumReference(selectedYear));
 
       }
       year.select.onchange = table.select.onchange = render;

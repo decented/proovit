@@ -29,6 +29,8 @@ export interface AuthoredTemplate extends TaskTemplate {
    * re-evaluates it (generator-vs-solver agreement).
    */
   solution: Record<string, string>
+  /** A bespoke physical interaction can share an existing scoring route. */
+  mechanicId?: string
   /** Template family for exposure/share caps (brief D11); kebab-case. */
   familyId: string
   /** Base declared difficulty band 0..4 (instance band adds feature terms). */

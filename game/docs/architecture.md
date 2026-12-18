@@ -1,10 +1,12 @@
-# Architecture — Proovit Farm Park ("Little Acres")
+# Proovit architecture
 
-The scaffold document. Every contributor is bound by this, by
-`src/core/types.ts`, `src/core/ports.ts`, `src/ui/minigames/contract.ts`,
-`src/tuning/index.ts`, and by `docs/style-guide.md`. Where these documents and the implementation briefs in `docs/briefs/` differ, the
-product design documents in
-`../../research/animal-care-game/` (farm-park-game-design.md first) win; reconciliations are in `docs/decisions.md`.
+The same learning engine powers Little Acres, five illustrated worlds and Everyday maths.
+The shared interfaces live in `src/core/types.ts`, `src/core/ports.ts` and
+`src/ui/minigames/contract.ts`. See `src/tuning/index.ts` for the tuning registry
+and `docs/style-guide.md` for presentation. When these documents and the briefs
+in `docs/briefs/` differ, consult the product designs in
+`../../research/animal-care-game/`, starting with `farm-park-game-design.md`.
+The decisions are recorded in `docs/decisions.md`.
 
 ## Layers
 
@@ -31,6 +33,8 @@ src/
   world/         Three.js layer. Renders state, owns no learning state.
                  Sculpted models, camera dolly, tap-to-walk input,
                  animals/visitors/keeper behaviour views, contextual button anchor.
+  worlds/        Illustrated scenes, tools and world-specific state transitions.
+                 contract.ts describes a mission, its controls and its effect.
   ui/            DOM layer: HUD, minigames (contract.ts), settlement, shop,
                  wholesaler, care board, pause, day-complete. Semantic HTML,
                  IconLabel everywhere, keyboard operable.
@@ -40,29 +44,51 @@ src/
                  install, fullscreen), game orchestrator (connects everything).
 ```
 
-Import rules (enforced by review + a grep check):
-`tuning ← core ← content? — no:` content imports **types** from core; core
-imports **data** from content only via injected registries (constructor
-arguments), so core stays testable with fixture data. `world`, `ui`, `app`
-import core/content freely. **Nothing imports app except main.ts.** `core`
-never imports world/ui/app.
+The headless core receives registries and services through interfaces. The content registry supplies data and translation keys. Farm rendering lives in `world/` and the other five destinations live in `worlds/`. Shell modules under `app/` own storage, lifecycle and navigation.
+
+## Entry and world choice
+
+The default route shows the keeper picker. A recognised `?world=` link opens the matching welcome sign and prepares the selected scene. The map and the five illustrated destinations do not require WebGL. The 3D renderer and sculpted models load on demand for the farm and appearance previews. A failed graphics context leaves the keeper and other destinations usable.
+
+Each [world](../src/worlds/contract.ts) supplies a postcard, overview, missions, a workbench and optional saved consequences. [The host](../src/app/adventures/index.ts) provides controls, accessible prompts, retries, help, lifecycle and navigation. The scrapbook reads saved visits and rechecks linked examples.
+
+`?practice=everyday` loads the [adult desk](../src/app/everyday/). The desk has six topics and fictional figures. Currency arithmetic uses integer pence. Its generated documents use the same learning interfaces and a separate topic registry.
 
 ## Data flow of one learning interaction
 
 ```
 SessionDirector.currentOffers → child picks chore (world: walk + contextual button)
-  → Scheduler.nextTaskIntent(plan) → TaskIntent
+  → Scheduler.nextTaskIntent(plan, day, match) → TaskIntent
   → TaskGenerator.generate({intent, scaffold, world, rng}) → ValidatedTaskInstance
   → diegetic seam (world: pick up bucket, walk to pen) → minigame overlay mounts
   → child acts; model classifies interaction errors; hints via FeedbackPlanner
   → onCommit(ActivityResult)
   → DiagnosisEngine.diagnose → FeedbackPlanner.plan (tier from LearnerModel.masteryTier)
   → evidence/assemble → ONE EvidenceRecord
-  → Scheduler.applyOutcome(itemState, record) → SaveStore.commitOutcome (atomic)
-  → LearnerModel.processEvidence(record) → saveLearner
+  → Scheduler.applyOutcome(itemState, record) + LearnerModel.processEvidence(record)
+  → SaveStore.commitOutcome(record, item, snapshots) in one transaction
   → world shows the outcome (goats eat; caption `12 ÷ 3 = 4` per fading rules)
   → SessionDirector.onActivityResolved
 ```
+
+The plan checks which items the day can offer. The optional `match` filter
+leaves a slot for a later job if this chore cannot present it. The shop and
+stall can also take a matching review for the actual purchase or sale.
+Unavailable items retain their evidence and place in prerequisite decisions.
+
+The requested fact is checked against the delivered operands, operation and
+missing quantity, including on resume. The activity reports both its first
+committed value and its final value. A repair can finish the job and earn
+partial credit. `core/evidence/independence.ts` defines the stricter first-try
+test shared by the learner, scheduler and grown-up reports. At the shop and
+pond, `core/economy/purchaseTask.ts` binds the question to the actual price
+and tender before sending it through the same validator.
+
+[Common arithmetic](../src/core/generator/constructs.ts) fixes the operation, variables, unknown and division meaning before the world supplies objects. [Question binding](../src/app/adventures/questions.ts) checks what a location can actually show. [Farm authoring](../src/core/generator/farmAdapter.ts) retains existing template identities. Each save holds a seed, semantic pieces, first response, drafts and help. Resume rebuilds the question from these values.
+
+[Assessment](../src/app/assess.ts) prepares one new learner state and item update. The caller publishes both only after the write succeeds. [Transfer checks](../src/core/evidence/transfer.ts) rejoin a new task to the original independent example by keeper, sequence, cue, family, calculation and action. A matching number or changed picture is insufficient. Immediate repeats stay low-weight. Restoring an old question cannot increase its original review gap.
+
+The learning-day number follows dates with a completed or declined turn across all child worlds. Time away creates no extra practice days. The farm retains its own day, wallet, care and visitors. A focused group turn can be parked once per date across worlds. If the assignment expires, the pieces remain available as personal work.
 
 ## The game-day loop (fixed order, motivation brief D1)
 
@@ -74,7 +100,7 @@ anywhere saves a `ResumePoint` silently.
 
 ## Persistence (IndexedDB, versioned)
 
-Database `little-acres` (IDB version = save schema version):
+The IndexedDB database remains `little-acres`, version 2. Record types carry their own version.
 
 | Store | Key | Content |
 |---|---|---|
@@ -83,27 +109,36 @@ Database `little-acres` (IDB version = save schema version):
 | `learners` | profileId | `LearnerState` |
 | `items` | [profileId, cueItemId] | `ItemState` |
 | `evidence` | [profileId, seq] | `EvidenceRecord`, append-only |
-| `meta` | key | settings-wide values, schema versions, defect log ring |
+| `meta` | key | Device settings, `practiceGroup` register, per-keeper `journey.<id>`, `everyday:desk`, defect log |
+| `ttsCache` | cache key | Optional speech cache on this device |
 
-Writes: world/learner saves are write-then-swap with the previous valid copy
-retained; `commitOutcome` appends the evidence record and puts the item state
-in **one transaction**. Persistent storage is requested gently once a profile
-has ≥ 3 game-days (never a wall). Multi-tab: `navigator.locks` (or a
-BroadcastChannel fallback) makes the first tab authoritative; later tabs get
-a friendly read-only notice.
+The store retains the previous valid envelope for recovery. [Outcome commits](../src/app/persistence/saveStore.ts) append one evidence row, an optional review item, learner state and any accompanying farm, journey or desk checkpoint together. Per-keeper edits are queued. The household register uses a revision check and one transaction for membership and new profiles. Its original single-group record remains readable. Deleting a keeper clears that keeper’s settings and group links. The reserved `local-everyday-v1` has no keeper profile. Clearing adult practice leaves all keepers intact.
+
+[Encrypted backup](../src/app/backup/snapshot.ts) reads an explicit set of one keeper’s rows in a single transaction. The file reader checks record shapes, versions, IDs and evidence sequence. Preview and the dated report have no write path. Restore allocates a fresh ID and uses add-only writes in a single transaction. A duplicate key aborts the entire copy. Household preferences, PIN, group membership, AI configuration, shared desk and voice cache are excluded.
+
+The browser requests persistent storage after three farm days. The first tab owns writes through `navigator.locks` or the BroadcastChannel fallback. Later tabs receive a read-only notice.
 
 ## PWA
 
-- `public/manifest.webmanifest` — name, icons (generated SVG→PNG), landscape
-  preference, standalone display.
-- `sw.js` at root scope — hand-rolled precache (decisions.md A-7):
+- `public/manifest.webmanifest` — name, icons (generated SVG→PNG), both orientations and standalone display.
+- `sw.js` controls the game directory, including a nested installation
+  such as `/proovit/play/` (decisions.md A-7).
   `scripts/build-sw-manifest.mjs` injects the dist file list after build.
-  Cache-first for precached assets, no runtime network dependency; new SW
-  activates on next launch (never mid-session), keeping saves safe.
+  It also puts the same build identifier in the loaded page so a device
+  check can identify the version actually in use offline.
+  Each installation has its own cache per build. During installation,
+  pages and other stable filenames are fetched fresh. Hashed assets can
+  use the browser cache. The new worker waits until the last game tab
+  closes, then retires earlier caches belonging to this installation.
+  An adult can ask the active worker to check every expected URL against
+  the cache for the loaded build. Only the build and a completion flag
+  come back through a local message channel. This reads no keeper data.
 - Fullscreen: explicit toggle; `fullscreenchange` listener shows the quiet
   "return to fullscreen" chip (shell).
 
-## The world (sculpted models)
+[Portable packaging](../scripts/stage-offline.mjs) verifies the stamped manifest, adds the site and emits an allow-listed loopback launcher. Its stable address keeps saves available after a folder move on the same computer and browser. The launcher serves only the files verified at startup. The website and game use relative URLs for installation below a host subdirectory.
+
+## The farm and its sculpted models
 
 Models are sculpted by the Python scripts in `art/`, built with Blender, and
 saved as data in `world/sculpt/data/` (N-44; `art/ART.md` is the guide).
@@ -123,13 +158,29 @@ Every model has a full and a light version. `applyFarmTier` in `world/index.ts`
 is the one place Full and Simple graphics differ in the farm: model detail, sun
 shadows and the amount of grass. On Full, people and animals further than
 `feel.quality.fullDetailWithinM` from the camera use their light versions.
-Bounded scene, no physics engine; movement is nav-free point-to-point with
-obstacle-circle avoidance.
+The scene has fixed bounds. The keeper and Pip follow waypoints with
+obstacle avoidance. Visitors follow the gate approaches and can take
+connected shortcuts over paths drawn by the player.
 
-Camera: third-person dolly arc per `feel.camera` (pinch / two-finger scroll /
-wheel). Input: pointer-events-based ground tap-to-walk + WASD; Control Mode
-auto/touch/kbm; contextual interaction button is DOM, anchored by projecting
-the target's world position.
+Walking uses a third-person camera configured by `feel.camera`. Pinch or
+scroll to zoom. Tap the ground or use WASD to move. Projecting the target's
+world position anchors its contextual button in the DOM.
+
+**Layout** pauses the walk and frames the same scene from above.
+`world/farmView.ts` fits the orthographic camera to the space between
+the controls. The map projects pointer and keyboard positions onto the
+ground. `ui/overlays/farmEdits.ts` applies each change to a private
+history. The preview and the saved farm use the same footprint and gate
+access checks in `world/layout.ts`. New positions and paths rebuild the
+scene while retaining the renderer and visitor progress. Returning to
+the walk restores the keeper to clear ground.
+
+The automatic graphics probe accumulates foreground play time. Pauses,
+static overlays and hidden tabs break the interval. Movement uses a capped
+step. If an adult has enabled a single visit check, the world also reports
+the raw interval, current tier and scene to `app/deviceCheck.ts`. It keeps
+up to six aggregate rows in the tab, outside saves and evidence. Returning
+to the lobby ends the sample. Reloading or clearing discards the figures.
 
 ## Research-binding → code map (README must reproduce this)
 
@@ -151,8 +202,11 @@ the target's world position.
 `tests/` (vitest, node environment — the core must run headless):
 scheduler, learner, curriculum/stage engine, generator (property sweeps),
 feedback/diagnosis, economy/wallet/settlement, session director + ethics
-guard + string lint, evidence assembly/round-trip. Browser verification
-uses Playwright MCP against `vite preview`.
+guard + string lint, evidence assembly/round-trip. The DOM audit in
+`tests/home-fact-audit.test.ts` sends each selectable fact through every
+starter card and compares the question, submitted answer and adult record.
+`scripts/playtest.mjs` uses Playwright against a local preview of the
+packaged site, including its service worker and printable pages.
 
 ## What mechanism code must NOT decide
 
@@ -160,5 +214,4 @@ Tone, wording, pacing values, palette changes, art direction, transitions,
 sound character — anything "feel" — is decided in the feel and voice pass, not in
 mechanism code. If unsure whether a decision is function or feel, implement the mechanism, take values from
 `tuning.feel`, and leave a `// TODO(feel):` comment rather than guessing.
-All player-facing text goes through `src/content/strings/en-GB.ts` keys —
-never literals in components — so the voice review happens in one file.
+Player-facing text goes through the catalogue in `src/content/strings/en-GB/`.

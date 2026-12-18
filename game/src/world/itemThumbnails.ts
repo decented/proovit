@@ -13,10 +13,13 @@
 
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
+import { createRenderer } from './renderer'
 import type { CostumeSlot } from '@core/types'
 import { resolveKeeperLook } from '@core/keeperLook'
 import { applyKeeperLook, applyKeeperOutfit, buildKeeper, type KeeperRig } from './models/characters'
 import { buildDecoration } from './models/decorations'
+import { buildAnimal } from './models/animals'
+import { releaseSculpts } from './sculpt'
 
 export interface ThumbableItem {
   itemId: string
@@ -40,7 +43,7 @@ function getStudio(): Studio | null {
   if (studio) return studio
   try {
     const px = feel.preview.thumbPx * 2 // rendered at 2× for crispness
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    const renderer = createRenderer({ antialias: true, alpha: true })
     renderer.setSize(px, px)
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30)
@@ -107,22 +110,26 @@ function snapshotCostume(s: Studio, slot: CostumeSlot, itemId: string): string {
   return s.renderer.domElement.toDataURL()
 }
 
-function snapshotDecoration(s: Studio, itemId: string): string | null {
-  const built = buildDecoration(itemId)
+function snapshotModel(s: Studio, item: ThumbableItem, rotation: number): string | null {
+  const animal = item.category === 'animal'
+  const built = animal ? buildAnimal(item.itemId, 0) : buildDecoration(item.itemId)
   if (!built) return null
+  if (!animal) built.root.rotation.y = rotation
   s.rig.root.visible = false
   s.scene.add(built.root)
-  const box = new THREE.Box3().setFromObject(built.root)
-  frame(s.camera, box, Math.PI / 5, 0.5)
-  s.renderer.render(s.scene, s.camera)
-  const url = s.renderer.domElement.toDataURL()
-  s.scene.remove(built.root)
-  return url
+  try {
+    const box = new THREE.Box3().setFromObject(built.root)
+    frame(s.camera, box, animal ? Math.PI / 3 : Math.PI / 5, animal ? 0.25 : 0.5)
+    s.renderer.render(s.scene, s.camera)
+    return s.renderer.domElement.toDataURL()
+  } finally {
+    releaseSculpts(built.root, s.scene)
+  }
 }
 
 /** Data-URL picture of the item, or null where it can't be rendered. */
-export function itemThumbnail(item: ThumbableItem): string | null {
-  const key = item.costumeSlot ? `${item.costumeSlot}:${item.itemId}` : item.itemId
+export function itemThumbnail(item: ThumbableItem, rotation = 0): string | null {
+  const key = `${item.costumeSlot ?? item.category}:${item.itemId}:${rotation}`
   const hit = cache.get(key)
   if (hit !== undefined) return hit
   const s = getStudio()
@@ -131,7 +138,7 @@ export function itemThumbnail(item: ThumbableItem): string | null {
     try {
       url = item.costumeSlot
         ? snapshotCostume(s, item.costumeSlot, item.itemId)
-        : snapshotDecoration(s, item.itemId)
+        : snapshotModel(s, item, rotation)
     } catch {
       url = null
     }

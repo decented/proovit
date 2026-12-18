@@ -2,13 +2,22 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#7fb069" />
-    <meta name="description" content="Little Acres — run a small farm park, care for the animals, and watch it grow. A free, open-source Proovit game." />
+    <meta name="description" content="Play maths in six worlds, starting anywhere from a farm to a moon base. Everyday maths for adults is included. Free and open source." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-    <title>Little Acres</title>
+    <title>Proovit</title>
+    <script>
+      const entry = new URLSearchParams(location.search);
+      if (entry.get('practice') === 'everyday') {
+        document.documentElement.setAttribute('data-desk-boot', '');
+        document.title = 'Everyday maths · Proovit';
+      } else if (entry.has('world') && entry.get('world') !== 'little-acres') {
+        document.documentElement.setAttribute('data-visit-boot', '');
+      }
+    </script>
     <style>
       /* The front door before the game has loaded (N-75): the same gate picture
          and name board the welcome screen draws, so the first paint is the farm,
@@ -42,6 +51,12 @@
           margin: 0; justify-content: center; }
       }
       @media (prefers-reduced-motion: reduce) { .la-boot__dots span { animation: none; opacity: 0.8; } }
+      [data-visit-boot] .la-boot { display: grid; place-content: center; background: #234775; color: #fff; }
+      [data-visit-boot] .la-boot > * { display: none; }
+      [data-visit-boot] .la-boot::before { content: 'Proovit'; font: 800 2.1rem system-ui, sans-serif; }
+      [data-desk-boot] .la-boot { display: grid; place-content: center; background: #f4f6f3; color: #03695e; }
+      [data-desk-boot] .la-boot > * { display: none; }
+      [data-desk-boot] .la-boot::before { content: 'Everyday maths'; font: 650 1.6rem system-ui, sans-serif; }
     </style>
     <noscript><style>#la-boot { display: none; }</style></noscript>
   </head>
@@ -52,12 +67,12 @@
         <img src="/src/app/shell/art/hero-phone.webp" alt="" fetchpriority="high" />
       </picture>
       <div class="la-boot__sign">
-        <div class="la-boot__mark"><svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg>Little Acres<svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg></div>
+        <div class="la-boot__mark"><svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg>Proovit<svg viewBox="0 0 18 16"><path d="M9 15.5 1.8 8.4A4.4 4.4 0 0 1 9 2.6a4.4 4.4 0 0 1 7.2 5.8Z"/></svg></div>
         <div class="la-boot__dots"><span></span><span></span><span></span></div>
       </div>
     </div>
     <div id="app">
-      <noscript>Little Acres needs JavaScript to run.</noscript>
+      <noscript>Proovit needs JavaScript to run.</noscript>
     </div>
     <script>
       /* If the game's script never arrives, take the splash down and say so,
@@ -73,7 +88,7 @@
         boot.remove();
         var app = document.getElementById('app');
         if (app) {
-          app.textContent = 'Little Acres could not start. Please check your connection and reload the page.';
+          app.textContent = 'Proovit could not start. Please check your connection and reload the page.';
           app.style.cssText = 'margin:24px auto;max-width:28em;padding:16px;border-radius:12px;background:#fdf9ef;color:#2f3a34;font:18px/1.5 system-ui,sans-serif';
         }
       }

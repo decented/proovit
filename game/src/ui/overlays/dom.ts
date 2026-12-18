@@ -42,11 +42,19 @@ export function clear(el: HTMLElement): void {
 /** Stroke-path placeholder shapes, 24×24 viewBox, currentColor. */
 const ICON_PATHS: Record<string, string> = {
   ...pastureAnimalPaths,
+  plan: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15',
+  path: 'M3 21C5 13 18 16 16 10Q15 7 9 3 M16 21C24 14 22 8 12 3 M9 21l2-2 M17 15l1-1 M16 7l-1-1',
+  move: 'M12 3v18 M3 12h18 M9 6l3-3 3 3 M6 9l-3 3 3 3 M18 9l3 3-3 3 M9 18l3 3 3-3',
+  group: 'M3 3l6 6M4 9h5V4M21 3l-6 6M20 9h-5V4M3 21l6-6M4 15h5v5M21 21l-6-6M20 15h-5v5',
+  erase: 'M10 20H7l-5-5L14 3l7 7-10 10z M7 10l7 7 M10 20h11',
+  signpost: 'M12 3v18 M5 6h13l3 3-3 3H5z M8 21h8',
+  flower: 'M12 12v4 M6 16h12l-2 5H8z M12 4C8-1 5 4 7 6C2 6 5 13 9 11C10 16 15 13 15 11C20 13 21 6 17 6C19 2 14 0 12 4z M12 7v.1',
   duck: 'M8 10a3 3 0 1 1 6 0v2 M14 10h4l-2 2h-2 M5 15a6 4 0 0 0 13 1l-1-2H7z M7 20h9',
   'arrow-right': 'M4 12h14 M12 5l7 7-7 7',
   'arrow-left': 'M20 12H6 M12 5l-7 7 7 7',
   check: 'M4 13l5 5L20 6',
   'cross-soft': 'M7 7l10 10 M17 7L7 17',
+  compass: 'M12 2a10 10 0 1 0 .01 0 M16.5 7.5 14 14l-6.5 2.5 2.5-6.5z M10 10l4 4',
   moon: 'M19 14A8 8 0 1 1 10 5a6.5 6.5 0 0 0 9 9z',
   sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',
   sunrise: 'M4 17h16 M8 13a4 4 0 0 1 8 0 M12 4v5 M9 7l3-3 3 3',
@@ -345,6 +353,9 @@ export function toggleRow(opts: ToggleOptions): HTMLElement {
   row.appendChild(iconLabel({ key: opts.key, audio: opts.audio, className: 'la-setting-row__label' }));
   const btn = h('button', 'la-toggle');
   btn.type = 'button';
+  // Keep a stable name when moving directly between controls. aria-pressed
+  // conveys the state, so a screen reader can identify each setting.
+  btn.setAttribute('aria-label', t(opts.key));
   let value = opts.value;
   const render = () => {
     btn.setAttribute('aria-pressed', String(value));

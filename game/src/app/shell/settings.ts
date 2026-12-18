@@ -305,6 +305,7 @@ export function createSettings(deps: SettingsDeps): SettingsApi {
   fsRow.appendChild(iconLabel({ key: 'settings.fullscreen', audio: deps.audio }));
   const fsBtn = h('button', 'la-toggle');
   fsBtn.type = 'button';
+  fsBtn.setAttribute('aria-label', t('settings.fullscreen'));
   const renderFs = () => {
     const on = Boolean(document.fullscreenElement);
     fsBtn.setAttribute('aria-pressed', String(on));

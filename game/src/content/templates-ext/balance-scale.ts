@@ -4,8 +4,8 @@
  *
  * Two families, both tagged for all four chores:
  *
- *   balance-compare-*    — both pans fixed; the child names which holds
- *                          more (or 'equal'). counting.compare.
+ *   balance-compare-*    — name the fuller pan (or 'equal'). A keeper
+ *                          can match off pairs in the hands-on version.
  *   balance-makeEqual-*  — the left pan starts lighter; the child adds bags
  *                          until it balances the fixed right pan. addsub
  *                          difference (sub.fact.*), the missing addend that
@@ -20,6 +20,7 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, comparison, parts } from '@core/generator/algebra'
 
 const BALANCE_SCALE_ID = 'balance-scale' satisfies AuthoredTemplate['minigameId']
 
@@ -39,17 +40,17 @@ const CHORE_FICTIONS: readonly ChoreFiction[] = [
 
 const compareTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   templateId: `balance-compare-${f.slug}`,
-  templateVersion: '1.0.0',
+  templateVersion: '1.1.0',
   status: 'live',
   atomSelectors: ['counting.compare.*'],
   scenarioTags: [f.chore],
   minigameId: BALANCE_SCALE_ID,
-  representationModes: ['pictorial', 'diagram'],
-  unknownSlots: ['moreSide'],
+  representationModes: ['animal-manipulative', 'pictorial', 'diagram'],
+  ...ask(comparison, 'moreSide'),
   variables: [
-    { name: 'leftCount', kind: 'integer', min: 2, max: 12 },
-    { name: 'rightCount', kind: 'integer', min: 2, max: 12 },
-    { name: 'moreSide', kind: 'integer', min: -10, max: 10 },
+    { name: 'leftCount', kind: 'integer', min: 2, max: 10 },
+    { name: 'rightCount', kind: 'integer', min: 2, max: 10 },
+    { name: 'moreSide', kind: 'integer', min: -8, max: 8 },
   ],
   constraints: ['moreSide == leftCount - rightCount'],
   promptPatterns: {
@@ -58,13 +59,12 @@ const compareTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   demands: { load: 1 },
   interactionDemand: 'tap',
   intrinsicIntegrationNote:
-    'Tapping the heavier pan is a real weighing judgement — the beam only settles level when the child has actually got it right.',
+    'Matching off a pair keeps the beam at the same angle and shows which pan has more.',
   difficultyFeatures: ['comparison'],
   curatedFallbacks: [
     { leftCount: 9, rightCount: 5, moreSide: 4 },
     { leftCount: 6, rightCount: 6, moreSide: 0 },
   ],
-  solution: { moreSide: 'leftCount - rightCount' },
   familyId: `balance-compare-${f.slug}`,
   baseDifficultyBand: 1,
   itemKind: f.itemKind,
@@ -78,7 +78,7 @@ const makeEqualTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   scenarioTags: [f.chore],
   minigameId: BALANCE_SCALE_ID,
   representationModes: ['pictorial', 'diagram'],
-  unknownSlots: ['needed'],
+  ...ask(parts('startAmount', 'needed', 'heavierAmount'), 'needed'),
   variables: [
     { name: 'startAmount', kind: 'integer', min: 2, max: 10 },
     { name: 'needed', kind: 'integer', min: 1, max: 8 },
@@ -97,7 +97,6 @@ const makeEqualTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     { startAmount: 5, needed: 4, heavierAmount: 9 },
     { startAmount: 3, needed: 5, heavierAmount: 8 },
   ],
-  solution: { needed: 'heavierAmount - startAmount' },
   familyId: `balance-makeEqual-${f.slug}`,
   baseDifficultyBand: 2,
   itemKind: f.itemKind,

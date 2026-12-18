@@ -6,10 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import { shell } from '../../src/content/strings/en-GB/shell';
 import { parent } from '../../src/content/strings/en-GB/parent';
+import { picnic } from '../../src/content/strings/en-GB/picnic';
 import { economy } from '../../src/content/strings/en-GB/economy';
 import { decomposeMinor } from '../../src/ui/overlays/coinTray';
 
-const all = { ...shell, ...parent };
+const all = { ...shell, ...parent, ...picnic };
 
 // Style-guide §3 banned lexemes + school register (word-boundary matched).
 const BANNED = [
@@ -90,17 +91,17 @@ describe('shell + parent string catalogues', () => {
   });
 
   it('parent-summary keys exist for every domain (learner-model contract)', () => {
-    const domains = ['counting', 'bonds', 'addsub', 'mult', 'div', 'money'];
+    const domains = ['counting', 'bonds', 'addsub', 'mult', 'div', 'place', 'money', 'fractions'];
     for (const domain of domains) {
-      expect(parent[`parent.domain.${domain}`], `parent.domain.${domain}`).toBeDefined();
-      expect(parent[`parent.summary.${domain}.secure`], `secure ${domain}`).toBeDefined();
-      expect(parent[`parent.summary.${domain}.growing`], `growing ${domain}`).toBeDefined();
+      expect(all[`parent.domain.${domain}`], `parent.domain.${domain}`).toBeDefined();
+      expect(all[`parent.summary.${domain}.secure`], `secure ${domain}`).toBeDefined();
+      expect(all[`parent.summary.${domain}.growing`], `growing ${domain}`).toBeDefined();
     }
   });
 
   it('parent summary language avoids scores, comparisons, ages and speed (spec §17)', () => {
     const forbidden = [/\d+\s?%/, /\bage\b/i, /\byear\s?\d/i, /\bfaster\b/i, /\bslower\b/i, /\bbehind\b/i, /\bahead\b/i];
-    for (const [key, entry] of Object.entries(parent)) {
+    for (const [key, entry] of Object.entries(all)) {
       if (!key.startsWith('parent.summary.')) continue;
       for (const re of forbidden) {
         expect(re.test(entry.text), `${key}: "${entry.text}"`).toBe(false);

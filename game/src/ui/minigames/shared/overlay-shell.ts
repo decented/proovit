@@ -464,21 +464,20 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
   const errorCodes = new Set<ManipulativeErrorCode>(host.answerProgress?.errors);
   const snapshots: unknown[] = [];
   let assistLevel = hints.reduce((level, event) => Math.max(level, event.stage), 0);
-  let workedSolutionShown = false;
-  let representationReveals = 0;
+  let workedSolutionShown = host.answerProgress?.workedSolutionShown ?? false;
+  let representationReveals = host.answerProgress?.representationReveals ?? 0;
   let misdropCount = 0;
   let dragCancellations = 0;
   let instructionReplays = 0;
   let undoCounter = 0;
   let misses = host.answerProgress?.misses ?? 0;
-  let hadMathsError = misses > 0;
   let firstResponse: number | string | null = host.answerProgress?.firstResponse ?? null;
   const directModes = new Set<'keyboard' | 'tapToPlace'>(host.answerProgress?.directModes);
   let directUsed = host.answerProgress?.directUsed ?? false; // the P2 route: the child stated the answer
   let committed = false;
   let exited = false;
   let destroyed = false;
-  let randomSearchAnnounced = false;
+  let randomSearchAnnounced = errorCodes.has('RANDOM_SEARCH');
   const gate = createCommitGate(man.commitDebounceMs);
   /** Correct commit awaiting its deferred finalize (equation bridge). */
   let pendingResolution: {
@@ -600,13 +599,21 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
       dragCancellations++;
     },
   });
+  for (const mode of host.answerProgress?.placementModes ?? []) interaction.noteMode(mode);
+
+  function checkpoint(): void {
+    if (gate.resolving) return;
+    if (host.answerProgress) Object.assign(host.answerProgress, {
+      directModes: [...directModes], placementModes: interaction.modesUsed(),
+      draft: answer.input.value, misses, firstResponse, directUsed, retryClueAnswer, hints: [...hints], errors: [...errorCodes],
+      representationReveals, workedSolutionShown,
+    });
+    cb.onProgress?.();
+  }
 
   function markActivity(): void {
     if (gate.resolving) return;
-    if (host.answerProgress) Object.assign(host.answerProgress, {
-      directModes: [...directModes], draft: answer.input.value, misses, firstResponse, directUsed, retryClueAnswer, hints: [...hints], errors: [...errorCodes],
-    });
-    cb.onProgress?.();
+    checkpoint();
     latency.markFirstAction();
     inactivity.poke();
   }
@@ -618,6 +625,7 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
     const stage = Math.min(6, assistLevel + 1);
     assistLevel = stage;
     hints.push({ stage, atMs: now(), requested, kind });
+    checkpoint();
   }
 
   function noteInstructionReplay(): void {
@@ -643,42 +651,49 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
     completionState: ActivityResult['completionState'],
     extras?: ShellCommitExtras,
   ): ActivityResult {
-    const randomSearch = detector.flagged;
+    const randomSearch = randomSearchAnnounced;
     const finalResponse = cls.producedValue;
     const correct = cls.correct;
+    const selfCorrected = correct && misses > 0;
     const independentlyCorrect =
       correct &&
+      !selfCorrected &&
       assistLevel <= man.independentMaxAssistLevel &&
       !randomSearch &&
       !workedSolutionShown;
+    const placements = interaction.modesUsed();
+    const timing = latency.build();
+    // A pure number entry belongs in the same timing baseline in every
+    // world. Keep the physical demand for mixed attempts and choice buttons.
+    const numericOnly = directUsed && !compare && !placements.length;
     return {
       taskInstanceId: task.instanceId,
       minigameId: task.minigameId,
       firstResponse,
       finalResponse,
       mathematicallyCorrect: correct,
-      selfCorrected: hadMathsError && correct,
+      selfCorrected,
       independentlyCorrect,
       assistLevel,
       hints: [...hints],
       errorCodes: [...errorCodes],
       misconceptionCode: null, // classified by the feedback subsystem
-      repaired: hadMathsError && correct && !workedSolutionShown,
+      repaired: selfCorrected && !workedSolutionShown,
       workedSolutionShown,
       randomSearch,
       representationRevealCount: representationReveals,
-      latency: latency.build(),
+      latency: numericOnly ? { ...timing, interactionDemand: 'number-entry' } : timing,
       misdropCount,
       undoCount: extras?.undoCount ?? undoCounter,
       instructionReplays,
       dragCancellations,
       nearMissCount: misdropCount, // derived from snap events; coordinates discarded
-      inputModesUsed: [...new Set([...interaction.modesUsed(), ...directModes])],
+      inputModesUsed: [...new Set([...placements, ...directModes])],
       strategyObservations: [
         ...(extras?.strategyObservations ?? []),
         ...(directUsed ? ['direct-answer'] : []),
       ],
-      usedManipulative: !directUsed || interaction.modesUsed().length > 0,
+      usedManipulative: !directUsed || placements.length > 0,
       stateSnapshots: [...snapshots, cls.snapshot],
       completionState,
       firstStableState: extras?.firstStableState ?? null,
@@ -823,6 +838,7 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
       if (flagged && !randomSearchAnnounced) {
         randomSearchAnnounced = true;
         errorCodes.add('RANDOM_SEARCH');
+        checkpoint();
         cb.onErrorClassified('RANDOM_SEARCH', null);
         // Acceptance pauses: ask for a prediction before continuing (D8).
         promptCaption('minigame.shared.pause');
@@ -834,7 +850,6 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
       cb.onErrorClassified('MOTOR_MISDROP', semanticState);
     },
     recordError(code, semanticState) {
-      if (code !== 'MOTOR_MISDROP' && code !== 'RANDOM_SEARCH') hadMathsError = true;
       errorCodes.add(code);
       snapshots.push(semanticState);
       cb.onErrorClassified(code, semanticState);
@@ -847,9 +862,11 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
     noteInstructionReplay,
     addRepresentationReveal() {
       representationReveals++;
+      checkpoint();
     },
     setWorkedSolutionShown() {
       workedSolutionShown = true;
+      checkpoint();
     },
     markActivity,
     promptCaption,
@@ -869,10 +886,12 @@ export function createMinigameShell(opts: ShellOptions): MinigameShell {
       return task.intent.stage === 'S0' || task.intent.stage === 'S1';
     },
     get randomSearchFlagged() {
-      return detector.flagged;
+      return randomSearchAnnounced;
     },
     recordAttempt(cls) {
-      if (firstResponse === null) firstResponse = cls.producedValue;
+      // An unequal share has no single number. Keep that null on retry and
+      // resume instead of silently replacing it with the eventual answer.
+      if (misses === 0) firstResponse = cls.producedValue;
     },
     beginCommitResolution,
     finalize,

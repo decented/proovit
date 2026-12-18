@@ -1,9 +1,11 @@
 import type { EvidenceRecord, Profile } from '@core/types';
 import { deliveredFact } from '@core/generator/deliveredFact';
+import { isIndependentSuccess } from '@core/evidence/independence';
 import { substitute } from '@core/generator/expression';
 import { solve } from '@core/generator/solver';
 import { templates } from '@content/templates';
 import { t } from '@content/strings';
+import { activityWorld, appendWorldPractice, worldPractice } from './worldPractice';
 import { h } from '@ui/overlays/dom';
 
 const templateById = new Map(templates.map((template) => [template.templateId, template]));
@@ -21,9 +23,16 @@ export function weekStart(now: number): number {
 }
 
 export function observedQuestion(record: EvidenceRecord) {
+  // Old receipts stored "paid|change" against a sampled, unrelated question.
+  // Keep the receipt on the device but omit the unreliable example.
+  if (record.selection.purpose === 'purchase' && typeof record.response.finalResponse === 'string' &&
+      /^\d+\|\d+$/.test(record.response.finalResponse)) return null;
   if (record.task.unknownSlot === 'moreSide') {
     const template = templateById.get(record.task.templateId);
-    if (!record.task.question && (!template || template.templateVersion !== record.task.templateVersion)) return null;
+    // v1.1 added matching pairs. Saved v1.0 pan counts still determine
+    // exactly the same choice, even before the prompt was recorded.
+    const legacy = template?.unknownSlots.includes('moreSide') && record.task.templateVersion === '1.0.0';
+    if (!record.task.question && !legacy && template?.templateVersion !== record.task.templateVersion) return null;
     const {leftCount:left, rightCount:right} = record.task.numericalParams;
     if (left === undefined || right === undefined) return null;
     const side = left === right ? 'equal' : left > right ? 'left' : 'right';
@@ -35,7 +44,7 @@ export function observedQuestion(record: EvidenceRecord) {
   }
   if (record.task.question) {
     const q = record.task.question;
-    return { text: t(q.key, q.slots), expression: q.expression, answer: q.answer, label:q.answer };
+    return { text: t(q.key, q.slots), expression: q.expression, answer: q.answer, label:q.answerLabel ?? q.answer };
   }
   // Before question text was saved, only reconstruct arithmetic from the
   // recorded variables and the same version of its authored solution.
@@ -55,19 +64,31 @@ export function observedQuestion(record: EvidenceRecord) {
 
 export function observedOutcome(r: EvidenceRecord, answer: number) {
   if (!r.response.scored || !r.response.correct || r.interaction.randomSearch) return 'practice';
-  if (r.support.workedSolutionShown || r.support.hints.length || r.support.assistLevel > 0)
+  if (r.support.workedSolutionShown || r.support.hints.length || r.support.assistLevel > 0 ||
+    r.support.representationRevealCount > 0)
     return 'help';
   const first = r.response.firstResponse;
   if (r.response.selfCorrected || (first !== null && String(first) !== String(answer))) return 'retry';
-  if (first === null) return 'practice';
+  if (!isIndependentSuccess(r)) return 'practice';
   return r.support.usedManipulative ? 'pieces' : 'direct';
+}
+
+export function describeOutcome(record: EvidenceRecord, outcome: string, amount: string | number) {
+  const elsewhere = record.task.worldId && record.task.worldId !== 'little-acres';
+  return t(elsewhere && outcome === 'practice' ? 'parent.worlds.tried' : 'parent.note.' + outcome, { amount });
+}
+
+/** A strategy exercise supplies some of the arithmetic. Even a correct
+ * answer cannot be presented as independent recall of the related fact. */
+export function isDerivation(record: EvidenceRecord): boolean {
+  return templateById.get(record.task.templateId)?.minigameId === 'derivation';
 }
 
 export function weeklyObservations(records: readonly EvidenceRecord[], profileId: string, now: number) {
   const start = weekStart(now);
   const examples = new Map<
     string,
-    { question: string; outcome: string; description: string; answer: number; timestamp: number }
+    { world: string; question: string; outcome: string; description: string; answer: number; timestamp: number }
   >();
   const seen = new Set<string>();
   const focusExamples = new Map<string, { question: string; description: string }>();
@@ -81,15 +102,19 @@ export function weeklyObservations(records: readonly EvidenceRecord[], profileId
       continue;
     const q = observedQuestion(r);
     if (!q) continue;
-    const group = /[*/]/.test(q.expression)
+    const group = isDerivation(r) ? 'other'
+      : r.task.atomIds.some((id) => id.startsWith('fractions.'))
+      ? 'fractions'
+      : /[*/%]/.test(q.expression)
       ? 'groups'
       : deliveredFact({canonicalExpression:q.expression, canonicalAnswer:q.answer}, 'bonds.')?.startsWith('bonds.to10.')
         ? 'ten'
         : 'other';
     seen.add(group);
     const outcome = observedOutcome(r, q.answer);
-    const description = t('parent.note.' + outcome, { amount: q.label });
+    const description = describeOutcome(r, outcome, q.label);
     const observed = {
+      world: activityWorld(r),
       question: q.text,
       answer: q.answer,
       outcome,
@@ -140,8 +165,10 @@ export function renderWeeklyNote(
 ): void {
   const note = h('article', 'la-stack');
   const { examples, seen } = weeklyObservations(records, child.profileId, now);
+  const summary = worldPractice(records, child.profileId, weekStart(now), now);
+  const away = summary.names.some(name => name !== t('common.game.title'));
   note.append(
-    h('h3', undefined, t('parent.note.title', { name: child.displayName })),
+    h('h3', undefined, t(away || !summary.names.length ? 'parent.worlds.week' : 'parent.note.title', { name: child.displayName })),
     h('p', 'la-quiet-line', formatDate.format(weekStart(now)) + ' – ' + formatDate.format(now)),
   );
   const list = h('ul');
@@ -150,17 +177,19 @@ export function renderWeeklyNote(
       h(
         'li',
         undefined,
-        formatDate.format(example.timestamp) + ' · ' + example.question + ' ' + example.description,
+        formatDate.format(example.timestamp) + ' · ' + (away && example.world ? example.world + ' · ' : '') + example.question + ' ' + example.description,
       ),
     );
   }
   if (examples.length) note.append(list);
   else note.append(h('p', undefined, t('parent.note.empty')));
+  appendWorldPractice(note, summary);
   for (const family of ['ten', 'groups']) {
     if (!seen.has(family)) note.append(h('p', 'la-quiet-line', t('parent.note.unseen.' + family)));
   }
   note.append(
-    h('p', undefined, t(seen.has('groups') ? 'parent.note.home.groups' : 'parent.note.home.ten')),
+    h('p', undefined, t(seen.has('fractions') ? 'parent.note.home.fractions' :
+      seen.has('groups') ? 'parent.note.home.groups' : 'parent.note.home.ten')),
   );
   const print = h('button', 'la-btn la-btn--secondary', t('parent.note.print'));
   print.type = 'button';

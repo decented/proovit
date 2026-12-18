@@ -20,6 +20,7 @@ import {
   henHatch,
   fenceObstacles,
   feedingPlace,
+  insideHabitat,
   type HabitatLayout,
   type ObstacleCircle,
   type Pt,
@@ -95,7 +96,7 @@ export class AnimalActor {
   readonly habitat: HabitatLayout
   /** Where it is just now: its own pen, or (the mother hen) the brooder. */
   area: HabitatLayout
-  /** Waypoints through the hatch, walked before anything else. */
+  /** Waypoints through the hatch or back from the pond bank. */
   private route: Pt[] = []
   private visits: MotherVisits | null = null
   pos: Pt
@@ -215,6 +216,7 @@ export class AnimalActor {
   /** The petting scene takes over: walk up, sniff the hand, settle. */
   beginPetting(staging: PetStaging): void {
     this.comeHome()
+    if (this.area === this.plan.pond) this.route = []
     this.petting = { ...staging, stage: 'approach', timer: 0, offered: false }
     this.mode = 'petting'
     this.happyFor = 0
@@ -236,6 +238,10 @@ export class AnimalActor {
   endPetting(groundAt?: Pt): void {
     if (!this.petting) return
     if (groundAt) this.pos = { ...groundAt }
+    // Walk back into the water before reinstating the swimming bounds.
+    if (this.area === this.plan.pond && !insideHabitat(this.area, this.pos)) {
+      this.route = [clampToHabitat(this.area, this.pos, .7)]
+    }
     this.petting = null
     this.rootY = 0
     this.mode = 'wander'
@@ -306,7 +312,7 @@ export class AnimalActor {
     const mopey = Math.max(0, -this.spirits)
     const pace = 1 + mopey * (feel.pens.mopeyPace - 1) + Math.max(0, this.spirits) * (feel.pens.cheerfulPace - 1)
 
-    // Through the hatch first: nothing else until she is on the other side.
+    // Finish crossing the hatch or the bank before roaming again.
     if (this.route.length > 0) {
       this.walkRoute(dt, idle.wanderSpeed * 1.3, reducedMotion)
       return
@@ -508,8 +514,7 @@ export class AnimalActor {
   }
 
   /**
-   * Up the ramp, through the hatch and down the other side. She walks it
-   * whatever is near: the fences either side would only stop her at the gap.
+   * Through the hatch or back down the bank, clear of the normal pen bounds.
    */
   private walkRoute(dt: number, speed: number, reducedMotion: boolean): void {
     if (reducedMotion) {
@@ -530,7 +535,7 @@ export class AnimalActor {
     }
     // Up and over the sill on the ramps.
     const off = Math.abs(this.pos.x - this.plan.hatch.at.x)
-    const onRamp = Math.abs(this.pos.z - this.plan.hatch.at.z) < 0.4 && off < HATCH_RAMP
+    const onRamp = this.area !== this.plan.pond && Math.abs(this.pos.z - this.plan.hatch.at.z) < 0.4 && off < HATCH_RAMP
     this.rootY = onRamp && this.route.length > 0 ? HATCH_SILL * (1 - off / HATCH_RAMP) : 0
     this.rig.root.position.set(this.pos.x, this.rootY, this.pos.z)
     this.rig.root.rotation.y = this.yaw
@@ -678,7 +683,10 @@ export class AnimalsSystem {
     if (!solid) {
       let fence = this.fenceByHabitat.get(area.habitatId)
       if (!fence) {
-        fence = fenceObstacles(area, 1.1, 0.4)
+        // Ducks stay in their swimming area via the crowd bounds. A rail
+        // around that rectangle would strand them inside it when they
+        // come to the keeper on the bank, beyond the water's edge.
+        fence = area === this.plan.pond ? [] : fenceObstacles(area, 1.1, 0.4)
         this.fenceByHabitat.set(area.habitatId, fence)
       }
       solid = [...fence, ...propsInside(area, this.scenery)]

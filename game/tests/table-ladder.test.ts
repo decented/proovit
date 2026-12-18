@@ -8,7 +8,7 @@ import type { ItemState, LearnerState } from '@core/types';
 import { DAY_MS, fixedClock } from '@core/clock';
 import { createRng } from '@core/rng';
 import {
-  countingAtomForOneTimes, factOpen, factorsOf, isOneTimesFact, noteFirstTry, tableProbeFacts, tableStatus, tablesOf,
+  countingAtomForOneTimes, factOpen, factorsOf, isOneTimesFact, ladderFactsFirst, noteFirstTry, tableProbeFacts, tableStatus, tablesOf,
 } from '@core/curriculum/tableLadder';
 import { herdForcedAboveLevel, isHerdTied } from '@core/generator/herdGuard';
 import { createCurriculumGraph } from '@core/curriculum/graph';
@@ -115,6 +115,22 @@ describe('the ladder: 10; 5 and 2; 4; 8; 3; 6 and 9; 7; 12 and 11', () => {
     expect(tableProbeFacts(fresh, met, cfg)[0]).toBe('mult.fact.5x10');
   });
 
+  it('samples a harder family in the existing new slot after two easy first tries, only until one is attempted', () => {
+    const ordered = ['bonds.to10.3plus7', 'mult.fact.4x10', 'mult.fact.6x10', 'div.fact.70by7'].map(id => ({id}));
+    const first = (firstTries: string[], items: ItemState[]) => {
+      const status = tableStatus(learner(firstTries), items, cfg);
+      return ladderFactsFirst(ordered, status, 1, { firstTries, items, cfg });
+    };
+    expect(first(['2x10'], [])[0]).toBe(ordered[1]);
+    expect(first(['2x10','3x10'], [])).toEqual([ordered[2],ordered[0],ordered[1],ordered[3]]);
+    // A missed hard share still counts as an attempt and its review is
+    // left to spacing. The next new job returns to the usual order.
+    expect(first(['2x10','3x10'], [state('div.fact.60by6', [], { reviewCount:1 })])[0]).toBe(ordered[1]);
+    // A declined probe cannot be used as evidence or immediately brought
+    // forward as the harder family.
+    expect(first(['2x10','3x10'], [state('mult.fact.6x10')])[0]).toBe(ordered[3]);
+  });
+
   it('notes a family answered straight off only on its very first sight, unaided', () => {
     const l = createEmptyLearnerState('p');
     expect(noteFirstTry(l, 'mult.fact.7x10', [], true).firstTryFamilies).toEqual(['7x10']);
@@ -146,6 +162,18 @@ describe('the scheduler honours the ladder', () => {
       expect(tablesOf(slot.intent.atomId), slot.intent.atomId).toContain(10);
     }
     for (const slot of plan([], placed, false).slots) expect(isOneTimesFact(slot.intent.atomId)).toBe(false);
+  });
+
+  it('keeps a table open on a day when none of its prerequisite reviews can be posed', () => {
+    const tens = shown(10, 8);
+    const scheduler = createScheduler({
+      clock, rng:createRng('open'), curriculum, tableSteps,
+      data:{ itemStates:() => tens, learnerState:() => placed },
+      canPoseNew:id => id === 'mult.fact.2x5',
+    });
+    const slots = scheduler.buildSessionPlan('p', 12, T0).slots;
+    expect(slots.map(s => s.intent.atomId)).toEqual(['mult.fact.2x5']);
+    expect(slots[0]?.share).toBe('new');
   });
 
   it('never brings an old 1× item back as a review, and leaves its record alone', () => {

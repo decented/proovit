@@ -14,7 +14,6 @@ import {
   benchPosition,
   clampToHabitat,
   inwardGatePoint,
-  outwardGatePoint,
   type HabitatLayout,
   type Pt,
 } from './layout'
@@ -107,17 +106,18 @@ export function stagePetting(
   }
   const s = feel.petting.staging[speciesId] ?? { turn: 0.25, side: 0.22, along: 0.4, shuffle: 0.25 }
   // A fixed spot on the animal's side of the fence: just in from the gate.
-  // The pond is all water, so a duck comes out to the bank by its gate.
+  // The duck comes out to the cleared viewpoint on its bank. A moved
+  // pond may have another pen or furniture just beyond that point.
   const inPen = habitat.speciesId !== 'duck'
   const spot = inPen
     ? clampToHabitat(habitat, inwardGatePoint(habitat, 1.9), 1.3)
-    : outwardGatePoint(habitat, 2.6)
+    : habitat.viewPoint
   const facing = { x: -right.x * Math.cos(s.turn) - toCamera.x * Math.sin(s.turn), z: -right.z * Math.cos(s.turn) - toCamera.z * Math.sin(s.turn) }
   const animalYaw = yawOf(facing.x, facing.z)
   // The model's +x is the animal's left; with it facing left, that is towards the camera.
   const left = { x: Math.cos(animalYaw), z: -Math.sin(animalYaw) }
   const side: 1 | -1 = left.x * toCamera.x + left.z * toCamera.z >= 0 ? 1 : -1
-  const at = { x: spot.x + right.x * 0.6, z: spot.z + right.z * 0.6 }
+  const at = inPen ? { x: spot.x + right.x * 0.6, z: spot.z + right.z * 0.6 } : spot
   // By its face, a little to the camera's side, so both faces show.
   const keeper = {
     x: at.x + facing.x * s.along + left.x * side * s.side,

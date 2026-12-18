@@ -1,9 +1,34 @@
 /** Simple graphics means light models and no sun shadows, whenever it is chosen. */
 import * as THREE from 'three'
+import { feel } from '@tuning/index'
 import { expect, it } from 'vitest'
 import { buildFarmScene } from './scene'
 import { buildAnimal } from './models/animals'
 import { fitDetailToDistance, retint, setSculptDetail } from './sculpt'
+
+it('plants the requested tier once and reuses it until the tier changes', () => {
+  const farm = buildFarmScene(undefined, 'low')
+  const grass = () => farm.scene.getObjectByName('grass') as THREE.InstancedMesh
+  const meadow = () => farm.scene.getObjectByName('meadow')
+  try {
+    const first = grass(), flowers = meadow()
+    expect(first.count).toBe(feel.quality.grassTuftsLow)
+    expect(flowers).toBeDefined()
+    farm.applyGrassTier('low')
+    expect(grass()).toBe(first)
+    expect(meadow()).toBe(flowers)
+    farm.applyGrassTier('high')
+    const full = grass()
+    expect(full.count).toBe(feel.quality.grassTuftsHigh)
+    expect(meadow()).not.toBe(flowers)
+    farm.applyGrassTier('high')
+    expect(grass()).toBe(full)
+    farm.applyGrassTier('low')
+    expect(grass().instanceMatrix.array).toEqual(first.instanceMatrix.array)
+  } finally {
+    farm.dispose()
+  }
+})
 
 it('turns the sun shadow off with the light itself', () => {
   const farm = buildFarmScene()

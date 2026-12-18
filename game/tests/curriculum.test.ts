@@ -114,14 +114,20 @@ describe('atom registry (D3)', () => {
     expect(() => makeGraph({ atoms: [a, { ...a }] })).toThrow(/duplicate/);
   });
 
-  it('contains every v1 domain and no out-of-scope domain', () => {
+  it('keeps the original domains and reserves fractions for the picnic', () => {
     const domains = new Set(atoms.map((a) => a.domain));
-    for (const d of ['counting', 'bonds', 'addsub', 'mult', 'div', 'place', 'money']) {
+    for (const d of ['counting', 'bonds', 'addsub', 'mult', 'div', 'place', 'money', 'fractions']) {
       expect(domains.has(d as AtomDef['domain'])).toBe(true);
     }
-    expect(domains.size).toBe(7);
+    expect(domains.size).toBe(8);
+    const picnic = atoms.filter((a) => a.domain === 'fractions');
+    expect(picnic.map((a) => a.id)).toEqual([
+      'fractions.of.half', 'fractions.of.quarter', 'fractions.of.three-quarters',
+    ]);
     for (const atom of atoms) {
-      expect(atom.id).not.toMatch(/fraction|percent|measurement/);
+      expect(atom.id).not.toMatch(/percent|measurement/);
+      if (atom.domain === 'fractions') expect(atom.scenarioTags).toEqual(['picnic']);
+      else expect(atom.id).not.toMatch(/fraction/);
     }
   });
 
@@ -156,6 +162,7 @@ describe('atom registry (D3)', () => {
       'settlement',
       'wholesaler',
       'shop',
+      'picnic',
     ]);
     for (const atom of atoms) {
       expect(atom.scenarioTags.length).toBeGreaterThan(0);

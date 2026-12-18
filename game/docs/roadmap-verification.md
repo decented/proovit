@@ -1,0 +1,151 @@
+# Proovit local verification
+
+18 December 2026 · Game build `396b5168a210` · Linux desktop
+
+Open **Choose a world** for the map. All six destinations accept a new keeper. Little Acres is the 3D farm. The other five are illustrated projects. **Everyday maths** opens a separate practice space for adults. See the [roadmap](../../research/vision-and-roadmap.md) and [decisions N-96 onwards](decisions.md#n-96-continue-engineering-independently-of-participant-research).
+
+These checks used disposable local profiles. No family or school took part. The project can continue without a household quota or a device trial. Actual Chromebook and Android tablet performance, recognition of the artwork, voluntary return, learning gains and classroom usefulness remain unknown. No release was published.
+
+## Farm layout
+
+Open **Layout** from the first morning. The [guide](../../site/guide/index.html#wardrobe) shows the overhead view and the [decision record](decisions.md#n-104-arrange-the-farm-from-above) describes what is saved.
+
+Node 22.24.0 passed TypeScript and the production build. Vitest passed 2,929 tests in 173 files. Chrome and Firefox both completed the [layout playthrough](../scripts/playtest-layout.mjs) offline with a mouse and keyboard at 1,280 × 800 and with simulated touch at 390 × 844. Chrome also exercised a pinch, a fast drag from the shelf and an immediate Undo tap. The test browsers mute sound and speech without changing the keeper’s preferences.
+
+| Check | Result |
+|---|---|
+| Starting farm | The goat pen and hen house start together. A blocked move left Undo empty. After moving a pen, the keeper could start feeding there. |
+| Guided tour | A separate development run moved the goat pen during Pip’s walk. Her introduction appeared at the new gate. Both continued to the barn after another edit was undone and cancelled. |
+| Edits | The map stayed still between path endpoints. Undo and redo worked. A cancelled draft kept the previous layout. A saved edit restored the pen, path and turned item on an offline reload. |
+| Older keeper | Opening an older farm left its original positions intact. A purchased flower bed could go back in the shed and come out again for one payment. |
+| All homes | Grouping brought seven homes together and kept the brooder attached. Both items, all animal IDs and the chosen side for the chicks survived. Each home was selectable on the reloaded map. |
+| Screen sizes | Chrome checked all three tabs at 15 sizes from 320 × 568 to 1,440 × 900, with standard and enlarged text. A horizontal swipe scrolled the shelf without moving anything on the farm. The [seven pen pictures](../../site/assets/shots/layout-grouped.webp) fitted together at standard text size on a 1,280 × 800 screen in both browsers. |
+| Leaving the farm | Chrome and Firefox both went from a farm job to the solar array in Starbase and back. The same keeper returned with the same day, jobs and wallet. The review followed the keeper between worlds. |
+
+The release command verified 165 files in the website archive, 164 in the offline archive and nine in the guides archive. All three checksums passed. A clean install reproduced both game archives byte for byte and all eight PDFs matched in text. Each of the 18 printed pages carried the build identifier. All 314 local references across 12 HTML pages resolved. Chrome opened those pages at seven widths with no broken images or horizontal overflow.
+
+The extracted launcher preserved the draft offline and after a folder move. The extracted website recovered from a deliberately interrupted installation and installed all 123 expected cache entries under a subpath. After the server stopped, the same keeper, seven jobs, first question and paper activity opened offline.
+
+To repeat the layout checks from `game/`, use Node 22, Chrome, Playwright Firefox and Python 3. The virtual display is for headless Linux.
+
+```sh
+npm ci
+npm run build:release
+npm test -- --maxWorkers=3
+node scripts/playtest-layout.mjs
+xvfb-run -a node scripts/playtest-layout.mjs --firefox
+node scripts/playtest-worlds.mjs --farm-only --gpu
+xvfb-run -a node scripts/playtest-worlds.mjs --farm-only --firefox
+```
+
+## Earlier six-world checks
+
+The following measurements, package counts and progression runs refer to build `b4eead91d687`, before the overhead editor.
+
+### Build and packages
+
+A second copy containing the source files and a fresh `npm ci` produced the same game identifier. The static site and launcher archives matched the workspace copies byte for byte. The PDF text matched. Chrome embeds creation metadata, so compare the checksums supplied with the actual downloads.
+
+Node 22.24.0 passed the production build and TypeScript checks. Vitest passed 2,876 tests in 169 files. The browser checks used Chrome 159 and Playwright Firefox 159. The 390 × 844 Chrome farm run used threefold CPU throttling. The browser and operating system ran on the desktop throughout.
+
+| Package | What was checked |
+|---|---|
+| Website | 159 files including notices. The public inventory contained 12 HTML pages and 310 local links and images. A local server served it under `/proovit/`. |
+| Portable | 158 files including the launcher and start guide. The server listens on `127.0.0.1:41783`. A busy port and a missing file both stopped setup with instructions. |
+| Guides | Eight PDFs plus the content licence. A4 and Letter each contain a two-page home guide, a two-page school guide, one kitchen-table activity and four optional observation sheets. |
+
+All three extracted archives passed the supplied SHA-256 checksums. The build identifier appeared on all 18 printed pages. Checks found no links to the build computer in the PDFs and no source maps or keeper files in the public archives. Chrome opened 12 routes from the extracted site at widths of 320, 390, 740, 820, 1,024, 1,280 and 2,024 CSS pixels. All 84 combinations loaded with decodable images and no horizontal overflow after resizing settled. Narrow layouts can scroll vertically.
+
+From `game/`, with Node 22, npm, Chrome and Python 3 available, run the following.
+
+```sh
+npm ci
+npm run build:release
+npm test -- --maxWorkers=2
+```
+
+The release command checks TypeScript, refreshes the world pictures, builds the production game and worker, verifies the public inventory, prints the guides, checks internal links and reads each ZIP back. Find `SHA256SUMS` and the three archives in the repository's `dist/proovit-<build>/` folder. Run `sha256sum --check SHA256SUMS` there. **Use the same browser profile and address to find a local save.** Follow `START.txt` in the unpacked portable folder. Moving the launcher is separate from [moving a keeper](../../site/guide/index.html#backups).
+
+### What the tests exercise
+
+- The [generator](../tests/constructs.test.ts) keeps a fact consistent across objects and actions. The [first-day audit](../tests/home-fact-audit.test.ts) checks 1,442 direct-answer cases across seven starter cards. The [transfer checks](../tests/transfer-integrity.test.ts) distinguish a new action from typing the same number in a different setting.
+- A fully demonstrated solution earns no scored review. Asking for a clue, seeing an answer in another world or completing an intervening attempt can shorten the recorded gap. Declining an invitation leaves that gap alone. Pausing an immediate question cannot earn delayed credit.
+- The [class register](../tests/practice-register.test.ts) keeps each keeper in at most one group. When an assignment changes, a paused farm job can still be answered or declined without consuming the new focus. The [29 curriculum references](../tests/curriculum-reference.test.ts) cover selected parts of England’s Years 1–4 programme. They cannot establish statutory attainment or multiplication tables check readiness.
+- The [adult generator](../tests/everyday-content.test.ts) checks 128 examples for each of six topics. Its [separate session](../tests/everyday-desk.test.ts) preserves an interrupted example and can be cleared without deleting a keeper.
+- [File checks](../tests/keeper-backup.test.ts) cover a fresh code per file, wrong codes, damaged bytes, rejected records and rollback after a collision. [Viewing a report](../tests/keeper-backup-report.test.ts) uses the file date. A deliberate restore creates a new keeper. A file and its code grant access to that copy. There is no verified sign-in, automatic sync or remote recovery.
+
+### Browser checks
+
+Both browsers passed the farm and world playthroughs on build `b4eead91d687`. Each preserved the keeper, jobs and wallet across a staged update and opened the restored farm after a handover. Each also completed the school, adult practice and encrypted file workflows. Chrome passed the three hands-on runs and the separate enlarged-text map check. The portable launcher and hosted subpath checks passed on the extracted ZIPs.
+
+From `game/` after packaging, run these with Chrome and Playwright's Firefox. On headless Linux, install Firefox with `npx playwright-core install firefox` if needed. Run Firefox under a virtual display for the 3D checks.
+
+```sh
+node scripts/playtest-worlds.mjs --gpu
+xvfb-run -a node scripts/playtest-worlds.mjs --firefox
+node scripts/playtest-worlds.mjs --map-only --large
+node scripts/playtest-boards.mjs
+node scripts/playtest-boards.mjs --phone
+node scripts/playtest-boards.mjs --phone --large --no-3d
+node scripts/playtest.mjs --gpu --hybrid --slow-touch --stall --update
+xvfb-run -a node scripts/playtest.mjs --firefox --stall --update
+node scripts/playtest-offline.mjs
+node scripts/playtest-hosted.mjs
+```
+
+The final two commands also accept a folder containing the extracted portable or website archive respectively. Both use a temporary browser profile. The farm test stages a changed build stamp on a disposable loopback server. It has no access to the public deployment.
+
+| Check | Scope |
+|---|---|
+| Map and answers | Follow each website link, visit a solar array from the farm, return to the same day and wallet, try every project, resume a saved hint and response, change settings and check sibling separation. |
+| Hands-on activities | Complete 4 Starbase, 4 Dragon Academy, 4 Railway Island, 6 Dinosaur Expedition and 4 Monster Hotel projects without typing. Use the real Tab order, Enter, Space and arrow keys in one run and touch in another. Restore a move and undo it, then check a repaired response separately. |
+| Access | Test 320px with 150% text, easier reading and stronger colours. Check for horizontal overflow, undersized visible buttons and broken labels. Disable WebGL and check that the playing page loads no renderer or farm model scripts on this route. |
+| Farm | Keep one job, replay a saved answer, complete the day, collect two orders, count the value box and reopen a saved wallet across an update. The Chrome run also changes input modes, refuses a graphics context and slows the CPU for a phone-sized visit. |
+| Shared device | Set up a PIN, two groups and four aliases. Check the group filter, the assigned question and a decline after restart. Download a keeper file, open its dated report elsewhere, cancel, reject a changed file, restore and resume. |
+| Everyday maths | Complete six fictional documents, including independent totals, a hint, a worked example and a resumed entry. Check isolated clearing. |
+| Offline recovery | Drop the field sheet during installation, check the warning, retry and compare all 119 cache addresses with the expected game scope. Stop the server and open the seven farm cards, a question and the printable activity. Restart a separate browser profile offline, then relaunch from a moved folder. |
+
+A separate storage check opened **Grown-ups → Check this device** on 320px and 1,024px screens. Chrome declined the real persistence request. The granted, high-usage and blocked-access cases were simulated. A storage grant cannot prevent someone clearing browser data.
+
+Six visits from the map to Settings previously left six fullscreen event listeners on the document. Each return now leaves zero. A 320px run timed out during its first world selection while several browser and simulation processes were running. The isolated retry and the final packaged run both completed the map. On the extracted site, a further 20 offline trips through Settings, the map and Starbase all succeeded at 320px with fourfold CPU throttling. Each left zero fullscreen listeners. The original timeout did not establish a cause.
+
+### Progression
+
+The [120-day simulation](../tests/progression-sim.test.ts) uses two answer policies. The steady policy answers 90% correctly without help. The other gets 60% right on its first try and takes help otherwise. Both decline optional probes. These runs test reachability and pacing under the stated policies.
+
+```sh
+SIM_SEEDS=64 SIM_REPORT=/tmp/proovit-0.tsv npx vitest run tests/progression-sim.test.ts
+SIM_SEEDS=64 SIM_SEED_OFFSET=64 SIM_REPORT=/tmp/proovit-64.tsv npx vitest run tests/progression-sim.test.ts
+```
+
+All eight checks passed in each run. Across 256 distinct histories every run opened the final table step by day 83. The columns below show days, with the 90th percentile taken by nearest rank.
+
+| Seeds | Policy | First ordinary new tens fact, median / 90th percentile | Longest gap between table steps | Latest day the final step opened |
+|---|---|---:|---:|---:|
+| 0–63 | 90% | 10 / 18 | 43 | 83 |
+| 0–63 | 60% then help | 9 / 10 | 29 | 65 |
+| 64–127 | 90% | 9 / 17 | 32 | 68 |
+| 64–127 | 60% then help | 9 / 10 | 26 | 64 |
+
+The limits for that first fact are median day 12 and 90th percentile day 18. No gap may exceed 60 days. The two reports were unchanged after limiting delayed credit following assisted work. The [scoring tests](../tests/evidence.test.ts) separately exercise full demonstrations and the cases involving help.
+
+### Startup and frame gaps
+
+The earlier farm build `3b1523e9548a` named 9,054,625 bytes of JavaScript directly in its launch page. The six-world build names 931,206 bytes. Compressing those scripts individually at gzip level 9 gives 2,730,125 and 272,228 bytes respectively. The current number covers the entry module and module preloads. The service worker separately retrieves all the files for offline play. The public `play/` folder contains 10,153,261 uncompressed bytes including the worker.
+
+Six fresh Chrome contexts per version alternated the order of the two extracted builds. On a 1,024 × 768 screen with reduced motion, the median time to the visible nickname field was **2.54 seconds** for the earlier farm (range 2.52–2.56) and **0.49 seconds** for the six-world build (range 0.48–0.51). This local test used gzip with Chrome's page connection set to 45 ms latency and a 10 Mbit/s download. It measured the welcome screen. It did not measure completion of the background install, time to enter the 3D farm or performance over a real school network.
+
+A separate implementation comparison used 24 cold offline Chrome starts, alternating the two versions six times per graphics setting. The median opening frame gap went from 200.4 to 156.3 ms on Full and 181.8 to 148.6 ms on Simple. The first gap is included. Terrain images and vegetation geometry matched across four layouts. The remaining pause is visible in the timing record. No physical-device result can be inferred from these tests.
+
+For the packaged build, **Grown-ups → Check this device → Check the next visit** recorded the following single visits at 1,024 × 768. Each row reports milliseconds between frames, including pauses. Chrome selected Full with `--gpu`. Firefox selected Simple under a virtual display. The machine was shared with other work. Browser, load and graphics tier differ, so these observations cannot rank the browsers.
+
+| Scene | Browser | Recorded gaps | Mean (ms) | Longest (ms) | At least 100 ms |
+|---|---|---:|---:|---:|---:|
+| Farm | Chrome | 746 | 17.4 | 378 | 2 |
+| Indoor jobs | Chrome | 451 | 16.6 | 30 | 0 |
+| Visitors | Chrome | 549 | 16.7 | 18 | 0 |
+| Farm | Firefox | 227 | 58.3 | 287 | 9 |
+| Indoor jobs | Firefox | 260 | 32.1 | 157 | 1 |
+| Visitors | Firefox | 146 | 59.4 | 140 | 4 |
+
+The Chrome farm paused despite its lower mean gap. Firefox had repeated long gaps even in Simple. Farm performance remains an open limitation. A family can still choose an illustrated world on a browser where the 3D farm is slow or unavailable.

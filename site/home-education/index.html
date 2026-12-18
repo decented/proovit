@@ -3,18 +3,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>For home educators — Little Acres</title>
-<meta name="description" content="Little Acres as a home-education maths companion: what it covers, how the mastery sequencing works, how to weave it into your week, and what it doesn't do yet.">
+<title>For home educators · Proovit</title>
+<meta name="description" content="Choose a world, try a picnic with fractions and print a keeper’s maths map. Practical ideas for using Little Acres and its five companion worlds at home.">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="icon" href="../assets/barn.svg">
 <link rel="stylesheet" href="../assets/fonts.css">
 <script defer src="../assets/menu.js"></script>
+<style media="print">
+  @page { margin: 14mm; }
+  nav, footer, .btn, figure, .chore-icon { display: none !important; }
+  body, .page-hero, .section { background: white; }
+  body, body .page-hero .lede, body .section p { font-size: 10.5pt; line-height: 1.34; }
+  .wrap { padding: 0; }
+  .page-hero, .section { padding: 3mm 0; }
+  .page-hero h1 { font-size: 23pt; max-width: none; }
+  .section h2 { font-size: 18pt; margin-bottom: 2mm; }
+  .section h3 { font-size: 14pt; }
+  .page-hero .eyebrow::before { content: 'Proovit · '; }
+  .section .lede, .page-hero .lede { margin: 0 0 2mm; max-width: none; }
+  .section:nth-child(3) { break-before: page; }
+  .split { display: block; }
+  .card-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 0 6mm; margin-top: 0; }
+  .card, .chore-card, .split > div, .callout, .honesty { break-inside: avoid; }
+  .card, .chore-card, .chore-card + .chore-card, .split > div { border: none; box-shadow: none; background: transparent; padding: 0; margin: 3mm 0; }
+  .callout, .honesty { margin: 3mm 0; padding: 3mm; }
+</style>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Proovit</a>
     <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
     </button>
@@ -34,132 +53,118 @@
   <div class="wrap">
     <p class="eyebrow">For home educators</p>
     <h1>Maths practice at home</h1>
-    <p class="lede">Your child runs a farm where packing eggs and feeding animals mean working things out. The game chooses practice from their earlier play. You can join in, leave them to do a job independently, or look together at what they found tricky. Each sibling can keep a separate farm on the same device.</p>
+    <p class="lede">Would your child rather feed a goat or fuel a rocket today? One keeper can play in six worlds. The game uses their earlier work to choose practice for next time.</p>
     <p><a class="btn btn-primary" href="../play/">Start a farm</a> <a class="btn btn-quiet" href="first-visits/">First visits and a printable activity</a></p>
   </div>
 </header>
 
 <main>
-
   <section class="section">
-    <div class="wrap">
-      <p class="eyebrow">The fit</p>
-      <h2>Why home educators are who we built this for</h2>
-      <div class="card-grid">
-        <div class="card">
-          <h3>Mastery-led, not year-group-led</h3>
-          <p>There are no year groups, levels or age placements anywhere in it. A dependency graph of ideas decides what may come next: a child moving fast isn't held back, and a child who needs longer on number bonds gets it without a label. That matches how home education actually works.</p>
-        </div>
-        <div class="card">
-          <h3>Little and often, automatically</h3>
-          <p>Your child can feed one pen, save from the board and come back later. The same farm day resumes until the local date changes. The game brings earlier number ideas back into later jobs.</p>
-        </div>
-        <div class="card">
-          <h3>Concrete before abstract</h3>
-          <p>Every idea arrives through manipulatives &mdash; sharing trays, arrays, tens frames, number tracks, balance scales &mdash; and numerals only take over as understanding is secure. If you use concrete&ndash;pictorial&ndash;abstract methods at home, this is the same staircase, motorised.</p>
-        </div>
-        <div class="card">
-          <h3>Genuinely yours</h3>
-          <p>Free forever, open source, works offline on the devices you already own, and never asks for an account. Nothing expires when a subscription lapses, because there isn't one.</p>
-        </div>
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">A first visit</p>
+        <h2>One job is enough</h2>
+        <ul class="tick-list">
+          <li>Give each child a keeper of their own. On the keeper screen, select <strong>Choose a world</strong> to open the map. Pick a place together.</li>
+          <li>Ask “What do you think will happen?” Let your child try the pieces or enter a number. Pause to see what changes when the job is done.</li>
+          <li>On the farm’s care board, choose <strong>Save and finish for now</strong>. In the other five worlds, choose <strong>Save for later</strong> to put a job aside.</li>
+        </ul>
+        <p>Come back with the same keeper, browser profile and device. The farm day stays the same until the local date changes.</p>
       </div>
+      <figure>
+        <img class="shot" src="../assets/shots/careboard.webp" alt="The care board offers jobs at the goat pen and hen house." width="1280" height="800">
+        <figcaption>Let your child pick which animal to look after first.</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="section band-paper-deep">
     <div class="wrap">
-      <p class="eyebrow">Coverage</p>
-      <h2>What it covers today</h2>
-      <p class="lede measure">The core of lower Key Stage 2 number work, reaching down into KS1 foundations and up as far as a child wants to run. Broadly ages 7&ndash;9, flexibly.</p>
-      <div class="table-scroll">
-      <table class="plain-table">
-        <thead><tr><th>Area</th><th>What's inside</th><th>Where it lives on the farm</th></tr></thead>
-        <tbody>
-          <tr><td>Counting &amp; number bonds</td><td>Counting on and back, bonds within 10 and 20, missing parts</td><td>Water rounds, tens frames, stepping stones</td></tr>
-          <tr><td>Addition &amp; subtraction</td><td>Strategies (making ten, partitioning), then fluency; fact families</td><td>Mucking out, straw laying, fact triangles, balance scales</td></tr>
-          <tr><td>Multiplication &amp; division</td><td>Equal groups, sharing, arrays; the full tables to 12&nbsp;&times;&nbsp;12; commutativity seen physically</td><td>Feeding, egg trays, the wholesaler's orders</td></tr>
-          <tr><td>Place value</td><td>Tens and ones, exchanging, trays of ten</td><td>Tray-packing tasks and the value box's grouped counting</td></tr>
-          <tr><td>Money</td><td>Coin recognition and values, totalling, paying, change, saving toward goals</td><td>The value box, the farm shop, the wholesaler, the pond fund</td></tr>
-        </tbody>
-      </table>
+      <p class="eyebrow">On the map</p>
+      <h2>Six places to play</h2>
+      <p class="lede measure">Try one of these questions while you watch. The numbers and jobs on offer can change as your child plays.</p>
+      <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))">
+        <div class="card">
+          <h3>Little Acres</h3>
+          <p>Look in the feed bowl. “How much is there already? How many more scoops will fit?”</p>
+        </div>
+        <div class="card">
+          <h3>Starbase</h3>
+          <p>Check the rocket’s fuel gauge. “Where do we need to get to? How far is that from here?”</p>
+        </div>
+        <div class="card">
+          <h3>Dragon Academy</h3>
+          <p>Pack plums for Indigo. “How can you tell if every basket has a fair share?”</p>
+        </div>
+        <div class="card">
+          <h3>Railway Island</h3>
+          <p>Help the passengers board. “How many people are in one carriage? And on the whole train?”</p>
+        </div>
+        <div class="card">
+          <h3>Dinosaur Expedition</h3>
+          <p>Brush the sand off the fossils. “How will you keep track of the ones you’ve counted?”</p>
+        </div>
+        <div class="card">
+          <h3>Monster Hotel</h3>
+          <p>Serve the pancakes. “If each table gets the same number, how many do we need to make?”</p>
+        </div>
       </div>
-      <p><strong>Not covered yet</strong> (designed for, honestly not built): fractions, measures, time, geometry, and content beyond primary. The engine was built to take them; the farm doesn't teach them today.</p>
+      <p class="callout callout-meadow">If the game offers a familiar idea in a new place, your child can choose <strong>Have a go</strong> or <strong>Maybe later</strong>. Ask what the rocket’s fuel gauge has in common with the goat’s bowl.</p>
     </div>
   </section>
 
   <section class="section">
     <div class="wrap">
+      <p class="eyebrow">Fractions of a collection</p>
+      <h2>Bring the picnic to your kitchen table</h2>
       <div class="split">
         <div>
-          <p class="eyebrow">In practice</p>
-          <h2>A week with the farm</h2>
-          <p>There's nothing to set up and nothing to assign. A rhythm that works:</p>
-          <ul class="tick-list" style="margin-top:1rem;">
-            <li><strong>On a short visit</strong>, let your child choose one job. After it is done, choose &ldquo;Save and finish for now&rdquo; on the care board. If they stay to finish the morning, they can open the gate for visitors.</li>
-            <li><strong>Now and then:</strong> open the grown-ups' area and read the plain-words progress note. It will tell you what's secure and what's currently growing.</li>
-            <li><strong>At the kitchen table:</strong> the farm hands you talking points daily &mdash; &ldquo;how many eggs if every hen lays two?&rdquo; travels well beyond the screen. The manipulatives on screen (arrays, tens frames, bonds) are cheap to mirror with real eggsboxes and buttons.</li>
-            <li><strong>Several children:</strong> separate keeper profiles keep separate farms and separate learning models on one device.</li>
-          </ul>
+          <h3>On the farm</h3>
+          <p>Finish the first morning’s jobs or come back on day two. Look for <strong>Plan a farm picnic</strong> on the care board or in Pause. The picnic is optional. Let your child choose equal plates of fruit for Oak or type the amount. Willow gets the rest.</p>
         </div>
-        <figure>
-          <img class="shot" src="../assets/shots/careboard.webp" alt="Today’s jobs for the goat pen and hen house" loading="lazy" width="1280" height="800">
-          <figcaption>A day's work, chosen by the child, pitched by the engine.</figcaption>
-        </figure>
+        <div>
+          <h3>With twelve spoons</h3>
+          <p>Share twelve spoons equally between two places. How many make half? Now try four places. Each has three spoons, so a quarter is three. Slide three of those groups together. Can your child show why three quarters is nine?</p>
+        </div>
       </div>
     </div>
   </section>
 
   <section class="section band-paper-deep">
     <div class="wrap">
-      <p class="eyebrow">Straight answers</p>
-      <h2>What you'll want to know before relying on it</h2>
+      <p class="eyebrow">For your logbook</p>
+      <h2>See what your child tried</h2>
+      <p class="lede measure">Open <strong>Grown-ups</strong> and choose the keeper. You can use the examples on screen or print them for your records.</p>
       <div class="chore-card">
-        <div class="chore-icon" aria-hidden="true">?</div>
-        <div><h3>Is it a full maths curriculum?</h3><p>No, and we won't pretend it is. It is deep, durable practice for the number core &mdash; the part that most decides how a child feels about maths. Use it as the fluency-and-understanding spine, and keep teaching the rest your way.</p></div>
+        <div class="chore-icon" aria-hidden="true">1</div>
+        <div><h3>Look back over seven days</h3><p>Choose <strong>Print this keeper’s note</strong> for recent examples, help recorded by the game and something to try together. Add your own notes about anything you helped with.</p></div>
       </div>
       <div class="chore-card">
-        <div class="chore-icon" aria-hidden="true">?</div>
-        <div><h3>Can I see records for my logbook?</h3><p>Yes. Open Grown-ups, select the keeper and choose Print this keeper’s note. It covers the past seven calendar days, with examples of their work, recorded in-game support and an idea for the kitchen table.</p></div>
+        <div class="chore-icon" aria-hidden="true">2</div>
+        <div><h3>Pick an idea to revisit</h3><p>Expand <strong>Maths coverage</strong>. Pick number bonds to 5, 10 or 20. Or choose a times table from 2 to 12 to compare multiplication and division examples. You can set that choice for up to three farm morning jobs and suitable activities in the other worlds.</p></div>
       </div>
       <div class="chore-card">
-        <div class="chore-icon" aria-hidden="true">?</div>
-        <div><h3>Does it follow the National Curriculum?</h3><p>The farm follows your child’s readiness. Open Grown-ups, choose your keeper and expand “Maths coverage” to browse the farm’s number topics by England Year 1 to 4. Choose any times table to see multiplication and division examples from this device, including where your child used pieces or had help. Choose a times table or number bonds to 5, 10 or 20 and set it as this keeper’s practice. Up to three morning jobs use that choice. You can clear the choice or print the map. Each printed practice map includes links to the relevant England maths objectives.</p></div>
+        <div class="chore-icon" aria-hidden="true">3</div>
+        <div><h3>Print the curriculum guide</h3><p>Under <strong>Curriculum reference</strong>, pick all years or one of England’s Years 1 to 4, then <strong>Print this maths map</strong>. The guide covers selected objectives for counting, place value, money and fractions. Year labels apply to the objectives. They don’t place your child in a year group.</p></div>
       </div>
-      <div class="chore-card">
-        <div class="chore-icon" aria-hidden="true">?</div>
-        <div><h3>What about a child outside the 7&ndash;9 range?</h3><p>The engine places by evidence, not age, so it stretches both ways &mdash; a younger child comfortable with counting, or an older child rebuilding shaky foundations without anything babyish being said about it. The farm's tone is aimed at 7&ndash;9, which older children may feel; more worlds with older tones are the plan.</p></div>
-      </div>
-      <div class="chore-card">
-        <div class="chore-icon" aria-hidden="true">?</div>
-        <div><h3>Screens &mdash; how much?</h3><p>One job makes a useful stopping point. A whole farm day is designed for around ten to fifteen minutes and can span several visits. You choose the rhythm.</p></div>
-      </div>
+      <p class="callout callout-straw">Before clearing browser data, make a backup. See <a href="../guide/#backups">Moving a keeper</a> in the User guide. The farm needs WebGL 2. While online, open <strong>Grown-ups → Check this device</strong> and choose <strong>Check offline files</strong>.</p>
+      <p><a href="first-visits/#coverage">First visits</a> lists the number facts and device checks. The <a href="../schools/field-notes/">optional notes</a> include a device sheet.</p>
     </div>
   </section>
-
-  <section class="section band-meadow">
-    <div class="wrap" style="text-align:center;">
-      <h2>Free, offline, and yours to keep</h2>
-      <p class="lede" style="margin-left:auto; margin-right:auto; max-width:40rem;">No trial period, no per-child pricing, no renewal email &mdash; ever. Try one farm job beside your child and judge the pedagogy with your own eyes.</p>
-      <div style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap; margin-top:1.5rem;">
-        <a class="btn btn-primary" href="../play/">Play Little Acres free</a>
-        <a class="btn btn-quiet" href="../guide/" style="border-color:#fdf9ef; color:#fdf9ef;">Read the full guide</a>
-      </div>
-    </div>
-  </section>
-
 </main>
 
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
-      <p>The first world of Proovit, an open-source maths project by decented.</p>
+      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Proovit</a>
+      <p>Free, open-source maths games by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
       <ul>
         <li><a href="../guide/">User guide</a></li>
         <li><a href="../worlds/">The six worlds</a></li>
+        <li><a href="../play/?practice=everyday">Everyday maths</a></li>
         <li><a href="../safety/">Safety &amp; privacy</a></li>
       </ul>
     </div>
@@ -171,7 +176,7 @@
         <li><a href="../schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
+    <p class="fine">Made by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

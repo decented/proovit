@@ -1,0 +1,131 @@
+.desk {
+  --page: #f4f6f3; --paper: #fff; --ink: #152f39; --text: #445e65; --line: #c7d5d3;
+  --accent: #03695e; --strong: #084b47; --wash: #e1f2ec; --mark: #a8e1d3; --warning: #973426;
+  flex: 1; width: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  color: var(--ink); background: var(--page); font: 1rem/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; color-scheme: light;
+}
+.desk.desk-large { font-size: 1.3rem; }
+.desk.desk-contrast {
+  --page: white; --ink: #000; --text: #161616; --accent: #002f43; --strong: black;
+  --line: #28383f; --mark: #fcce47; --wash: #ffefb7; --warning: #720712;
+}
+.desk, .desk * { box-sizing: border-box; }
+.desk :is(h1,h2,h3,p,dl,dd) { margin: 0; padding: 0; color: inherit; }
+.desk :is(h1,h2,h3,strong) { line-height: 1.15; font-weight: 680; text-wrap: balance; }
+.desk h1 { font-size: clamp(1.85em, 4.5vw, 2.7em); letter-spacing: -.038em; }
+.desk h1:focus { outline: none; }
+.desk :is(button,input) { font: inherit; color: inherit; margin: 0; max-width: 100%; min-width: 0; touch-action: manipulation; }
+.desk button { cursor: pointer; text-wrap: pretty; }
+.desk :is(button,input):focus-visible { outline: 3px solid var(--strong); outline-offset: 3px; box-shadow: 0 0 0 3px #fbe189; }
+.desk svg { flex: none; }
+.desk-page {
+  max-width: 1152px; min-width: 0; margin: 0 auto; padding: 0 clamp(14px, 4vw, 48px) max(24px, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.desk :is(.desk-header,.desk-controls,.desk-row,.desk-amount,.desk-document,.desk-card-top,.desk-footer,.desk-name) {
+  display: flex; gap: .6em; align-items: center; flex-wrap: wrap;
+}
+.desk :is(.desk-header,.desk-footer,.desk-card-top,.desk-name) { justify-content: space-between; }
+.desk-header { border-bottom: 1px solid var(--line); padding: .58em 0; }
+.desk .desk-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: .42em;
+  color: var(--accent); font-size: .91em; font-weight: 650; line-height: 1.3;
+  min-height: 48px; padding: .65em 1em; background: transparent; border-radius: 9px; border: 1px solid var(--line);
+}
+.desk-header .desk-action, .desk .desk-listen { border-color: transparent; padding-inline: .5em; }
+.desk .desk-action:is(:hover,[aria-pressed=true]) { background: var(--wash); color: var(--strong); }
+.desk .desk-action[aria-pressed=true] { border-color: var(--strong); }
+.desk .desk-primary { color: white; background: var(--accent); border-color: var(--accent); font-size: .98em; }
+.desk .desk-primary:hover { color: white; background: var(--strong); }
+.desk .desk-remove { border-color: var(--warning); color: var(--warning); }
+.desk-intro, .desk-title { display: grid; gap: .38em; margin: clamp(18px, 4.6vh, 48px) 0 clamp(18px, 3.5vh, 36px); }
+.desk .desk-eyebrow {
+  text-transform: uppercase; font-size: .75em; font-weight: 750; letter-spacing: .16em; color: var(--accent);
+}
+.desk .desk-lead { max-width: 66ch; margin-top: .26em; color: var(--text); text-wrap: pretty; }
+.desk-list { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: clamp(12px, 1.65vw, 20px); }
+.desk .desk-topic {
+  background: var(--paper); border: 1px solid var(--line); text-align: left; width: 100%; border-radius: 14px;
+  padding: 1.15em; display: flex; align-items: stretch; flex-direction: column; gap: .38em;
+  box-shadow: 0 2px 2px #1d493904;
+}
+.desk .desk-topic:hover { border-color: var(--accent); box-shadow: 0 4px 18px #153a3310; }
+.desk .desk-topic:active { background: var(--wash); }
+.desk .desk-flag {
+  background: var(--wash); border-radius: 24px; padding: .3em .72em;
+  color: var(--strong); font-weight: 650; font-size: .74em;
+}
+.desk .desk-flag-quiet { color: var(--text); background: var(--page); }
+.desk-mark { width: 2.36em; height: 2.36em; color: var(--strong); }
+.desk-mark path:first-child { fill: var(--mark); }
+.desk-mark path + path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.desk .desk-name { margin-top: .5em; flex-wrap: nowrap; font-size: 1.13em; letter-spacing: -.026em; }
+.desk-name svg { color: var(--accent); }
+.desk .desk-description { color: var(--text); font-size: .91em; }
+.desk .desk-footer, .desk .desk-note { color: var(--text); margin-top: 1.55em; padding-block: 1em; border-top: 1px solid var(--line); }
+.desk-footer p, .desk .desk-note { font-size: .85em; }
+.desk-footer p { flex: 1 1 68%; max-width: 84ch; }
+.desk-work { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(24px, 6vw, 72px); align-items: start; }
+.desk-sheet {
+  background: var(--paper); border: 1px solid var(--line); border-top: .3em solid var(--accent); border-radius: 3px;
+  padding: clamp(16px, 3vw, 36px); box-shadow: 0 8px 36px #2748440b, 0 2px 3px #27484409;
+}
+.desk-sheet h2 { font-size: 1.46em; margin: .65em 0 .8em; letter-spacing: -.03em; }
+.desk .desk-document { gap: .75em; }
+.desk-rows > div { display: flex; gap: 1em; justify-content: space-between; padding: .7em 0; border-top: 1px solid var(--line); }
+.desk-rows dd { text-align: right; font-weight: 650; }
+.desk .desk-origin {
+  padding-top: 1.1em; border-top: 1px dashed var(--line); color: var(--text);
+  font: .8em/1.4 ui-monospace, monospace; letter-spacing: .04em;
+}
+.desk-panel { min-width: 0; }
+.desk .desk-query { font-size: 1.43em; line-height: 1.28; letter-spacing: -.024em; margin-bottom: .26em; }
+.desk .desk-listen { margin-left: -.5em; }
+.desk-form { margin-block: 1.1em 1.3em; }
+.desk-form label { display: block; margin-bottom: .45em; font-size: .94em; font-weight: 600; }
+.desk .desk-amount { align-items: stretch; }
+.desk .desk-entry {
+  min-height: 54px; flex: 1 0 6.4em; font-size: 1.16em; border: 1.5px solid var(--text); border-radius: 9px;
+  color: var(--ink); background: var(--paper); padding: .4em .65em;
+}
+.desk .desk-entry[aria-invalid] { border-color: var(--warning); }
+.desk .desk-hint, .desk .desk-notice { background: var(--wash); border-left: 4px solid var(--accent); margin-top: 1em; padding: 1em; }
+.desk .desk-status:not(:empty), .desk .desk-alert:not(:empty) { color: var(--warning); margin-top: .8em; font-size: .95em; }
+.desk .desk-summary { margin-bottom: .8em; color: var(--text); }
+.desk h3 { font-size: 1.08em; margin: 1.2em 0 .5em; }
+.desk .desk-working { background: var(--wash); padding: 1em; border-radius: 10px; line-height: 1.7; }
+.desk-panel .desk-row:last-child { margin-top: 1.15em; }
+.desk-confirm { display: grid; gap: 1.25em; margin: 9vh auto 0; max-width: 66ch; }
+@media (max-width: 900px) {
+  .desk .desk-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .desk .desk-work { gap: 1.4em; }
+}
+@media (max-width: 740px) {
+  .desk .desk-work { grid-template-columns: minmax(0,1fr); }
+  .desk .desk-title { margin-block: 1em; gap: .25em; }
+  .desk .desk-title h1 { font-size: 1.6em; }
+  .desk .desk-sheet { padding: 1em; }
+  .desk .desk-sheet h2 { font-size: 1.2em; margin-block: .48em; }
+  .desk .desk-sheet .desk-mark { width: 1.8em; height: 1.8em; }
+  .desk .desk-rows > div { padding-block: .38em; }
+  .desk .desk-query { font-size: 1.2em; }
+  .desk .desk-form { margin-block: .55em 1em; }
+  .desk .desk-origin { padding-top: .65em; }
+}
+@media (max-width: 580px) {
+  .desk .desk-list { grid-template-columns: minmax(0,1fr); }
+  .desk .desk-header, .desk .desk-controls { gap: .2em; padding: 0; }
+  .desk .desk-controls { justify-content: flex-start; }
+  .desk .desk-header .desk-action { padding: .3em .35em; font-size: .85em; }
+  .desk .desk-header svg { display: none; }
+  .desk .desk-topic { padding: .88em; display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: .22em .72em; }
+  .desk .desk-card-top { display: contents; }
+  .desk .desk-topic .desk-mark { grid-area: 1 / 1 / span 2 / 2; width: 2em; height: 2em; }
+  .desk .desk-name { grid-area: 1/2; font-size: 1.02em; margin-top: 0; }
+  .desk .desk-description { grid-area: 2/2; }
+  .desk .desk-flag { grid-area: 3/2; justify-self: start; }
+  .desk .desk-amount > * { flex-grow: 1; }
+}
+.desk-large .desk-work { grid-template-columns: minmax(0,1fr); max-width: 37em; }
+@media (max-width: 780px) { .desk-large .desk-list { grid-template-columns: minmax(0,1fr); } }

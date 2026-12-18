@@ -17,6 +17,7 @@ export const mgBalanceScale: StringCatalogue = {
   'minigame.balanceScale.choice.right': { text: 'The right pan', iconId: 'arrow-right' },
   'minigame.balanceScale.choice.equal': { text: 'The same', iconId: 'check' },
   'minigame.balanceScale.takeBag': { text: 'Take one back', iconId: 'minus' },
+  'minigame.balanceScale.takePair': { text: 'Take one from each pan', iconId: 'minus' },
   'minigame.balanceScale.addBag': { text: 'Add one', iconId: 'plus' },
   'minigame.balanceScale.notThatSide': { text: 'The beam still tips the other way.' },
   'minigame.balanceScale.notBalanced': { text: "The beam still tips to one side." },

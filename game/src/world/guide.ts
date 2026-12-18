@@ -5,19 +5,18 @@
  * She holds no tour state. The beat sequence lives in core; this system is
  * told where to go and reports when it has arrived, exactly as KeeperSystem
  * does for the child. Walking is routed and obstacle-aware the same way
- * (steering.routeTo + stepToward with the farm's static obstacles) — a
+ * (steering.routeTo + stepToward with the farm's live obstacles) — a
  * straight line from the barn to a pen's viewpoint can clip a fence or a
  * building corner, and local avoidance alone does not cope with those (see
  * steering.ts's own note on the barn). The
  * rig's own motion does the walking, waving and looking about.
  */
 
-import { fullFarm } from './layout'
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
 import { buildGuide, type VisitorRig } from './models/characters'
-import { FEET_Y, GROUND_HALF, staticObstacles, type ObstacleCircle, type Pt } from './layout'
-import { angleLerp, clampToGround, dist, routeTo, smoothingK, stepToward } from './steering'
+import { FEET_Y, GROUND_HALF, fullFarm, landmarks, staticObstacles, type ObstacleCircle, type Pt } from './layout'
+import { angleLerp, clampToGround, dist, isStandable, routeTo, standingSpotNear, stepToward } from './steering'
 
 /**
  * Seconds of negligible progress before a blocked leg is abandoned. Mirrors
@@ -32,7 +31,7 @@ const WAVE_S = 2.4
 export class GuideSystem {
   readonly group: THREE.Group
   private readonly rig: VisitorRig
-  private readonly obstacles: readonly ObstacleCircle[]
+  private readonly staticObstacleCount: number
   private pos: Pt
   private waypoints: Pt[] = []
   private resolveArrival: ((ok: boolean) => void) | null = null
@@ -41,10 +40,15 @@ export class GuideSystem {
   private desiredFacing = 0
   private gestureTimer = 0
 
-  constructor(scene: THREE.Scene, spawn: Pt, private readonly plan = fullFarm) {
+  constructor(
+    scene: THREE.Scene,
+    spawn: Pt,
+    private readonly plan = fullFarm,
+    private readonly obstacles: readonly ObstacleCircle[] = staticObstacles(plan),
+  ) {
     this.rig = buildGuide()
     this.group = this.rig.root
-    this.obstacles = staticObstacles(plan)
+    this.staticObstacleCount = obstacles.length
     this.pos = { ...spawn }
     this.group.position.set(spawn.x, FEET_Y, spawn.z)
     scene.add(this.group)
@@ -69,11 +73,31 @@ export class GuideSystem {
    */
   walkToPoint(target: Pt): Promise<boolean> {
     this.settleArrival(false) // supersede any in-flight walk — never leave a hanging promise
-    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF), this.plan)
-    this.stuckSeconds = 0
+    this.route(clampToGround(target, GROUND_HALF))
     return new Promise((resolve) => {
       this.resolveArrival = resolve
     })
+  }
+
+  private route(target: Pt): void {
+    const props = this.obstacles.slice(this.staticObstacleCount)
+    this.waypoints = routeTo(this.pos, target, this.plan, props)
+    this.stuckSeconds = 0
+  }
+
+  /** Moving an item needn't rebuild the farm. Keep an in-flight promise,
+   * but avoid walking through (or standing under) a newly placed item. */
+  resumeAfterEdit(): boolean {
+    const radius = feel.movement.keeperRadiusM
+    const displaced = !isStandable(this.pos, this.obstacles, radius - .01)
+    if (displaced) {
+      const near = standingSpotNear(landmarks.guideSpawn, this.pos, 1, this.obstacles, 4, radius, this.plan.fenced)
+      this.pos = isStandable(near, this.obstacles, radius) ? near : { ...landmarks.guideSpawn }
+      this.group.position.set(this.pos.x, FEET_Y, this.pos.z)
+    }
+    const goal = this.waypoints.at(-1)
+    if (goal) this.route(goal)
+    return displaced
   }
 
   cancelWalk(): void {

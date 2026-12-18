@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createParentArea, type ParentAreaDeps } from '@app/shell/parentArea';
 import { createPinAdultGate } from '@app/shell/pinAdultGate';
 import { createKeeperProfile, defaultPreferences } from '@app/shell/defaults';
+import { DeviceCheck } from '@app/deviceCheck';
 import type { AdultGate, ShellMetaStore } from '@app/shell/ports';
 import { normalisePledge } from '@core/economy/valueForValue';
 import { currencies } from '@content/currencies';
@@ -39,7 +40,9 @@ function fakeSaveStore(profiles: readonly Profile[] = []): SaveStore {
     saveLearner: () => Promise.resolve(),
     loadItemStates: () => Promise.resolve([]),
     commitOutcome: () => Promise.resolve(),
-    storageHealth: () => Promise.resolve({ persistent: true, estimateBytes: null }),
+    storageHealth: async () => ({
+      local: 'available', persistent: true, canRequest: true, estimateBytes: null, quotaBytes: null,
+    }),
     requestPersistence: () => Promise.resolve(true),
   };
 }
@@ -108,6 +111,27 @@ function pressDigits(root: ParentNode, digits: string): void {
 }
 
 describe('parent area — gated entry via AdultGate', () => {
+  it('checks storage without choosing a keeper or opening a farm', async () => {
+    const saveStore = fakeSaveStore();
+    const read = vi.spyOn(saveStore, 'storageHealth');
+    const request = vi.spyOn(saveStore, 'requestPersistence');
+    const gate: AdultGate = { prove: async () => true, identity: () => null };
+    const { el } = createParentArea(baseDeps({ gate, deviceCheck: new DeviceCheck(), saveStore }));
+    document.body.append(el);
+    try {
+      await tick();
+      const button = (key: string) => el.querySelector<HTMLButtonElement>(`[data-hold-to-hear="${key}"]`)!;
+      expect(read).not.toHaveBeenCalled();
+      button('parent.jump.show').click();
+      button('parent.jump.device').click();
+      await vi.waitFor(() => expect(el.textContent).toContain('granted persistent storage'));
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      el.remove();
+    }
+  });
+
   it('does not render the profiles pane until the gate resolves', async () => {
     let resolveProve: ((ok: boolean) => void) | null = null;
     const gate: AdultGate = {
@@ -270,5 +294,14 @@ describe('parent area — real PinAdultGate wired through', () => {
     await vi.waitFor(() => expect(api.el.querySelector('header')).not.toBeNull());
     expect(await meta.getParentPinHash()).not.toBeNull();
     expect(mountRoot.querySelector('.la-pinpad')).toBeNull();
+    expect(gate.identity()).toEqual({ kind: 'pin', id: null });
+    const again = gate.prove('data');
+    expect(gate.identity()).toBeNull();
+    await tick();
+    const back = [...mountRoot.querySelectorAll('button')].find(el => el.textContent?.trim() === 'Back');
+    expect(back).toBeDefined();
+    back!.click();
+    expect(await again).toBe(false);
+    expect(gate.identity()).toBeNull();
   });
 });

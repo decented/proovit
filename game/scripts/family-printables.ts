@@ -13,8 +13,8 @@ function printable(path: string): string | undefined {
   const source = path === guide ? 'home-education/first-visits/index.html'
     : path === sheet ? 'schools/field-notes/index.html' : undefined;
   if (!source) return;
-  const nav = '<nav class="site-nav"><div class="wrap"><a class="wordmark" href="../">Little Acres</a>' +
-    (path === guide ? '<a class="nav-link" href="field-notes.html">Observation sheet</a>'
+  const nav = '<nav class="site-nav"><div class="wrap"><a class="wordmark" href="../">Proovit</a>' +
+    (path === guide ? '<a class="nav-link" href="field-notes.html">Observation sheets</a>'
       : '<a class="nav-link" href="first-visits.html">First visits</a>') + '</div></nav>';
   return readFileSync(new URL(source, site), 'utf8')
     .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/, nav)

@@ -128,7 +128,7 @@ export class InteractablesSystem {
     return best
   }
 
-  update(keeperPos: Pt): void {
+  update(keeperPos: Pt, tourStop?: InteractableId): void {
     // --- Nearest interactable in range (priority prefix wins outright) ---
     let nearest: InteractableId | null = null
     let nearestD = Infinity
@@ -138,7 +138,9 @@ export class InteractablesSystem {
       if (!p) continue
       const d = dist(keeperPos, p)
       if (d > item.rangeM) continue
-      const priority = this.priorityPrefix !== null && item.id.startsWith(this.priorityPrefix)
+      // Pip can be closer to the keeper than the gate she is pointing
+      // out. A job in progress still has first claim on the button.
+      const priority = this.priorityPrefix !== null ? item.id.startsWith(this.priorityPrefix) : item.id === tourStop
       if (priority !== nearestPriority ? priority : d < nearestD) {
         nearestD = d
         nearest = item.id

@@ -6,10 +6,9 @@
  * `tuning.feel.movement`.
  */
 
-import { fullFarm } from './layout'
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
-import { FEET_Y, GROUND_HALF, landmarks, type ObstacleCircle, type Pt } from './layout'
+import { clampKeeper, FEET_Y, fullFarm, landmarks, type ObstacleCircle, type Pt } from './layout'
 import {
   applyKeeperCostume,
   applyKeeperLook,
@@ -22,7 +21,6 @@ import {
 import { buildShovel } from './models/muck'
 import {
   angleLerp,
-  clampToGround,
   dist,
   resolveCollisions,
   routeTo,
@@ -32,23 +30,12 @@ import {
   withoutEnclosing,
 } from './steering'
 
-/**
- * The keeper stays inside the farm: the fence line runs at |x|,|z| ~ 27 and
- * the entrance gate sits at z = 24 — clamping just south of it keeps the
- * value box reachable while the world edge stays out of reach.
- */
-function clampKeeper(p: { x: number; z: number }): { x: number; z: number } {
-  return {
-    x: Math.min(26, Math.max(-26, p.x)),
-    z: Math.min(25.2, Math.max(-26, p.z)),
-  }
-}
-
 export class KeeperSystem {
   readonly rig: KeeperRig
   private pos: Pt = { ...landmarks.keeperSpawn }
   private yaw = Math.PI
   private waypoints: Pt[] = []
+  private readonly staticObstacleCount: number
   private walkResolve: ((arrived: boolean) => void) | null = null
   private stuckSeconds = 0
   private briskLeg = false
@@ -74,6 +61,9 @@ export class KeeperSystem {
     look?: unknown,
     private readonly plan = fullFarm,
   ) {
+    // World appends the live decorations, stall and picnic to these
+    // static circles. A moved item can change without rebuilding a pen.
+    this.staticObstacleCount = obstacles.length
     this.rig = buildKeeper(look)
     this.rig.root.position.set(this.pos.x, FEET_Y, this.pos.z)
     scene.add(this.rig.root)
@@ -146,7 +136,7 @@ export class KeeperSystem {
    */
   walkToPoint(target: Pt): Promise<boolean> {
     this.settleWalkPromise(false) // supersede any in-flight walk — never leave a hanging promise
-    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF), this.plan)
+    this.waypoints = routeTo(this.pos, clampKeeper(target), this.plan, this.obstacles.slice(this.staticObstacleCount))
     this.briskLeg = dist(this.pos, target) > feel.movement.runThresholdDistance
     return new Promise((resolve) => {
       this.walkResolve = resolve

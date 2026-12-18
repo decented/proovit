@@ -27,6 +27,7 @@
  */
 
 import type { LearnerState, ProfileId, WorldSave } from '@core/types'
+import { MAX_FARM_PATHS } from '@core/farmLayout'
 
 export const DB_NAME = 'little-acres'
 
@@ -169,6 +170,18 @@ function isRealNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
 
+/** Shared by local loads and keeper-file restores. Reject broken geometry
+ * before the renderer or path planner tries to walk a corrupt segment. */
+function isFarmLayout(v: unknown): boolean {
+  const coordinate = (n: unknown) => isRealNumber(n) && Math.abs(n) <= 32
+  const point = (p: unknown) => isRecord(p) && coordinate(p.x) && coordinate(p.z)
+  const homes = ['goat', 'chicken', 'rabbit', 'sheep', 'donkey', 'guinea-pig', 'duck']
+  return isRecord(v) && v.version === 1 && isRecord(v.homes)
+    && Object.entries(v.homes).every(([key, at]) => homes.includes(key) && point(at))
+    && Array.isArray(v.paths) && v.paths.length <= MAX_FARM_PATHS
+    && v.paths.every(path => isRecord(path) && point(path.from) && point(path.to))
+}
+
 export function isValidWorldSave(v: unknown): v is WorldSave {
   if (!isRecord(v)) return false
   return (
@@ -177,6 +190,7 @@ export function isValidWorldSave(v: unknown): v is WorldSave {
     isRecord(v['dayState']) &&
     isRecord(v['wallet']) &&
     isRecord(v['inventory']) &&
+    (v.farmLayout === undefined || isFarmLayout(v.farmLayout)) &&
     Array.isArray(v['animals']) &&
     isRecord(v['habitatCleanliness']) &&
     // The whole economy indexes tables by star rating; anything outside 1..5
@@ -242,21 +256,39 @@ export async function saveEnveloped<T>(
   validate: (v: unknown) => v is T,
 ): Promise<void> {
   const tx = db.transaction(store, 'readwrite')
-  const os = tx.objectStore(store)
-  const raw = (await requestToPromise(os.get(profileId))) as Envelope<unknown> | undefined
-  let previous: T | null = null
-  if (raw && isRecord(raw)) {
-    if (validate(raw.current)) previous = raw.current
-    else if (validate(raw.previous)) previous = raw.previous
-  }
-  const envelope: Envelope<T> = {
-    profileId,
-    schemaVersion: SAVE_SCHEMA_VERSION,
-    current: value,
-    previous,
-  }
-  os.put(envelope)
+  stageEnvelope(tx, store, profileId, value, validate)
   await transactionDone(tx)
+}
+
+/** Enqueue on a caller-owned transaction, alongside the evidence append.
+ * Keep the callback in the request's active transaction, including on WebKit. */
+export function stageEnvelope<T>(
+  tx: IDBTransaction,
+  store: StoreName,
+  key: string,
+  value: T,
+  validate: (v: unknown) => v is T,
+): void {
+  const os = tx.objectStore(store)
+  const read = os.get(key)
+  read.onsuccess = () => {
+    try {
+      const raw = read.result as Envelope<unknown> | undefined
+      let previous: T | null = null
+      if (raw && isRecord(raw)) {
+        if (validate(raw.current)) previous = raw.current
+        else if (validate(raw.previous)) previous = raw.previous
+      }
+      os.put({
+        ...(store === STORES.meta ? { key } : { profileId: key }),
+        schemaVersion: SAVE_SCHEMA_VERSION, current: value, previous,
+      })
+    } catch {
+      // A synchronous error (e.g. a value which cannot be cloned) must also
+      // roll back the evidence and any other stores in this transaction.
+      tx.abort()
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -268,6 +300,7 @@ export interface MetaEntry<T = unknown> {
   value: T
 }
 
+export const journeyKey = (profileId: string): string => 'journey.' + profileId
 export const tablePracticeKey = (profileId: string): string => 'tablePractice.' + profileId
 
 export async function getMeta<T>(db: IDBDatabase, key: string): Promise<T | null> {

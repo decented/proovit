@@ -1,11 +1,11 @@
 {
-  "name": "Little Acres — a Proovit game",
-  "short_name": "Little Acres",
-  "description": "Run a small farm park, care for the animals, and watch it grow. Free and open source.",
+  "name": "Proovit · Six maths worlds",
+  "short_name": "Proovit",
+  "description": "Choose a world to practise maths or open Everyday maths for adults. Free, open source and playable offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#bfe3f2",
   "theme_color": "#7fb069",
   "icons": [

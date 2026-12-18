@@ -5,6 +5,7 @@ dist/
 coverage/
 
 dist-site/
+dist-usb/
 
 # Built by art/photo.mjs from art/flat.py; only the photographs ship.
 art/flat/

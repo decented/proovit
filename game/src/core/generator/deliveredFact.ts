@@ -66,10 +66,16 @@ export function deliveredFact(question: Question, requested: string): string | n
   }
 }
 
-/** Did this question ask what the atom names? A fact must be the fact
- *  asked; sharing and grouping must be asked the right way round (N-81). */
+/** Also checked on resuming a task. Older saves could label an ordinary
+ * count as a comparison or an exact division as a remainder question. */
 export function matchesRequestedFact(question: Question, atomId: string): boolean {
+  if (atomId === 'counting.compare.to10') return question.unknownSlot === 'moreSide';
+  if (atomId === 'div.concept.remainder') {
+    const parts = /^(\d+)\s*%\s*(\d+)$/.exec(question.canonicalExpression.trim());
+    return question.unknownSlot === 'remainder' && parts !== null &&
+      question.canonicalAnswer > 0 && Number(parts[1]) % Number(parts[2]) === question.canonicalAnswer;
+  }
   const division = conceptDivision(atomId);
-  if (division) return divisionKind(question) === division;
+  if (division) return divisionKind(question) === division && !isOneEachDivision(question);
   return !parseFactOperands(atomId) || deliveredFact(question, atomId) === atomId;
 }

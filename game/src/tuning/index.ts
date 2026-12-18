@@ -13,7 +13,7 @@
  * every evidence record so historic records stay interpretable after tuning.
  */
 
-export const modelVersion = 'lm-1.0.0';
+export const modelVersion = 'lm-1.1.0';
 
 /** Hard floors — accessibility limits that must never be tuned downward. */
 export const floors = {
@@ -337,6 +337,18 @@ export const learning = {
     settlementAmountMaxCoreMinor: 2000, // £20.00 in pence — core-tier daily cap
   },
 
+  /** A world offers one optional fresh application, with a bounded local
+   * look-back. No invitation needs the full evidence history. */
+  adventures: {
+    recentRecords: 80,
+    maxLoosePieces: 20,
+    seedTries: 8,
+    planMinutes: 10,
+    projectsBetweenFocus: 1,
+    maxFocusedPerVisit: 3,
+    revealAfterMisses: 3,
+  },
+
   /** Evidence instrumentation (briefs/measuring-durable-learning-and-transfer.md
    *  + adaptive-learner-discovery-full-hybrid.md) */
   evidence: {
@@ -459,6 +471,8 @@ export const feel = {
 
   /** Keeper movement and input. */
   movement: {
+    tapMaxMovePx: 9,
+    tapMaxMs: 450,
     walkSpeed: 3.4, // m/s
     runThresholdDistance: 6, // tap further than this → brisk pace
     briskSpeed: 4.6,
@@ -881,6 +895,8 @@ export const feel = {
      * session.
      */
     installOfferAfterGameDays: 3,
+    /** A previous version of the offline worker may not recognise a check. */
+    offlineCheckTimeoutMs: 5000,
     /** Cleanliness nudge from the gates-open 'tidy the paths' optional task. */
     optionalTidyCleanlinessGain: 0.1,
   },
@@ -1509,6 +1525,12 @@ export const feel = {
   quality: {
     autoTierFpsFloor: 45, // sustained below this → drop a tier
     tierProbeSeconds: 6,
+    /** Cap movement after a stall. */
+    maxStepMs: 100,
+    /** One shader compilation cannot fill a whole probe window by itself. */
+    maxProbeIntervalMs: 1000,
+    /** Count gaps of at least this length in the optional device check. */
+    longFrameMs: 100,
     maxPixelRatioHigh: 2,
     maxPixelRatioLow: 1,
     grassTuftsHigh: 2400,

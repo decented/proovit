@@ -6,7 +6,7 @@
  * what they build IS the answer. That is why arrays get their own stage rather
  * than being forced through containers-with-a-capacity.
  *
- * ArrayBuilderModel is untouched. This file only translates.
+ * The model owns the arrangement and checks the quantity named in the prompt.
  */
 
 import type { ValidatedTaskInstance } from '@core/types';
@@ -21,7 +21,7 @@ import { ArrayBuilderModel } from '../models/array-builder-model';
 import type { SerializedArrayBuilder } from '../models/array-builder-model';
 import { createMinigameShell } from '../shared/overlay-shell';
 import { attachCommitFlow } from '../shared/commit-flow';
-import type { BridgeSpec } from '../shared/equation-bridge';
+import { groupingEquation, sharingEquation, type BridgeSpec } from '../shared/equation-bridge';
 import { arraySetup } from '../shared/task-config';
 import {
   resolvePromptKey,
@@ -64,12 +64,13 @@ function mount(
   // rectangle the child is meant to build.
   const gridRows = Math.max(setup.rows, 4) + 1;
   const gridCols = Math.max(setup.cols, 4) + 1;
-  // Whether the words fix the orientation comes from the task, so a tray
-  // saved before N-81 is judged the same way on resume.
+  // The saved task names the unknown even when the tray predates that field.
+  // Keep all the child's cells when resuming it.
+  const question = { asked: setup.asked, orientationFixed: setup.orientationFixed };
   const model = resumeState
     ? ArrayBuilderModel.restore({
         ...(resumeState as SerializedArrayBuilder),
-        config: { ...(resumeState as SerializedArrayBuilder).config, orientationFixed: setup.orientationFixed },
+        config: { ...(resumeState as SerializedArrayBuilder).config, ...question },
       })
     : new ArrayBuilderModel({
         targetTotal: setup.total,
@@ -77,7 +78,7 @@ function mount(
         targetCols: setup.cols,
         gridRows,
         gridCols,
-        orientationFixed: setup.orientationFixed,
+        ...question,
       });
   const grid = host.grid;
 
@@ -162,6 +163,8 @@ function mount(
 
   if (grid) {
     grid.on('toggled', ({ row, col, via }) => {
+      // The canvas can still receive taps while the DOM controls are inert.
+      if (shell.scene.inert) return;
       if (row === undefined || col === undefined) return;
       if (via === 'pointer') shell.interaction.noteMode('tapToPlace');
       if (!model.toggle(row, col).accepted) {
@@ -203,28 +206,46 @@ function mount(
       remainder: 0,
       captionKey: 'minigame.bridge.rowsOf',
       captionSlots: { rows, cols },
-      equationKey: 'minigame.bridge.mult',
-      equationSlots: { a: rows, b: cols, c: rows * cols },
+      ...(setup.asked === 'cols'
+        ? sharingEquation(setup.asked, rows * cols, rows, cols)
+        : groupingEquation(setup.asked, rows, cols)),
     };
+  }
+
+  // Play-out and help both need to remove stray pieces. The worked example
+  // leaves one place for the keeper even if they already filled that cell.
+  function* trayChanges(leaveLast: boolean) {
+    for (let r = 0; r < cfg.gridRows; r++) {
+      for (let c = 0; c < cfg.gridCols; c++) {
+        const last = r === setup.rows - 1 && c === setup.cols - 1;
+        const filled = r < setup.rows && c < setup.cols && !(leaveLast && last);
+        if (model.isFilled(r, c) !== filled) yield [r, c, filled] as const;
+      }
+    }
   }
 
   attachCommitFlow({
     *complete() {
-      for (let r = 0; r < cfg.gridRows; r++) {
-        for (let c = 0; c < cfg.gridCols; c++) {
-          const filled = r < setup.rows && c < setup.cols;
-          if (model.isFilled(r, c) === filled) continue;
-          model.setCell(r, c, filled);
-          syncCells();
-          yield;
-        }
+      for (const change of trayChanges(false)) {
+        model.setCell(...change);
+        syncCells();
+        yield;
       }
       proxies?.refresh();
     },
     shell,
     host,
     classify: () => model.classifyCommit(),
-    onIncorrectFirst: () => shell.promptCaption('minigame.stage.trayGaps'),
+    onIncorrectFirst() {
+      // Point back to a given quantity without naming the missing one.
+      const rect = model.rectangle();
+      if (!rect) shell.promptCaption('minigame.stage.trayGaps');
+      else if (setup.asked !== 'rows' && rect.rows !== setup.rows)
+        shell.promptCaption('minigame.stage.trayRows', { rows: setup.rows });
+      else if (setup.asked !== 'cols' && rect.cols !== setup.cols)
+        shell.promptCaption('minigame.stage.trayEach', { cols: setup.cols });
+      else shell.promptCaption('minigame.stage.trayWhole', { total: setup.total });
+    },
     onIncomplete: () => shell.promptCaption('minigame.stage.trayNotReady'),
     bridge: () => ({ spec: makeBridgeSpec(), sceneGroupEls: [] }),
     // The lid is shut, the tray gives one proud bounce and a hen pops up behind
@@ -246,16 +267,10 @@ function mount(
     }),
   });
 
-  /** Fill cells in reading order until `count` are set. */
-  function fillTo(count: number): void {
-    let placed = 0;
-    for (let r = 0; r < cfg.gridRows && placed < count; r++) {
-      for (let c = 0; c < cfg.gridCols && placed < count; c++) {
-        if (r < (cfg.targetRows ?? 0) && c < (cfg.targetCols ?? 0)) {
-          if (!model.isFilled(r, c)) model.setCell(r, c, true);
-          placed++;
-        }
-      }
+  function demonstrate(all: boolean): void {
+    for (const change of trayChanges(all)) {
+      model.setCell(...change);
+      if (!all) break;
     }
     syncCells();
     proxies?.refresh();
@@ -265,20 +280,11 @@ function mount(
     highlight: (ids) => shell.highlight(ids),
     prompt: (key, slots) => shell.promptCaption(key, slots),
     async demonstrateStep() {
-      for (let r = 0; r < cfg.gridRows; r++) {
-        for (let c = 0; c < cfg.gridCols; c++) {
-          const filled = r < setup.rows && c < setup.cols;
-          if (model.isFilled(r, c) === filled) continue;
-          model.setCell(r, c, filled);
-          syncCells();
-          proxies?.refresh();
-          return;
-        }
-      }
+      demonstrate(false);
     },
     async demonstrateAll() {
       shell.setWorkedSolutionShown();
-      fillTo(Math.max(0, cfg.targetTotal - 1));
+      demonstrate(true);
     },
     setScaffolds: (p) => {
       shell.applyScaffolds(p);

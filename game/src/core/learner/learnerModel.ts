@@ -36,6 +36,7 @@ import type {
 import type { LearnerModel } from '../ports';
 import { learning } from '@tuning/index';
 import { eligibleLnRt, rtKeyFor } from '@core/scheduler/stability';
+import { isIndependentSuccess } from '@core/evidence/independence';
 import { scaffoldProfileFor } from '@core/curriculum/stageEngine';
 import { isRetiredAtom } from '@core/curriculum/tableLadder';
 import {
@@ -253,19 +254,22 @@ export function createLearnerModel(deps: LearnerModelDeps): LearnerModel {
       ...record.support.hints.map((h) => h.stage),
       0,
     );
-    const independence = scaffoldIndependenceWeight(assistLevel);
+    const independence = record.support.workedSolutionShown
+      ? L.weightAfterReveal : scaffoldIndependenceWeight(assistLevel);
     const scored = record.response.scored && record.response.completionState === 'completed';
 
-    const successWeight = independence * mathInterpretability * reliability;
+    // A retry earns the same partial credit as in the evidence record.
+    // When a hint was used its own lower weight already applies.
+    const repairWeight = record.response.selfCorrected && assistLevel === 0
+      ? SCHED.qualitySelfCorrected : 1;
+    const successWeight = independence * mathInterpretability * reliability * repairWeight;
     const accessDiscount = correct
       ? 0
       : credibleAccessDiscount(next.access, record.task.demands, record.task.interactionDemand, day);
     const failureWeight =
       L.weightCleanErrorNegative * mathInterpretability * reliability * (1 - accessDiscount);
 
-    const cleanIndependentSuccess =
-      correct && scored && assistLevel === 0 && record.support.hints.length === 0 &&
-      !record.support.workedSolutionShown && mathInterpretability === 1;
+    const cleanIndependentSuccess = isIndependentSuccess(record) && mathInterpretability === 1;
 
     const primaryAtomIds = record.task.atomIds.slice(0, L.maxAtomChannelsPerEvent);
     let channelBudget = L.maxAtomChannelsPerEvent;
@@ -664,7 +668,7 @@ export function createLearnerModel(deps: LearnerModelDeps): LearnerModel {
   }
 
   function summariseProgress(state: LearnerState): ParentSummary {
-    const domains: AtomDef['domain'][] = ['counting', 'bonds', 'addsub', 'mult', 'div', 'place', 'money'];
+    const domains: AtomDef['domain'][] = ['counting', 'bonds', 'addsub', 'mult', 'div', 'place', 'money', 'fractions'];
     const perDomain: ParentSummary['perDomain'][number][] = [];
     let currentContentSecure = deps.atoms.length > 0;
     // "Now" for recency: the latest day anything was observed OR declined —

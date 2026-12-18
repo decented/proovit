@@ -16,51 +16,68 @@ import { feel } from '@tuning/index'
 import { EmoteSystem, type EmoteKind } from './emotes'
 import {
   planFarm, type FarmPlan,
+  barnPath,
   gateApproach,
   FEET_Y,
   landmarks,
   paymentPath,
   PATH_WIDTH,
-  visitorDwellIndices,
-  visitorLoop,
   officePath,
-  rabbitPath,
   type ObstacleCircle,
   type Pt,
 } from './layout'
+import { projectToSegment } from './layoutGeometry'
 import { buildCoin, eggCarton } from './models/buildings'
 import { buildVisitor, type VisitorRig } from './models/characters'
 import type { PersonMode } from './personMotion'
 import { angleLerp, dist, newGiveWayState, smoothingK, stepGivingWay, type Body } from './steering'
+import { visitorShortcuts } from './visitorPaths'
 import { worldFeel } from './worldFeel'
 
-// Use exactly the branches painted into this keeper's meadow. Walk each
-// spur both ways, so an early departure can follow the same path home.
-function visitorRoutes(plan: FarmPlan) {
-  const loop: Pt[] = []
+// Walk the same branches the ground painter uses, in both directions.
+// Start each party at a different home so the furthest pens get a visit
+// even when a party leaves after only two stops.
+function visitorRoutes(plan: FarmPlan, turn = 0) {
+  const spine = [...plan.paths[0]!.slice(1), ...barnPath.slice(1)]
+  const loop: Pt[] = [spine[0]!]
   const dwell = new Set<number>()
-  const visited = new Set<readonly Pt[]>()
-  const stops = [...plan.byId.values()]
-  for (const [i, point] of visitorLoop.entries()) {
-    if (point === rabbitPath[1] || point === rabbitPath[2]) continue
-    if (visitorDwellIndices.includes(i)) dwell.add(loop.length)
-    loop.push(point)
-    for (const path of plan.branches) {
-      const start = path[0]!
-      // The two southern paths join the entrance spine.
-      const spur = start === officePath[0]
-      if ((start !== point && !(spur && i === 0)) || visited.has(path)) continue
-      visited.add(path)
-      const out = path.slice(spur ? 0 : 1)
-      loop.push(...out)
-      dwell.add(loop.length - 1)
-      loop.push(...out.slice(0, -1).reverse(), point)
+  const stops = [...plan.byId.values()].filter(h => plan.homePaths.has(h.speciesId))
+  // Preserve the original rotation through purchased meadows. The two
+  // starter pens are stops as well, wherever the keeper has moved them.
+  const branches = [...plan.branches, ...[...plan.homePaths.values()].filter(line => !plan.branches.includes(line))]
+  let junction = 0
+  let previousStop = -1
+  const shortcut = visitorShortcuts(plan)
+  const alongSpine = (to: number): void => {
+    while (junction !== to) {
+      junction += Math.sign(to - junction)
+      loop.push(spine[junction]!)
     }
   }
+  for (let i = 0; i < branches.length; i++) {
+    const branch = branches[(turn + i) % branches.length]!
+    const at = spine.findIndex(p => dist(p, branch[0]!) < .01)
+    if (at < 0) continue
+    const link = previousStop < 0 ? undefined : shortcut?.(loop[previousStop]!, branch.at(-1)!)
+    if (link) {
+      loop.length = previousStop + 1
+      loop.push(...link.slice(1))
+      junction = at
+    } else {
+      alongSpine(at)
+      loop.push(...branch.slice(1))
+    }
+    previousStop = loop.length - 1
+    dwell.add(previousStop)
+    loop.push(...branch.slice(0, -1).reverse())
+  }
+  alongSpine(spine.length - 1)
+  dwell.add(loop.length - 1)
+  alongSpine(0)
   const collection = [loop[0]!, ...officePath, ...officePath.slice(0, -1).reverse(), ...loop]
   return { loop, dwell, collection, stops, offset: collection.length - loop.length }
 }
-const starterRoutes = visitorRoutes(planFarm(['goat','chicken']))
+const starterPlan = planFarm(['goat', 'chicken'])
 const collectionIndex = officePath.length
 /** How long a wave, a cheer or a pointing arm lasts. */
 const GESTURE_S = 2.2
@@ -68,7 +85,7 @@ const GESTURE_S = 2.2
 type VisitorMode = 'entering' | 'pottering' | 'dwelling' | 'leaving' | 'gone'
 
 class VisitorActor {
-  readonly rig: VisitorRig
+  rig: VisitorRig
   pos: Pt
   yaw = 0
   mode: VisitorMode = 'entering'
@@ -87,8 +104,8 @@ class VisitorActor {
   leaveDelay = 0
   private coinDropped = false
   private carryingCarton = false
-  private readonly paths: ReturnType<typeof visitorRoutes>
-  private readonly route: readonly Pt[]
+  private paths: ReturnType<typeof visitorRoutes>
+  private route: readonly Pt[]
   /** This visitor as a solid body: the keeper and other visitors walk round it. */
   readonly circle: ObstacleCircle
   /** Everyone else, set by the system just before each update. */
@@ -101,10 +118,10 @@ class VisitorActor {
   scrap?: ScrapId
   readonly partyId: number
 
-  constructor(readonly visitorId: string, seed: number, partyId = 0, child?: boolean, private readonly collect?: () => boolean, private readonly orderReady?: () => boolean, partyMember = 0, partySize = 1, getRoutes = () => starterRoutes) {
+  constructor(readonly visitorId: string, private readonly seed: number, partyId = 0, child?: boolean, private collect?: () => boolean, private readonly pickupOnly = false, partyMember = 0, partySize = 1, paths = visitorRoutes(starterPlan)) {
     this.rng = createRng(seed, visitorId)
-    this.paths = getRoutes()
-    this.route = orderReady?.() ? this.paths.collection : this.paths.loop
+    this.paths = paths
+    this.route = collect ? this.paths.collection : this.paths.loop
     this.partyId = partyId
     this.rig = buildVisitor(seed, child)
     // Families queue two abreast; everyone has room for both boots.
@@ -118,6 +135,69 @@ class VisitorActor {
     this.emoteTimer = lerpRange(feel.visitors.emoteIntervalSecondsRange, this.rng.next())
     this.circle = { x: this.pos.x, z: this.pos.z, r: feel.movement.visitorRadiusM }
     this.rig.root.position.set(this.pos.x, FEET_Y, this.pos.z)
+  }
+
+  get headingToCounter(): boolean {
+    return !!this.collect && !this.carryingCarton && this.loopIndex <= collectionIndex &&
+      (this.mode === 'entering' || this.mode === 'pottering')
+  }
+
+  /** Change the scenery under a live party without admitting or paying it twice. */
+  resume(paths: ReturnType<typeof visitorRoutes>, collect: () => boolean): void {
+    const old = this.route
+    this.paths = paths
+    if (this.collect) this.collect = collect
+    this.route = this.collect ? paths.collection : paths.loop
+    this.rig = buildVisitor(this.seed, this.rig.child)
+    if (this.carryingCarton) this.addCarton()
+
+    // The office and entrance never move. A party on an unchanged route
+    // keeps its exact place, including a queue at the box or door.
+    const offset = this.collect ? paths.offset : 0
+    const changed = old.length !== this.route.length || old.some((p, i) => dist(p, this.route[i]!) > 1e-5)
+    const leaving = this.mode === 'leaving'
+    const paying = leaving && (this.exitIndex === this.exitRoute.length - 1 ||
+      paymentPath.some(p => p === this.exitRoute[this.exitIndex]))
+    if (changed && this.loopIndex > offset && !paying) {
+      // Match the leg of the visit (between the same two stops), then
+      // rejoin it at the closest point on the new gravel.
+      const stops = [offset, ...[...paths.dwell].map(i => i + offset), this.route.length - 1]
+      const start = leaving ? offset : stops[Math.min(this.stopsVisited, stops.length - 2)]!
+      const end = leaving ? this.route.length - 1 : stops[Math.min(this.stopsVisited + 1, stops.length - 1)]!
+      this.loopIndex = start
+      if (this.mode === 'dwelling') {
+        this.pos = this.targetPoint()
+        this.facePen()
+      } else {
+        let best = Infinity
+        let nearest = this.route[start]!
+        for (let i = start + 1; i <= end; i++) {
+          const point = projectToSegment(this.pos, this.route[i - 1]!, this.route[i]!)
+          const distance = dist(point, this.pos)
+          if (distance >= best) continue
+          best = distance
+          nearest = point
+          this.loopIndex = i
+        }
+        if (best > PATH_WIDTH / 2 - feel.movement.visitorPathMarginM) this.pos = nearest
+      }
+      if (leaving) {
+        this.mode = 'pottering'
+        this.exitIndex = 0
+        this.beginLeaving(this.leaveDelay, !this.coinDropped)
+      }
+    }
+    this.circle.x = this.pos.x
+    this.circle.z = this.pos.z
+    this.rig.root.position.set(this.pos.x, FEET_Y, this.pos.z)
+    this.rig.root.rotation.y = this.yaw
+  }
+
+  private addCarton(): void {
+    const carton = eggCarton()
+    carton.position.set(0.22, 0.85, 0.3)
+    this.rig.root.add(carton)
+    this.carryingCarton = true
   }
 
   private targetPoint(): Pt {
@@ -165,24 +245,16 @@ class VisitorActor {
           this.mode = 'pottering'
           if (this.route === this.paths.collection && this.collect && this.loopIndex === collectionIndex) {
             if (this.collect()) {
-              if (!this.carryingCarton) {
-                const carton = eggCarton()
-                carton.position.set(0.22, 0.85, 0.3)
-                this.rig.root.add(carton)
-                this.carryingCarton = true
-              }
+              if (!this.carryingCarton) this.addCarton()
               this.mode = 'dwelling'
               this.dwellTimer = 2.5
-            } else this.advanceLoop()
+            } else if (this.pickupOnly) this.beginLeaving(0)
+            else this.advanceLoop()
           } else if (this.paths.dwell.has(this.loopIndex - (this.route === this.paths.collection ? this.paths.offset : 0))) {
             this.mode = 'dwelling'
             this.stopsVisited++
             this.dwellTimer = lerpRange(feel.visitors.pauseAtPenSecondsRange, this.rng.next())
-            // Face the pen being watched
-            const pen = this.nearestHabitat()
-            if (pen) {
-              this.yaw = Math.atan2(pen.center.x - this.pos.x, pen.center.z - this.pos.z)
-            }
+            this.facePen()
           } else {
             this.advanceLoop()
           }
@@ -192,7 +264,7 @@ class VisitorActor {
       case 'dwelling': {
         this.dwellTimer -= dt
         if (this.dwellTimer <= 0) {
-          if (this.stopsVisited >= 2 + this.partyId % 4) this.beginLeaving(0)
+          if (this.pickupOnly || this.stopsVisited >= 2 + this.partyId % 4) this.beginLeaving(0)
           else {
             this.mode = 'pottering'
             this.advanceLoop()
@@ -253,6 +325,11 @@ class VisitorActor {
     return this.paths.dwell.has(this.loopIndex - offset) || (this.route === this.paths.collection && this.loopIndex === collectionIndex)
   }
 
+  private facePen(): void {
+    const pen = this.nearestHabitat()
+    if (pen) this.yaw = Math.atan2(pen.center.x - this.pos.x, pen.center.z - this.pos.z)
+  }
+
   private nearestHabitat() {
     let best = null
     let bestD = Infinity
@@ -279,6 +356,7 @@ class VisitorActor {
    */
   beginLeaving(delay: number, pay = true): void {
     if (this.mode === 'gone') return
+    if (this.pickupOnly) pay = false
     if (!pay) this.coinDropped = true
     if (this.mode === 'leaving') {
       if (!pay) this.leaveDelay = 0
@@ -328,10 +406,10 @@ export class VisitorsSystem {
   onDrop?: (id: ScrapId) => void
   collectOrder: (() => void) | null = null
   private actors: VisitorActor[] = []
-  private routes = starterRoutes
+  private plan = starterPlan
 
   setPastures(species: readonly string[], plan?: FarmPlan): void {
-    this.routes = visitorRoutes(plan ?? planFarm(species))
+    this.plan = plan ?? planFarm(species)
   }
   private moodLevel = 0.5
   private seed = 1
@@ -364,6 +442,46 @@ export class VisitorsSystem {
 
   setCoinTarget(v: THREE.Vector3): void {
     this.coinTarget.copy(v)
+  }
+
+  /** Adopt the last scene's schedule and people after a layout edit. */
+  resumeFrom(previous: VisitorsSystem, plan: FarmPlan): void {
+    this.plan = plan
+    this.seed = previous.seed
+    this.phase = previous.phase
+    this.arrivalsOpen = previous.arrivalsOpen
+    this.targetCount = previous.targetCount
+    this.moodLevel = previous.moodLevel
+    this.cleanliness = previous.cleanliness
+    this.arrivalRng = previous.arrivalRng
+    this.arrivalSeed = previous.arrivalSeed
+    this.arrivalTimer = previous.arrivalTimer
+    this.spawned = previous.spawned
+    this.parties = previous.parties
+    this.collectOrder = previous.collectOrder
+    this.actors = previous.actors
+    previous.actors = []
+    const parties = new Map<number, ReturnType<typeof visitorRoutes>>()
+    for (const actor of this.actors) {
+      const routes = parties.get(actor.partyId) ?? visitorRoutes(plan, (this.seed >>> 0) + actor.partyId)
+      parties.set(actor.partyId, routes)
+      actor.resume(routes, this.collect)
+      this.scene.add(actor.rig.root)
+    }
+    for (const arc of previous.coinArcs) {
+      const mesh = buildCoin()
+      mesh.position.copy(arc.mesh.position)
+      mesh.rotation.copy(arc.mesh.rotation)
+      this.scene.add(mesh)
+      this.coinArcs.push({ ...arc, mesh })
+    }
+    previous.coinArcs = []
+  }
+
+  private readonly collect = (): boolean => {
+    if (!this.collectOrder) return false
+    this.collectOrder()
+    return true
   }
 
   setVisitors(count: number, moodLevel: number, seed: number): void {
@@ -456,10 +574,12 @@ export class VisitorsSystem {
    */
   private admitArrivals(dt: number): void {
     if (this.phase !== 'gatesOpen' || !this.arrivalsOpen) return
-    // A late egg order can bring its customer to the office even after
-    // the day's sightseeing parties have finished their visits.
+    // Give the order to one incoming party. If the day's visitors have all
+    // arrived, a customer can come just for the eggs while they look round.
+    // Only a customer still on the way to the counter reserves an order.
     const pickupOnly = this.spawned >= this.targetCount
-    if (pickupOnly && (!this.collectOrder || this.actors.length)) return
+    const needsCustomer = this.collectOrder && !this.actors.some(a => a.headingToCounter)
+    if (pickupOnly && !needsCustomer) return
     const rng = this.arrivalRng
     if (!rng) return
 
@@ -468,19 +588,16 @@ export class VisitorsSystem {
     this.arrivalTimer = lerpRange(feel.visitors.arrivalGapSecondsRange, rng.next())
 
     const partyId = this.parties++
+    const routes = visitorRoutes(this.plan, (this.seed >>> 0) + partyId)
     const size = pickupOnly ? 1 : Math.min(pickPartySize(rng.next()), this.targetCount - this.spawned)
     for (let m = 0; m < size; m++) {
       const i = pickupOnly ? this.targetCount + partyId : this.spawned++
       // A party of three or more is a family: at least one grown-up leading
       // and at least one child. Pairs and singles are left to chance.
       const child = size >= 3 ? m > 0 : undefined
-      const actor = new VisitorActor(`v${i}`, (this.seed ^ (i * 0x9e3779b9)) >>> 0, partyId, child,
-        m === 0 ? () => {
-          if (!this.collectOrder) return false
-          this.collectOrder()
-          return true
-        } : undefined, m === 0 ? () => !!this.collectOrder : undefined, m, size, () => this.routes)
-      actor.scrap = scraps[i]
+      const actor = new VisitorActor(`v${i}`, (this.seed ^ (i * 0x9e3779b9)) >>> 0, partyId, pickupOnly ? false : child,
+        m === 0 && needsCustomer ? this.collect : undefined, pickupOnly, m, size, routes)
+      if (!pickupOnly) actor.scrap = scraps[i]
       this.actors.push(actor)
       this.scene.add(actor.rig.root)
     }
@@ -488,7 +605,9 @@ export class VisitorsSystem {
 
   /** Visitors still physically on the farm. */
   get presentCount(): number {
-    return this.actors.filter((a) => a.mode !== 'gone').length
+    let present = 0
+    for (const actor of this.actors) if (actor.mode !== 'gone') present++
+    return present
   }
 
   /** The keeper, as a body for visitors to walk round (null while out of the world). */
@@ -563,11 +682,11 @@ export class VisitorsSystem {
     this.coinArcs.push({ mesh: coin, from: from.clone(), to: this.coinTarget.clone(), t: 0 })
   }
 
-  dispose(): void {
+  dispose(preserveVisitors = false): void {
     for (const a of this.actors) releaseSculpts(a.rig.root, this.scene)
-    this.actors = []
+    if (!preserveVisitors) this.actors = []
     for (const c of this.coinArcs) this.scene.remove(c.mesh)
-    this.coinArcs = []
+    if (!preserveVisitors) this.coinArcs = []
   }
 }
 

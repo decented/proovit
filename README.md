@@ -1,15 +1,12 @@
 # Proovit
 
-Proovit is an open-source, mastery-led maths platform for children (and,
-in time, adults). It is built on one idea: understand the maths first, then
-make it quick, and keep the whole thing free, with no accounts, no ads and no
-pressure. Proovit is a decented project.
+Proovit is an open-source maths platform by decented. A child chooses any of six worlds, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
 
-**Little Acres** is its first world: a gentle 3D farm park for children
-roughly 7 to 9, where an adaptive maths engine sits invisibly inside every
-chore, sale and settlement. It is a farm, and the farm needs you. It runs in
-a web browser, works offline once loaded, and keeps everything on the
-device (unless a grown-up turns on the optional AI extras, described below).
+[Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. [Five illustrated worlds](game/src/worlds/) offer 22 shorter projects. Wire a solar array in Starbase, care for a hatchling in Dragon Academy, deliver freight on Railway Island, measure a fossil in Dinosaur Expedition or prepare a party in Monster Hotel.
+
+![The six destinations on the keeper’s map](site/assets/shots/world-map.webp)
+
+**Everyday maths** gives adults a separate place to practise bills, discounts, recipes, unit rates, paid hours and payslips. The fictional examples share one local history in this browser. They never add to a keeper’s records.
 
 ## Run it
 
@@ -21,9 +18,13 @@ npm ci
 npm run dev
 ```
 
-Then open the address Vite prints. `npm test` runs the unit tests,
-`npm run typecheck` checks the types, and `npm run build` makes a static
-bundle you can host anywhere.
+Open the address Vite prints and select **Choose a world** or **Everyday maths**. You can also open `?world=starbase` or `?practice=everyday` at that address.
+
+- Run `npm test` and `npm run typecheck` from `game/` to check the code.
+- `npm run build:site` packages the website with the game at `play/` under `game/dist-site/`. Serve it through localhost or HTTPS to install for offline use.
+- `npm run build:usb` also prepares `game/dist-usb/` with a local launcher. Copy that folder and follow `START.txt` on a computer with Node 22 or later. The launcher serves this computer only.
+- `npm run build:release` builds the website, launcher and A4 and Letter guides into three ZIPs with checksums in `dist/proovit-<build>/`. Packaging needs Chrome and Python 3. The [verification record](game/docs/roadmap-verification.md) covers these copies.
+- Saves belong to the browser profile and address. Before changing either, use **Grown-ups → Back up or restore a keeper**. Keep the encrypted file and its recovery code separately. A restored keeper is a separate copy. There is no automatic sync.
 
 ## Where to read more
 
@@ -31,9 +32,9 @@ bundle you can host anywhere.
   home educators and schools, and the safety and privacy page. It is plain
   static HTML.
 - [`research/vision-and-roadmap.md`](research/vision-and-roadmap.md) is the
-  vision, the decisions of principle, the phase gates and the live register
+  vision, the decisions of principle, the engineering checks and the live register
   of what is still unproven.
-- [`game/`](game/) holds Little Acres. Its docs are
+- [`game/`](game/) holds the games, the practice desk and their shared learning engine. Its docs are
   [`game/README.md`](game/README.md),
   [`game/docs/architecture.md`](game/docs/architecture.md),
   [`game/docs/style-guide.md`](game/docs/style-guide.md) and the decision log,

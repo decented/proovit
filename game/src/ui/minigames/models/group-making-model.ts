@@ -3,7 +3,7 @@
  *
  * Action: pack a fixed number per crate; a crate completes at group size.
  * Invariant: group size fixed; group COUNT emerges; leftovers stay visible.
- * Division semantics: 'grouping' — the unknown is "how many groups?".
+ * The question may ask for the groups, the total or what stays behind.
  */
 
 import type { CommitClassification, MoveOutcome, SerializedModel } from './model-types';
@@ -103,7 +103,7 @@ export class GroupMakingModel {
     return this.poolCount() === 0;
   }
 
-  classifyCommit(): CommitClassification {
+  classifyCommit(unknownSlot = 'groupCount'): CommitClassification {
     const crateFills = this.st.crates.map((c) => c.length).filter((n) => n > 0);
     const leftover = this.poolCount();
     const snapshot = {
@@ -133,7 +133,10 @@ export class GroupMakingModel {
       commitable: true,
       correct,
       errorCodes,
-      producedValue: partial ? null : this.fullCrateCount(),
+      producedValue: partial ? null
+        : unknownSlot === 'remainder' ? leftover
+        : unknownSlot === 'total' ? this.config.total - leftover
+        : this.fullCrateCount(),
       snapshot,
     };
   }

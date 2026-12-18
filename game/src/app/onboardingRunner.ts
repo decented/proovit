@@ -152,6 +152,9 @@ export function createOnboardingRunner(deps: OnboardingRunnerDeps): OnboardingRu
         return;
       }
       case 'phase':
+        // The keeper has finished at the barn. Release its priority while
+        // Pip waits for the gate to open.
+        deps.world.guideFaceKeeper();
         return; // shown by onPhase when the day reaches it
       default:
         return;

@@ -15,6 +15,7 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, equalGroups, rate } from '@core/generator/algebra'
 
 const STEPPING_STONES_ID = 'stepping-stones' satisfies AuthoredTemplate['minigameId']
 
@@ -70,12 +71,11 @@ const landTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     'mult.fact.*',
     'mult.concept.equal-groups',
     'mult.concept.repeated-addition',
-    'strategy.skip-count',
   ],
   scenarioTags: [f.chore],
   minigameId: STEPPING_STONES_ID,
   representationModes: ['pictorial', 'diagram', 'symbolic'],
-  unknownSlots: ['landing'],
+  ...ask(rate('step', 'jumps', 'landing'), 'landing'),
   variables: [
     { name: 'step', kind: 'integer', min: 2, max: 6 },
     { name: 'jumps', kind: 'integer', min: 2, max: 6 },
@@ -94,7 +94,6 @@ const landTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     { step: 2, jumps: 6, landing: 12 },
     { step: 5, jumps: 4, landing: 20 },
   ],
-  solution: { landing: 'step * jumps' },
   familyId: `stepping-land-${f.slug}`,
   baseDifficultyBand: 1,
   itemKind: f.itemKind,
@@ -104,11 +103,11 @@ const jumpsTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   templateId: `stepping-jumps-${f.slug}`,
   templateVersion: '1.0.0',
   status: 'live',
-  atomSelectors: ['div.fact.*', 'div.concept.grouping', 'strategy.skip-count'],
+  atomSelectors: ['div.fact.*', 'div.concept.grouping'],
   scenarioTags: [f.chore],
   minigameId: STEPPING_STONES_ID,
   representationModes: ['pictorial', 'diagram', 'symbolic'],
-  unknownSlots: ['jumps'],
+  ...ask(equalGroups('jumps', 'step', 'target'), 'jumps'),
   variables: [
     { name: 'step', kind: 'integer', min: 2, max: 6 },
     { name: 'jumps', kind: 'integer', min: 2, max: 6 },
@@ -128,7 +127,6 @@ const jumpsTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     { step: 3, jumps: 5, target: 15 },
     { step: 2, jumps: 6, target: 12 },
   ],
-  solution: { jumps: 'target / step' },
   familyId: `stepping-jumps-${f.slug}`,
   baseDifficultyBand: 2,
   itemKind: f.itemKind,

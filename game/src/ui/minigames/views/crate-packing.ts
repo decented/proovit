@@ -7,7 +7,7 @@
  * available, so an unready arrangement classifies as INCOMPLETE rather than
  * being announced by a disabled control.
  *
- * All mathematics stays in GroupMakingModel, which is untouched. This file
+ * All mathematics stays in GroupMakingModel. This file
  * only translates: model state → stage layout, stage events → model calls.
  */
 
@@ -29,6 +29,7 @@ import {
   pieceLabelKey,
   resolvePromptKey,
   containerKindFor,
+  containerWord,
   propStyleForContainer,
   sourceVesselFor,
 } from '../shared/view-common';
@@ -57,7 +58,8 @@ function nextOpenCrateIndex(model: GroupMakingModel): number {
  * Direct-answer route (P2): the stated number means what the QUESTION asked
  * for — pieces when the total is unknown, whole CRATES when the group count
  * is unknown ("how many crates?" answered 6 fills six crates, not six
- * handfuls). Crates fill to `groupSize` in order, the same packing order a
+ * handfuls), or what stays behind for a remainder. Crates fill to
+ * `groupSize` in order, the same packing order a
  * hand would use. `place` performs each single placement — the default
  * drives GroupMakingModel directly, so this is unit-testable against the
  * model alone; the view instead supplies a version that finds the matching
@@ -71,7 +73,9 @@ export function applyDirectAnswer(
   place: (piece: number) => void = (piece) =>
     void model.placeInCrate(piece, nextOpenCrateIndex(model)),
 ): void {
-  const pieces = unknownSlot === 'total' ? n : n * model.config.groupSize;
+  const pieces = unknownSlot === 'total' ? n
+    : unknownSlot === 'remainder' ? model.poolCount() - n
+    : n * model.config.groupSize;
   for (let i = 0; i < pieces; i++) {
     const piece = model.poolPieces()[0];
     if (piece === undefined) return;
@@ -105,6 +109,7 @@ function mount(
     cb,
     chrome: true,
     commitKey: 'minigame.grouping.commit',
+    ...(task.unknownSlot === 'remainder' ? { questionKey: 'minigame.direct.remainder' } : {}),
     promptKey,
     promptSlots: {
       total: cfg.total,
@@ -201,12 +206,15 @@ function mount(
     : null;
 
   function labelFor(id: string): string {
-    if (id === SOURCE_ID) return host.t('minigame.stage.basket');
+    if (id === SOURCE_ID) return host.t('minigame.stage.source', {
+      source: host.t(`minigame.container.${sourceVesselFor(itemKind)}`),
+    });
     if (id === LEVER_ID) return host.t('minigame.stage.lever');
     if (id.startsWith('c')) {
       const idx = modelCrateOf.get(id);
       const held = idx === undefined ? 0 : (model.state().crates[idx]?.length ?? 0);
       return host.t('minigame.stage.crate', {
+        container: containerWord(host, task),
         n: containerIndex(id) + 1,
         held,
         size: cfg.groupSize,
@@ -285,7 +293,7 @@ function mount(
       captionSlots: { groups, size: cfg.groupSize },
       // Direction follows the unknown (decision N-10): building the total
       // out of groups multiplies; grouping a stated total divides.
-      ...groupingEquation(task.unknownSlot, groups, cfg.groupSize),
+      ...groupingEquation(task.unknownSlot, groups, cfg.groupSize, model.poolCount()),
     };
   }
 
@@ -305,17 +313,18 @@ function mount(
     },
     shell,
     host,
-    classify: () => model.classifyCommit(),
+    classify: () => model.classifyCommit(task.unknownSlot),
     onIncorrectFirst: () => {
       // The consequence stays in the world: the cart does not roll. No red,
       // no cross, no disappointed animal.
-      shell.promptCaption('minigame.stage.cartWaits');
+      shell.promptCaption(cfg.allowRemainder ? 'minigame.grouping.fullOnly' : 'minigame.stage.cartWaits');
     },
     onIncomplete: () => {
       // The lever is always pullable, so a not-yet-finished load lands here.
       // It is a state of the farm, not a mistake: say what the cart is waiting
       // for and leave the child's arrangement exactly as it is.
-      shell.promptCaption('minigame.stage.cartNotLoaded', { n: model.poolCount() });
+      if (cfg.allowRemainder) shell.promptCaption('minigame.grouping.fullOnly');
+      else shell.promptCaption('minigame.stage.cartNotLoaded', { n: model.poolCount() });
     },
     // The full crates (or pails) get their lids, gather on a cart and roll off.
     // A leftover in the source stays where it is.
@@ -349,6 +358,7 @@ function mount(
     highlight: (ids) => shell.highlight(ids),
     prompt: (key, slots) => shell.promptCaption(key, slots),
     async demonstrateStep() {
+      if (cfg.allowRemainder && model.poolCount() <= cfg.expectedLeftover) return;
       const piece = model.poolPieces()[0];
       if (piece === undefined || !stage) return;
       const target = firstUnfilledStageCrate();

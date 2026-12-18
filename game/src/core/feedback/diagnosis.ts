@@ -283,9 +283,11 @@ const STRATEGY_VARS: Record<string, string> = {
 
 export function buildEnv(result: ActivityResult, instance: ValidatedTaskInstance): EvalEnv {
   const env: EvalEnv = { ...instance.variables };
-  const answer = typeof result.finalResponse === 'number' ? result.finalResponse : Number(result.finalResponse);
+  // An unequal share can have no single numeric answer. Leave it unbound
+  // so a correction cannot be diagnosed as a first answer of zero.
+  const answer = Number(result.finalResponse ?? NaN);
   if (Number.isFinite(answer)) env.answer = answer;
-  const first = typeof result.firstResponse === 'number' ? result.firstResponse : Number(result.firstResponse);
+  const first = Number(result.firstResponse ?? NaN);
   if (Number.isFinite(first)) env.first = first;
   env.expected = instance.canonicalAnswer;
   env.unknownSlot = instance.unknownSlot;

@@ -174,7 +174,7 @@ html { scroll-padding-top: 6rem; }
 .tour a, #the-maths a { display: inline-block; margin-top: 1.2rem; font-weight: 800; }
 #the-maths p + p { margin-top: 1rem; }
 #worlds .wrap { text-align: center; }
-#worlds .actions { justify-content: center; gap: 2rem; margin-top: 2rem; }
+#worlds .measure { margin-inline: auto; }
 
 /* ---------- chips ---------- */
 
@@ -406,26 +406,41 @@ figure figcaption {
 .guide-section li { margin-bottom: 0.4rem; }
 .guide-section figure { margin: 1.5rem 0; }
 
-/* ---------- world cards ---------- */
+/* These illustrations come from the actual world picker. */
+.adult-entry,.explore-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: .9rem; font-weight: 760; }
+.hero .adult-entry { color: #214735; text-decoration: underline; text-underline-offset: 4px; }
+.place-grid { display: grid; gap: clamp(15px,2.2vw,30px); grid-template-columns: repeat(3,minmax(0,1fr)); }
+.place, .place:visited {
+  min-width: 0; color: var(--ink-soft); border-radius: 20px; display: flex; flex-direction: column;
+  background: var(--card); text-decoration: none; overflow: hidden; box-shadow: 0 3px 0 #20362d28, 0 9px 22px #243d3511;
+  border: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.place:hover { outline: 3px solid var(--place); color: var(--ink); text-decoration: none; }
+.place > img { width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; display: block; }
+.place-body { display: flex; flex: 1; flex-direction: column; padding: clamp(1rem,1.6vw,1.45rem); gap: .85rem; }
+.place-title {
+  color: var(--place); display: flex; justify-content: space-between; font-weight: 620; align-items: center;
+  font-size: clamp(1.32rem,2.05vw,1.7rem); line-height: 1.16; font-family: var(--font-display); gap: .4rem;
+}
+.place-title > span { font: 700 1.35rem/1 var(--font-body); }
+.place-ideas { border-top: 1px dashed var(--line); margin-top: auto; padding-top: .82rem; font-weight: 700; font-size: .92em; color: var(--place); }
+#worlds { scroll-margin-top: 5rem; padding-bottom: 1rem; }
+.everyday-band { background: #143b42; color: #f6fffb; }
+.everyday-band .eyebrow { color: #b1eadc; }
+.everyday-band h2,.everyday-band .lede,.everyday-band .actions a:not(.btn) { color: #f6fffb; }
+.everyday-band .btn { display: inline-flex; }
+.everyday-band .actions { flex-wrap: wrap; }
+@media (max-width: 930px) { .place-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 600px) {
+  .place-grid:not(.place-grid-short) { grid-template-columns: minmax(0,1fr); }
+  .place-grid-short { gap: 14px 10px; }
+  .place-grid-short .place { border-radius: 13px; }
+  .place-grid-short .place-body { padding: .7rem .35rem; justify-content: center; }
+  .place-grid-short .place-title { font-size: 1.08rem; text-align: center; justify-content: center; }
+  .place-grid-short .place-title > span { display: none; }
+}
 
-.world-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: 0 4px 16px rgba(45, 42, 36, 0.06);
-}
-.world-card .world-art { height: 130px; }
-.world-card .world-art svg { width: 100%; height: 100%; display: block; }
-.world-card .world-body { padding: 1.3rem 1.4rem 1.5rem; }
-.world-card h3 { margin: 0.6rem 0 0.4rem; }
-.world-card .world-maths {
-  font-size: 0.88rem;
-  color: var(--ink-faint);
-  border-top: 1px dashed var(--line);
-  margin-top: 0.9rem;
-  padding-top: 0.9rem;
-}
+/* Site footer */
 
 /* ---------- footer ---------- */
 

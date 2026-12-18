@@ -11,7 +11,9 @@ export interface PauseMenuDeps {
   audio: AudioPromptService;
   dayNumber: number;
   onAnimalHomes: () => void;
+  picnic?: { key: string; open: () => void };
   onArrange?: () => void;
+  onWorlds?: () => void;
   onResume: () => void;
   onSettings: () => void;
   /** Orchestrator performs the silent save, then returns to the lobby. */
@@ -57,6 +59,8 @@ export function createPauseMenu(deps: PauseMenuDeps): PauseMenuApi {
   stack.append(button({key:'homes.title',audio:deps.audio,onPress:deps.onAnimalHomes}));
   if (deps.onArrange) stack.append(button({key:'layout.title',audio:deps.audio,onPress:deps.onArrange}));
 
+  if (deps.picnic) stack.append(button({ key: deps.picnic.key, audio: deps.audio, onPress: deps.picnic.open }));
+
   const fullscreenBtn = button({
     key: 'settings.fullscreen',
     kind: 'secondary',
@@ -68,6 +72,7 @@ export function createPauseMenu(deps: PauseMenuDeps): PauseMenuApi {
   });
   stack.appendChild(fullscreenBtn);
 
+  if (deps.onWorlds) stack.append(button({ key: 'worlds.choose', audio: deps.audio, onPress: deps.onWorlds }));
   // Save and return in one action.
   stack.appendChild(
     button({ key: 'pause.saveLeave', kind: 'secondary', audio: deps.audio, onPress: deps.onExitToLobby }),

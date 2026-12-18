@@ -10,10 +10,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CurrencyDef, ShopItemDef } from '@core/types';
+import type { ShopItemDef } from '@core/types';
 import type { AudioPromptService } from '@core/ports';
 import { createShopOverlay, type ShopApi } from '@ui/overlays/shop';
 import { createWardrobe } from '@app/shell/wardrobe';
+import { currencies, gbp } from '@content/currencies';
 
 function fakeAudio(): AudioPromptService {
   return {
@@ -23,12 +24,6 @@ function fakeAudio(): AudioPromptService {
     attachHoldToHear: () => undefined,
   } as unknown as AudioPromptService;
 }
-
-const currency: CurrencyDef = {
-  currencyId: 'gbp',
-  denominationsMinor: [1, 2, 5, 10, 20, 50, 100, 200],
-  format: (m: number) => `£${(m / 100).toFixed(2)}`,
-} as unknown as CurrencyDef;
 
 const strawHat: ShopItemDef = {
   itemId: 'costume-straw-hat',
@@ -52,11 +47,11 @@ function mountShop(over: Partial<Parameters<typeof createShopOverlay>[0]> = {}):
     items: [strawHat, bench],
     ownedIds: [],
     walletMinor: 1000,
-    currency,
+    currency: gbp,
     audio: fakeAudio(),
     clock: { nowUtcMs: () => 0, monotonicMs: () => 0 } as Parameters<typeof createShopOverlay>[0]['clock'],
     tapToPlace: false,
-    requestPurchaseTask: () => Promise.resolve(null),
+    requestPurchaseTask: () => null,
     onPurchase: () => undefined,
     onExit: () => undefined,
     reducedMotion: true,
@@ -71,6 +66,21 @@ beforeEach(() => {
 });
 
 describe('the shop fitting room', () => {
+  it('offers a scheduled visitor turn independently of purchases and keeps it out of arrangement', () => {
+    const onCountChange = vi.fn();
+    const onPurchase = vi.fn();
+    const requestPurchaseTask = vi.fn();
+    const action = (api: ShopApi) => [...api.el.querySelectorAll('button')].find(
+      button => button.textContent?.includes('Count up the change'));
+    const shop = mountShop({ onCountChange, onPurchase, requestPurchaseTask, walletMinor: 0 });
+    action(shop)!.click();
+    expect(onCountChange).toHaveBeenCalledOnce();
+    expect(onPurchase).not.toHaveBeenCalled();
+    expect(requestPurchaseTask).not.toHaveBeenCalled();
+    expect(action(mountShop({ onCountChange, arrange: true }))).toBeUndefined();
+    expect(action(mountShop())).toBeUndefined();
+  });
+
   it('splits into a fixed left pane and a scrolling right pane', () => {
     const shop = mountShop();
     const fit = shop.el.querySelector('.la-fit');
@@ -131,6 +141,135 @@ describe('the shop fitting room', () => {
   it('the wallet lives in the left pane, beside the character', () => {
     const shop = mountShop();
     expect(shop.el.querySelector('.la-fit__left .la-price-chip')).not.toBeNull();
+  });
+});
+
+describe('purchase evidence', () => {
+  function start(shop: ShopApi) {
+    const buy = shop.el.querySelector<HTMLButtonElement>('.la-fitrow__actions button')!;
+    buy.click();
+    return shop.el.querySelector<HTMLElement>('.la-shop-pay')!;
+  }
+  function enter(pay: HTMLElement, amount: string) {
+    const form = pay.querySelector('form')!;
+    form.querySelector('input')!.value = amount;
+    form.requestSubmit();
+  }
+  function choose(pay: HTMLElement, value: string) {
+    [...pay.querySelectorAll<HTMLButtonElement>('.la-cointray__bank button')]
+      .find(b => b.textContent === value)!.click();
+  }
+  function handOver(pay: HTMLElement) {
+    pay.querySelector<HTMLButtonElement>('button.la-btn--primary')!.click();
+  }
+
+  it.each(currencies)('takes the displayed $code amount and leaves the decision to hand it over to the keeper', currency => {
+    const onPurchase = vi.fn();
+    const pay = start(mountShop({ currency, onPurchase }));
+    expect(pay.textContent).toContain(currency.format(300));
+    enter(pay, currency.decimalDisplay ? '3.00' : '300');
+    expect(pay.querySelector('form')?.dataset.result).toBe('correct');
+    expect(onPurchase).not.toHaveBeenCalled();
+    handOver(pay);
+    expect(onPurchase).toHaveBeenCalledOnce();
+    expect(onPurchase.mock.calls[0]![0]).toBe(strawHat);
+    // The game chose the coins when the child typed the displayed price.
+    expect(onPurchase.mock.calls[0]![1]).toMatchObject({
+      firstResponse: 300, finalResponse: 300, workedSolutionShown: true,
+      independentlyCorrect: false, usedManipulative: false,
+    });
+  });
+
+  it('keeps real payments separate from visitor change and ignores stale checkout taps', () => {
+    const onPurchase = vi.fn();
+    const onCountChange = vi.fn();
+    const shop = mountShop({ onPurchase, onCountChange });
+    const visitor = [...shop.el.querySelectorAll('button')].find(b => b.textContent?.includes('Count up the change'))!;
+    const pay = start(shop);
+    visitor.click();
+    expect(onCountChange).not.toHaveBeenCalled();
+    enter(pay, '3.00');
+    const payButton = pay.querySelector<HTMLButtonElement>('button.la-btn--primary')!;
+    payButton.click();
+    payButton.click();
+    expect(onPurchase).toHaveBeenCalledOnce();
+    visitor.click();
+    expect(onCountChange).not.toHaveBeenCalled();
+    shop.setWallet(700);
+    visitor.click();
+    expect(onCountChange).toHaveBeenCalledOnce();
+    shop.destroy();
+    visitor.click();
+    payButton.click();
+    expect(onCountChange).toHaveBeenCalledOnce();
+    expect(onPurchase).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an underpayment as the first try when the keeper then makes the amount with coins', () => {
+    const onPurchase = vi.fn();
+    const pay = start(mountShop({ currency: gbp, onPurchase }));
+    choose(pay, '£2.00');
+    handOver(pay);
+    expect(onPurchase).not.toHaveBeenCalled();
+    choose(pay, '£1.00');
+    handOver(pay);
+    expect(onPurchase.mock.calls[0]![1]).toMatchObject({
+      firstResponse: 200, finalResponse: 300, selfCorrected: true,
+      independentlyCorrect: false, usedManipulative: true, hints: [],
+    });
+  });
+
+  it.each(currencies)('keeps the first $code change amount and the coin clue after two misses', currency => {
+    const onPurchase = vi.fn();
+    const pay = start(mountShop({ currency, onPurchase }));
+    choose(pay, currency.format(1000));
+    handOver(pay);
+    enter(pay, currency.decimalDisplay ? '6.99' : '699');
+    enter(pay, currency.decimalDisplay ? '7.01' : '701');
+    expect(onPurchase).not.toHaveBeenCalled();
+    enter(pay, currency.decimalDisplay ? '7.00' : '700');
+    handOver(pay);
+    expect(onPurchase).toHaveBeenCalledOnce();
+    expect(onPurchase.mock.calls[0]![1]).toMatchObject({
+      firstResponse: 699, finalResponse: 700, selfCorrected: true,
+      independentlyCorrect: false, assistLevel: 5, workedSolutionShown: false,
+      hints: [{ stage: 5, requested: false, kind: 'coin-decomposition' }],
+    });
+  });
+
+  it('records the change in pence and keeps its attempts separate from the earlier payment', () => {
+    const onPurchase = vi.fn();
+    const requestPurchaseTask = vi.fn(() => null);
+    const pay = start(mountShop({ currency: gbp, onPurchase, requestPurchaseTask }));
+    enter(pay, '1.50');
+    enter(pay, '1.50');
+    choose(pay, '£5.00');
+    handOver(pay);
+    expect(pay.textContent).toContain('It costs £3.00. You paid £5.00.');
+    expect(requestPurchaseTask).toHaveBeenLastCalledWith({ kind: 'change', priceMinor: 300, paidMinor: 500 });
+    enter(pay, '2.00');
+    handOver(pay);
+    expect(onPurchase).toHaveBeenCalledOnce();
+    expect(onPurchase.mock.calls[0]![1]).toMatchObject({
+      firstResponse: 200, finalResponse: 200, selfCorrected: false,
+      independentlyCorrect: true, usedManipulative: false, hints: [],
+    });
+  });
+
+  it('retains the original answer when the keeper edits the coins before taking change', () => {
+    const onPurchase = vi.fn();
+    const pay = start(mountShop({ onPurchase }));
+    choose(pay, '£5.00');
+    handOver(pay);
+    enter(pay, '2.00');
+    choose(pay, '£1.00');
+    handOver(pay);
+    expect(onPurchase).not.toHaveBeenCalled();
+    pay.querySelector<HTMLButtonElement>('.la-cointray__tray button:last-child')!.click();
+    handOver(pay);
+    expect(onPurchase.mock.calls[0]![1]).toMatchObject({
+      firstResponse: 200, finalResponse: 200, selfCorrected: true, independentlyCorrect: false,
+    });
   });
 });
 

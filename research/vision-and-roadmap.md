@@ -1,10 +1,10 @@
 # Proovit — Vision and Roadmap
 
-**Product direction, 7 December 2026.** Proovit is the open-source maths platform. Little Acres is its first game. Our primary market is home-educating families, initially with children aged roughly 7–9, including children who understand more when they can move and see the quantities. Schools are the secondary market, starting with small groups in Years 3–4 in England.
+**Product direction, 18 December 2026.** Proovit is the open-source maths platform. Little Acres is its first game. Our primary market is home-educating families, initially with children aged roughly 7–9, including children who understand more when they can move and see the quantities. Schools are the secondary market, starting with small groups in Years 3–4 in England.
 
 **The vision.** Give children a farm they want to come back to and the mathematical confidence to run it. A child can work something out with their hands, recognise the relationship, and eventually reach for it from memory. The real payoff comes when they use that idea away from the farm. Play and learning stay free for families and schools.
 
-**The first product decision.** Make one week on the same farm worth playing before investing in another world. Start with number bonds, equal groups, multiplication and the division facts that go with them. The product earns a place in a family’s week when a child chooses to return, uses an idea later and their grown-up can see what helped. A teacher should be able to use that same evidence with a small group.
+**Delivery decision, 18 December 2026.** Develop the worlds with repeatable engineering checks. The proposed eight-household exercise and physical-device trials are optional research. Neither is a prerequisite for implementation. Voluntary return, learning away from the game and real Chromebook and Android tablet performance remain unknown. We will make claims about those outcomes only when there is direct evidence.
 
 [Competitive comparison](#what-children-and-schools-can-already-choose) · [Little Acres game vision, action plan and release decisions](animal-care-game/farm-park-game-design.md) · [Current build](#3-where-things-stand) · [Longer-term platform plan](#6-the-roadmap)
 
@@ -46,9 +46,9 @@ England’s Year 4 curriculum includes multiplication and division facts up to 1
 
 ### Home education first, schools second
 
-The packaged home edition now includes a one-job visit, a child-chosen stall project, verified multiplication and division coverage, and a printable family note. The home-education page opens the game directly and includes a co-op demonstration and a kitchen-table activity. The primary release decision turns on whether children choose to return, can use the maths later, and their grown-ups understand the evidence. One family field trial covers all three questions. [Game delivery milestones](animal-care-game/farm-park-game-design.md#delivery-roadmap) · [Decision rules](animal-care-game/farm-park-game-design.md#two-decisions-that-need-people)
+Families can [start with a single job](../site/home-education/first-visits/index.html), change worlds, print a note or keep an encrypted copy. The [home guide](../site/home-education/index.html) includes a co-op demonstration and a kitchen-table activity. Voluntary return, usefulness of the note and learning away from the game would need direct observation.
 
-Schools get the same farm and learning record. After the Phase 0 criteria are met, a teacher partner can pilot class setup, a weekly focus and a one-page report. A decision to expand school provision requires evidence that teachers can run it unaided and want another block. Home release proceeds on its own timetable.
+The [school edition](../site/schools/index.html) uses the same software with named groups, alias selection, a seven-day focus and printable observations. A teacher can start locally without child sign-ups. No household, school or hardware trial gates the next engineering milestone.
 
 ### Founding commitments
 
@@ -123,18 +123,17 @@ knows where you are" with a specific, defensible model rather than a score.
 
 ## 3. Where things stand
 
-**Proovit** is the project: the platform, the principles, the website that
-serves as its evolving spec.
+**The local build has six playable worlds.** [Choose a destination](../site/worlds/index.html) on the first visit or go straight to Little Acres. The five illustrated worlds have [22 playable projects](../game/src/worlds/index.ts). A keeper can leave a wiring job on the moon, play a different game, then come back to the same circuit and question. The farm, the world projects and the scrapbook belong to that keeper. A shared learner history carries review dates and prior help across worlds.
 
-**Little Acres** is the first game — and, right now, the entire product
-surface. A web-native, installable, offline-first 3D farm park for children
-roughly 7–9, with the adaptive engine invisible inside every chore, sale and
-settlement. It lives in [`../game/`](../game/); its own docs are
-`game/docs/{architecture,style-guide,decisions}.md`.
+**Little Acres** starts with one goat, one hen and seven care jobs. A keeper can save after one job, run the egg stall, prepare a picnic, open the gate, sell produce and count the value box. The [15 farm activities](../game/src/ui/minigames/index.ts) support direct answers, pieces, retries and help. A grown-up can set practice and see examples, including when a keeper used a related idea elsewhere.
 
-The playable day includes animal care, visitors, produce sales and settlement. All 13 activity types offer a question first, direct entry or hands-on work, a retry, help after a second miss and visible completion. The visitor gate opens after morning care. Local saves and the PIN-gated parent view are in place. The fact registry connects multiplication through 12 × 12 to inverse division. The first home-edition audit found that a scheduled fact can produce different quantities in the presented chore. The local release checks generated questions and resumed tasks against the credited operation and operands. Its generator audit covers every registered multiplication pair through 12 × 12 and its inverses in four chore contexts. [Seeded examples](animal-care-game/farm-park-game-design.md#delivery-roadmap) [Activity registry](../game/src/ui/minigames/index.ts) · [Fact families](../game/src/content/atoms.ts) · [Decision N-35](../game/docs/decisions.md#n-35-answering-a-chore-and-opening-the-visitor-gate)
+**For families and schools**, the local PIN protects adult controls. A class can use several named groups, keeper aliases, one seven-day focus per group and a printable note. A keeper’s encrypted file can be read elsewhere or restored as a separate copy. The [teacher guide](teacher-custodied-profiles.md) explains what moves. Live account sync and paid services are outside this build.
 
-On 7 December the production build and 1,214 automated tests passed. A browser playthrough completed all ten morning jobs, opened the gate, settled the value box and retained the reminder preference after a reload. Child-initiated return, delayed learning, real classroom use and sustained performance on the target Chromebook and Android tablet remain open questions. The current school prototype offers a local roster, seven-day focus and printable per-device group note. [School deployment and current limitations](../site/schools/index.html)
+**Everyday maths** offers adults six practical topics on a separate start screen. Practice is shared by people using that browser. It never changes a keeper’s progress. [Adult guide](../site/guide/index.html#everyday) · [Release checks](../game/docs/roadmap-verification.md)
+
+**18 December 2026.** The [first-day audit](../game/tests/home-fact-audit.test.ts) requests 66 multiplication pairs with factors from 2 to 12, 121 division facts and 19 bonds on each starter card. All 1,442 cases went from a generated question through the direct answer form to the matching example on the maths map. This covers four chore types across two pens, with one seeded example for each fact and card. Separate checks cover hands-on answers, interrupted work and help. [Delivery checks](animal-care-game/farm-park-game-design.md#delivery-roadmap) · [Fact families](../game/src/content/atoms.ts)
+
+The packaged game has completed an offline day in desktop Chromium and Firefox. Child-initiated return, delayed learning, recognition of the watering scene, real classroom use and sustained performance on the target Chromebook and Android tablet remain open questions. The current school prototype offers a local roster, seven-day focus and printable per-device group note. [School deployment and current limitations](../site/schools/index.html)
 
 
 ---
@@ -144,10 +143,10 @@ On 7 December the production build and 1,214 automated tests passed. A browser p
 | Founding commitment | Status | Where it lives |
 |---|---|---|
 | Mastery over memorisation | **Held** | Concept and strategy atoms are prerequisites of fact atoms; the scheduler cannot introduce a fact whose concepts are not secure. `game/src/content/atoms.ts`, `core/curriculum/graph.ts` |
-| Not just times tables | **Partial primary coverage** | Counting, bonds, addition and subtraction, multiplication and division, money, and place value through two-digit partitioning and comparison are in the [atom registry](../game/src/content/atoms.ts). Fractions and measures remain open. |
-| …and adults too | **Not started** | Deliberately out of v1. See §5.4 and Track C. |
-| Architecture first, skin later | **Mostly held** | The learning core is headless and world-agnostic; the *content* still speaks farm. See gap G-1. |
-| Theme-neutral skins | **Designed, unbuilt** | The six-world roadmap is the plan; Starbase is the proof. |
+| Not just times tables | **Partial primary coverage** | Counting, bonds, operations, place value, money and fraction tasks appear in [content](../game/src/content/atoms.ts). The picnic uses shares of a whole, the expedition adds measurements and the railway asks about capacity. |
+| …and adults too | **Playable locally** | [Everyday maths](../game/src/app/everyday/) covers six topics with spoken prompts, hints and working. |
+| Architecture and content | **Implemented** | Common arithmetic relations, validated bindings, one learner and one review history. See G-1. |
+| Distinct worlds | **Playable locally** | Each destination supplies an illustrated scene, actions, wording and consequences. The world map offers every implemented destination from the start. |
 | No broccoli blending | **Held** | Intrinsic integration: the maths *is* the farm work. The chore is not a gate in front of the fun; it is the fun. |
 | SEN-first | **Held** | Accessibility as a floor: audio on every label, large targets, reduced motion, control modes, low-stress mode; access difficulty never scored as maths failure. |
 | Tracked mastery | **Held, deliberately not shown to the child** | Parent summary in plain language; growth shown to the child as world change. See §5.2. |
@@ -223,16 +222,9 @@ forces a choice yet — but one is built and the other is not, and the two shoul
 be reconciled deliberately rather than by whichever gets built next. Recorded
 as an open question on that page.
 
-### 5.4 All ages, one farm
+### 5.4 Learning at different ages
 
-The vision is for every age. The build is for 7–9.
-
-**Decision:** correct sequencing, not a retreat. Prove durable learning with
-the hardest, most safety-critical audience first — a design that satisfies
-SEN-first, seven-year-olds and no-anxiety constraints will bend upward far
-more easily than an adult product bends down. Adult numeracy is **Track C**,
-and it starts *after* the engine has been proven portable by a second world,
-because that is the same proof it needs.
+Children around 7–9 are still the primary audience for the worlds. Starbase established a second route through the learning engine. That made it possible to add [Everyday maths](../game/src/app/everyday/) for adults with separate examples, presentation and records. The same scheduler and assessment code serve both routes. No adult is asked to make a child profile.
 
 ### 5.5 Six worlds, not infinite skins
 
@@ -264,41 +256,31 @@ behind that friction is needed to learn any maths.
 
 ## 6. The roadmap
 
-The [Little Acres delivery plan](animal-care-game/farm-park-game-design.md#delivery-roadmap) sets the immediate order for home release. The three tracks below describe the dependencies for expanding the platform. Classroom deployment follows the Phase 0 exit criteria.
+The [Little Acres delivery plan](animal-care-game/farm-park-game-design.md#delivery-roadmap) covers the home edition. The three tracks below share the same learning and accessibility requirements. Real-world observation can inform improvements at any time.
 
-### Track A — the product (sequential, gated)
+### Track A — the product
 
-**Phase 0 — Prove the formula with Little Acres.** *Current phase.*
+**Engineering status, 18 December 2026.** All six phases have a playable local implementation. The full 3D farm is the largest world. The other five are illustrated games with shorter projects and independent state. The [browser checks](../game/docs/roadmap-verification.md) cover both direct answers and manipulation.
 
-The exit criteria are the six-world roadmap's, and they are not negotiable:
+**Phase 0 — Little Acres.** The original [six-world plan](animal-care-game/little_acres_six_world_roadmap.md) numbers the farm and Starbase phases 1 and 2. This document uses 0 and 1.
 
-- [ ] children voluntarily re-enter the farm *(playtest — open)*
-- [ ] the maths feels like part of the game, not a gate *(playtest — open)*
-- [x] the learner model receives clean evidence *(assistance is recorded and the home-edition fact-attribution regression is covered)*
-- [ ] it runs acceptably on low-end Chromebooks and Android tablets *(device — open)*
-- [ ] task content generates from **world-independent** templates *(gap G-1 — deliberately sequenced last; see the G-1 row)*
-- [x] core accessibility alternatives work
-- [x] retention and transfer are measurable independently of in-game success
-
-The checked items describe capabilities in the build. Whether a child can use
-their preferred controls comfortably, recall a fact later, or apply it in a
-different setting still needs observation. Phase numbers here start at 0.
-The [six-world plan](animal-care-game/little_acres_six_world_roadmap.md)
-numbers the same Little Acres and Starbase milestones 1 and 2.
+| Engineering check | Evidence |
+|---|---|
+| Play and replay | Save after one job, return offline, finish the visitor day and collect another order. A separate picnic project offers halves, quarters and three quarters of a quantity. |
+| Maths identity | The generator separates the relationship, quantities, unknown and division meaning from each world's objects and prompts. Legacy farm tasks retain their template ids and validate on resume. |
+| Fair evidence | The first attempt, pieces, hints, retries and worked examples remain distinguishable. Immediate repetition, delayed recall and trying another action have separate evidence flags. |
+| Access and resilience | Test the keyboard, touch, enlarged text, reduced motion, zoom and offline recovery. Capture browser, graphics mode, viewport and build with any performance result. |
 
 #### Phase 0 delivery sequence
 
-| Order | Work | Evidence to record and decision it supports |
-|---|---|---|
-| Now · G-4 | Run a full day on a low-end Chromebook and an Android tablet. Record the model, browser, graphics setting and build. Try the normal controls, zoom, a busy visitor scene and an offline relaunch into the saved farm. Exercise touch plus keyboard on a hybrid. | For each device, record whether taps or keystrokes reach their targets, whether stalls interrupt play, and whether the day resumes. Recheck any failing scene on the same hardware after tuning. Close G-4 when the day is playable on both classes. |
-| Now · G-5 | Use the family field trial for the first visit and two opportunities to play again. A visit can be part of a farm day. Let the child choose whether to return or stop. Record how long a complete day takes against the intended 10–15 minutes. | Record voluntary returns, jobs chosen or set aside, help needed, and what the child thought a particular action would do for the farm. A prompted return leaves the voluntary-return question open. Use repeated friction to choose the next fix and observe that moment again. |
-| After observation · G-2, G-11, G-17 | Use the notes to choose the smallest change. A child who runs out of things to do points to farm goals. A child who understands the job but repeatedly meets unsuitable maths points to progression. Defer optional AI setup research until families have a concrete need for it. | Link each selected change to an observation and a repeat visit. Keep fractions first in the planned curriculum expansion. The trial build includes repeat customer orders at the keeper’s stall and keeper-specific number-bond or times-table practice. Use observed returns to choose the next farm project. |
-| At exit · G-1 | Once the playtest gates close, use the surviving content to choose between refactoring stable templates and rebuilding substantially changed tasks as shared mathematical constructs. | Generate valid tasks from the same constructs with a farm adapter and a second-world test fixture. Check solver agreement, deterministic generation and existing save/evidence compatibility. Keep context changes distinguishable from artwork changes in the evidence. [Construct design notes](animal-care-game/construct-layer-design-notes.md) |
+1. Keep the starter farm, stall, money and placement regressions running.
+2. Reuse the questions that survived those checks. [Construct tests](../game/tests/constructs.test.ts) exercise every active arithmetic fact and pre-platform farm tasks.
+3. Carry one keeper through a farm job, a matching Starbase activity, an offline reload and a return to the same farm. Check the item history, day and wallet. [Packaged browser test](../game/scripts/playtest-worlds.mjs)
+4. Apply the same checks to each further world, including the real effect of its actions, and test isolated saves, decline, failed writes and independent entry. [Session tests](../game/tests/adventures.test.ts)
 
-Record the build, observations, remaining failures and decision in §7 for
-each open gate. A device check and a child session can run together, but
-each answers its own question. Start Starbase production when all seven
-Little Acres criteria above are met and the supporting observations are recorded.
+#### Open observations
+
+A desktop viewport or simulated history cannot establish comfort, voluntary return, classroom demand or a change in a child's understanding. The earlier family tally is available if anyone wants to run a study. No household recruitment, school pilot or physical hardware is required to move on with development.
 
 #### Local verification run, 6 December 2026
 
@@ -309,15 +291,38 @@ Little Acres criteria above are met and the supporting observations are recorded
 | Learning progression | A repeated sharing error across different contexts led from a retry to a diagnostic question and guided practice. The guided task can revisit a prerequisite and stays unscored. One clean run can trigger a stretch probe. A further clean run can bring planned transfer practice forward. The grown-up sees a message once the current curriculum is secure. |
 | Verification | All 1,202 tests passed, including 24 long-run checks covering three simulated 365-day farm histories. Typechecking and the production build passed. [Implementation and verification notes](../game/docs/decisions.md#n-32-resuming-a-chore-preserves-the-keepers-work) |
 
-The remaining external Phase 0 checks are physical Chromebook and Android play (G-4) and first and repeat child visits (G-5). Work on the home-edition milestones continues while these are being arranged.
+#### Local verification and field checks, 18 December 2026
+
+The [verification record](../game/docs/roadmap-verification.md) covers the farm layout update in `396b5168a210`. The build passed 2,929 tests in 173 files. Chrome and Firefox exercised the layout controls, grouping and offline saves. On the preceding six-world build `b4eead91d687`, all 22 illustrated projects were completed with keyboard controls and with touch. The two wider progression runs passed at the existing limits. These are local software results. The earlier farm figures below remain a point of comparison.
+
+The earlier farm build `3b1523e9548a` passed typechecking, the production build and 2,615 tests in 147 files. Two separate sets of 64 seeds for each of two answer policies gave 256 simulated 120-day histories. Both sets passed the [existing progression limits](../game/docs/decisions.md#n-93-keep-maths-within-reach-of-todays-jobs). Every history opened the last table step. The simulation cannot establish learning.
+
+The [packaged playthrough](../game/README.md#run-it) finished an offline day, collected two orders, counted the value box and recovered the same keeper, jobs and wallet across a staged update. Both browsers detected a missing field sheet. Chrome also switched between touch, keyboard and wheel, recovered an edited answer after a refused graphics context and ran a phone-sized visit with CPU throttling.
+
+The following figures come from one 1,024 × 768 desktop run per browser on a shared Linux machine. Each cell gives the **mean / longest** active frame gap in milliseconds, followed by the **number of gaps of 100 ms or more** in parentheses. Chrome used `--gpu`. Firefox ran under a virtual display. System load and graphics settings differed, so these figures only establish that the check can catch a pause.
+
+| Browser and graphics | Farm | Indoor jobs | With visitors |
+|---|---|---|---|
+| Chrome 159 · Full | 17.3 / 365 (2) | 16.7 / 23 (0) | 16.7 / 23 (0) |
+| Firefox 159 · Simple | 38.9 / 278 (3) | 22.3 / 130 (1) | 39.9 / 122 (1) |
+
+In that earlier farm build, Vite flagged large bundles. The largest contained the sculpted models and measures 7.23 MB before compression, with a gzip estimate of 2.22 MB. On each target device, try the first online visit as well as an offline return.
+
+Use the [four printable sheets](../site/schools/field-notes/index.html) online or from Grown-ups once the game is cached. Each can be printed separately. Leave personal details out of notes and keep them with the adult.
+
+- **Device and art, G-4 and G-18.** Open **Grown-ups → Check this device**. Choose **Check offline files**, then **Check the next visit**. Walk, zoom, water the goat, open the gate and settle. After saving, copy the build and frame figures before reloading. Check the saved day offline. Record missed controls, stalls and whether the water change was clear. Repeat the affected scene on the same hardware after a fix.
+- **Families, G-5.** The original [tally](animal-care-game/family-trial-tally.md) describes a possible study. Keep first responses, help and later opportunities separate if observations become available. No participants are assumed.
+- **Schools.** Keep the group sheet separate. A school test cannot answer the family return question.
+
+No household observations or target-device results were collected in the local runs. Record any future findings separately in §7.
 
 #### Choosing where things go
 
-The starter farm works from the first morning. A child who loves the animals can do the jobs, open the gate, count the value box and finish. A child who wants to build can choose **Stay on the farm**, open **Farm menu → Arrange the farm**, and place or move benches, picnic tables and planting. Both keep the same visitor takings for the day.
+The goat pen and hen house start close together on the green. From the first morning, **Layout** or **Farm menu → Arrange the farm** opens an overhead view. The keeper can zoom out, pick up pens and items, draw paths and undo changes before saving. On an existing farm, **Group pens** offers a compact arrangement while keeping items and drawn paths in place. The flower pot and signpost are free. The shop opens after the morning jobs.
 
-New farms start with one goat, one rabbit and one hen. The first two days invite the child back on Day 3 to build a free hutch for Pebble, their fourth animal. Later visits bring companions, sheep and donkeys. The pond gives the child a reason to save farm coins for a bigger project. Each empty home explains its residents and what it takes to welcome them.
+New farms start with Bramble the goat and Marigold the hen. Completed mornings of care bring ten chicks, then Hazel the rabbit and other arrivals. Older farms with a promised Day 3 hutch for Pebble keep that project. The duck pond costs £25 in farm coins.
 
-For the next habitat expansion, offer two suitable plots beside existing paths. Show the footprint, entrance and price before the child spends any coins. Give a child who wants help a suggested plot. Before release, verify that both entrances work for keepers and visitors, the new jobs start from either plot, and the choice survives saving and reloading. Freehand path building can follow if the farm grows enough to make route design meaningful.
+**Animal homes** offers suitable plots with a preview of the footprint, entrance, price and Pip’s suggestion. Once built, a home can move. The brooder stays beside the hen house. Each public gate keeps an approach and visitors can follow connected shortcuts the keeper draws. The [layout tests](../game/src/world/layout-editor.test.ts) check available space and gate access. The [browser playthrough](../game/scripts/playtest-layout.mjs) exercises the controls, local saving, shed, shop and return to chores.
 
 #### Graphics and art polish for Little Acres
 
@@ -346,57 +351,36 @@ throughout. [Visual style guide](../game/docs/style-guide.md)
    the successful changes to the next animal, tool or landmark that players
    struggle to recognise.
 
-**Phase 1 — Starbase: prove portability.** The engine is either a learning
-platform or a farm game with swappable art, and only a second, genuinely
-different world settles it. Deliberately different in tone, movement, objects
-and motivation. Ships shared learner progress, cross-world task equivalence
-metadata, the first cross-context transfer probes, and a world picker. To exit, follow one learner from the farm into a
-space-specific task and back. Check that progress and scheduling carry across,
-that the second mechanic exercises the intended relationship, and that a
-change of context can be identified in the local evidence. Use child play to
-judge whether running the colony feels like a different game.
+**Phase 1 — Starbase.** A keeper can start on the moon, fuel a rocket, connect solar banks, share oxygen and load a rover. The integrated offline check took a nine-times-table job from a farm into a solar array. It restored a partly wired array after reload and returned the keeper to the same wallet and chores. The second attempt used the original cue, family and arithmetic. It was an immediate repeat. A separate controlled-clock test exercises the delayed path.
 
-**Phases 2–5 — Dragon Academy, Railway Island, Dinosaur Expedition, Monster
-Hotel.** Breadth, systems play, discovery play, and comedy — in that order,
-sequentially, per the six-world roadmap's scope controls.
+**Phases 2–5 — further worlds.** Each introduces a distinct task and a visible consequence. A change of artwork alone earns no transfer credit. The [world plan](animal-care-game/little_acres_six_world_roadmap.md) describes the design of each.
 
-**Gate rule:** a world begins only when the previous one has met its exit
-criteria with real children. Six shallow prototypes would be worse than one
-good farm.
+| Phase | Work | What to check |
+|---|---|---|
+| 2 · Dragon Academy | Hatch and nurture creatures, work with potions and grow the sanctuary | Each creature changes with the places visited. The same keeper can continue another world independently. |
+| 3 · Railway Island | Set the points, load trains, carry passengers and operate signals | Route selection and loading survive undo and resume. Moving the right amount to the wrong place cannot finish a delivery. |
+| 4 · Dinosaur Expedition | Excavate finds, measure tracks, assemble bones and arrange a gallery | A keeper can inspect discoveries again. The gallery distinguishes sharing between trays from filling trays of a known size. |
+| 5 · Monster Hotel | Serve unusual guests, prepare meals, allocate rooms and host a party | Check guest requests and reactions against the room, food, laundry or seating that the keeper arranged. |
 
-### Track B — reach (starts when Phase 0 exits)
+**Decision rule.** Improve or hold back a broken activity if it misrepresents the maths, loses work or excludes a control route. Continue work on the other activities. Record research uncertainties separately from software defects.
 
-- **Home education first.** Release the family guide, verified coverage, device results and a co-op demonstration through the existing home-education page. Measure voluntary return and the usefulness of the family note as detailed in the game plan.
-- **Schools:** teacher-custodied profiles — a class starts with *one* adult
-  identity and no child sign-ups ([teacher-custodied-profiles.md](teacher-custodied-profiles.md)).
-- **Curriculum alignment:** Grown-ups can browse the farm’s year-tagged number topics and print a keeper’s table-by-table observations. The individual map and group note link each available focus to specific Department for Education addition, subtraction, multiplication or division objectives. An audit of the remaining topics and evidence about MTC performance remain open.
-- **Identity and sync, optional forever:** a verified-adult credential,
-  encrypted progress sync and encrypted backups, built on open decentralised-identity
-  libraries. Local-first stays the default and anonymous play never stops working.
-  Before implementation, settle the open design questions (which credential,
-  what a failed check does, what the gate costs offline) and verify the
-  library version and offline-cache cost against the build selected for the pilot.
-- **The parent dashboard:** a signed-in adult sees their children's
-  progress, time on the farm, value-for-value balance and spending, across
-  devices. The local PIN-gated parent area already carries all of this data —
-  time spent and days played, the value-for-value balance and settle-up
-  history, purchase history, and the secure/growing progress panel (Track A,
-  Phase 0) — so the dashboard is a *view* over an existing model, not a new
-  one. It integrates at the `AdultGate` seam (`src/app/shell/ports.ts`):
-  the parent area already uses the PIN implementation. Track B still needs
-  same-device identity binding, encrypted sync and the cross-device view.
-- **Distribution.** Validate the LAN, static-host or USB delivery route the
-  first school will actually use, from installation through offline relaunch.
-  [Site deployment instructions](../site/README.md)
+### Track B — reach
 
-### Track C — every age (starts after Phase 1 proves portability)
+| Need | Delivered in the local build | Remaining evidence or decision |
+|---|---|---|
+| Home education | [First visits](../site/home-education/first-visits/index.html), a printable kitchen-table activity, weekly examples, a short co-op demonstration and family backups | Voluntary return and usefulness to families are open questions. |
+| Schools | [Group register](../game/src/app/shell/parent/practiceGroup.ts), alias selection, membership changes, focused practice, printable group and keeper notes | No school pilot or managed-device deployment has taken place. |
+| Curriculum | [29 local references](../game/src/app/shell/parent/curriculumMapping.ts) to parts of England’s Years 1–4 programme, with direct practice distinguished from related skills | Coverage is partial. The game cannot establish statutory attainment or readiness for the multiplication tables check. |
+| Parent view and portability | Read progress, time, examples and farm spending under a local PIN. Open one encrypted keeper file on another device as a dated report or restore a new copy. | No automatic exchange or merging of records. The household PIN, group register, payment preferences and AI settings stay local. |
+| Distribution | [Static site and offline launcher](../game/docs/offline-start.txt) checked in real browsers on localhost. The launcher works without installing game dependencies. | No public release or physical USB, Chromebook or Android test is claimed. |
 
-Adult numeracy is the second half of the founding vision and the larger half
-of the problem (8.1 million people). It needs: an adult-appropriate world
-(where "bet you can't" finally belongs), content beyond primary (percentages,
-proportion, rates, real bills and payslips), and an entry point that carries
-no shame. It does **not** need a different engine — and proving that is
-exactly what Phase 1 is for.
+Future work still calls for optional verified-adult sign-in through an open decentralised identity library, encrypted progress sync and a signed-in parent view of time, progress, balances and spending across devices. The [adult gate](../game/src/app/shell/ports.ts) currently accepts a device PIN for local features. Before connecting a service, agree the trusted issuer, adult-to-device binding, recovery, revocation and conflict rules. Verify the chosen library and measure the effect on offline installation. [Teacher custody decisions](teacher-custodied-profiles.md) describe what a school can already do locally. Keep account-free play available through every failure.
+
+### Track C — every age
+
+Open **Everyday maths** without creating a keeper. Six topics use fictional documents for bills and credits, percentage discounts, scaling recipes, hire rates, hours and pay, and payslip deductions. Each offers a hint and a worked solution. A saved draft keeps its first response and original review timing. Worked solutions are unscored. The desk offers larger text, contrast and an independent clear action. [Generated content](../game/src/content/everyday.ts) · [Session](../game/src/app/everyday/session.ts) · [Browser check](../game/scripts/playtest-workflows.mjs)
+
+Practising with fictional examples provides no evidence about real household decisions. The desk is local and shared on the browser, so another user can see unfinished examples.
 
 ---
 
@@ -408,21 +392,21 @@ Live list. Add to it honestly; close it with evidence.
 
 | # | Gap | Severity | Resolution |
 |---|---|---|---|
-| G-4 | Real-device performance unverified on low-end Chromebooks and Android tablets. | Medium — Phase 0 exit | Direct-feedback cycle. **Buildable half closed 6 Aug 2026 (decision N-23):** effects already degraded before gameplay (tiers, fps auto-drop); now the learned drop persists in device meta so no session re-pays the probe window, and settings gained "How the farm looks" (Decide for me / Full / Simple — explicit choice wins). What remains is what only real hardware can answer: whether the low tier is enough on the actual devices. |
-| G-5 | Child return and pacing are unverified. The recorded hands-on sessions found interaction faults. They do not establish voluntary return across days. | **The big one** | Record first and later visits as described in §6, including a choice to stop. |
-| G-18 | The goat and trough have a watering comparison in both graphics modes. Feeding approaches and poses have also been reviewed for all four habitats. | Phase 0 polish alongside G-4 and G-5 | [Laptop watering](../game/docs/art-review/goat-pen/laptop.webp) · [Tablet watering](../game/docs/art-review/goat-pen/tablet.webp) · [Four-habitat feeding](../game/docs/art-review/feeding/four-habitats.webp). Check recognition with a child and frame times on target devices. **15 Dec 2026:** the whole game is now sculpted (N-44 to N-50). The first visit downloads about 3.0 MB, of which the models are 2.1 MB; after that it plays offline. Full graphics draws about 230,000 triangles in a busy view and Simple about 60,000 to 70,000, measured only in a software renderer, so the frame-time check on real devices matters more than before. |
-| G-2 | The egg stall now offers further customer orders, alongside the duck, the shop and the plot. Whether these sustain voluntary return is still open. | Medium — hurts "voluntarily re-enter" | More expansions and milestone celebrations are content work in existing registries. Size it from playtest, not from a guess. |
-| G-11 | AI extras are unproven with real households. Whether a parent will actually obtain an API key is an assumption. | Medium — sizes the whole optional-extras-by-own-key bet | Ask during the same playtest that closes G-5. |
-| G-17 | The current curriculum ends at Year 4 arithmetic. Separate strategy-derivation tasks and fractions are still to be authored. | Medium · progression and content depth | N-25, N-28 and N-29 cover evidence, review load and strategy hints. N-33 covers repeated-error repair, planned transfer after independent work and the current-content message. The shipping session mix follows the retrieval brief. Use the playtest to size the next content wave, with fractions first among new curriculum domains after the existing arithmetic sequences have been validated. |
-| **G-1** | **Task content still speaks farm.** The learning core is world-agnostic, but templates carry `scenarioTags`, species pools and farm-worded prompts. A second world cannot reuse them as-is. | **Blocks Phase 1** | Introduce an abstract construct layer ("distribute 18 among 6") plus a per-world adapter that binds it to objects, actions and consequences. **Scheduling decided 6 Aug 2026:** the work waits until the playtest gates close, because it abstracts exactly the content a playtest is most likely to change — and the playtest outcome picks the approach (big content rework → rebuild as constructs; content survives → factor-and-seam under stable template ids). The full design input — the farm-coupling map, the ~11-construct factoring of all 95 templates, the seams, and the constraint that construct identity must be a separate axis from `contextFamily` so a re-skin can never masquerade as transfer — is banked in [`animal-care-game/construct-layer-design-notes.md`](animal-care-game/construct-layer-design-notes.md). This resolves §6/§7's former contradiction ("Phase 0 exit" vs "first task of Phase 1"): the criterion is checked at Phase 0 *exit*, after the playtest cycles, and the earlier "not a retrofit" clause meant "build it as a first-class layer, not a cheap patch" — not "build it before the formula is proven". |
-| G-3 | The individual maths map now reads the authored England year tags and separates observed multiplication and division. The selectable number bonds and tables link to the relevant statutory objectives in the printed reports. Statement-level coverage for other topics and MTC validation are outstanding. | Medium · school evidence | Ask a pilot teacher to use a keeper’s map for their next teaching decision. Record any specific statement mapping they need. |
-| G-10 | `AdultGate` has only a PIN implementation. Proving an adult is present is device-local, so nothing syncs and nothing is portable. | Low — by design until Track B | A verified-adult gate implementing the same `AdultGate` interface, wired at the single seam in `src/app/shell/ports.ts`. Six design decisions and the offline-cache cost are still to be settled. N-30 brought parent-area entry behind `AdultGate.prove('data')`. The PIN gate also serves AI settings. The proposed composite gate would use a bound, reachable adult identity with PIN fallback. |
-| G-6 | Payment rails are placeholders. Nobody can actually settle up. | Low — by design | Deliberate. Placeholders state plainly that nothing is taken. |
+| G-4 | Performance on physical low-end Chromebook and Android tablets is unknown. | Optional physical checks | The [welcome screen](../game/src/app/shell/frontDoor.ts) defers the 3D renderer and model data. Farm setup builds vegetation for the chosen graphics tier once. Review [desktop browser timings](../game/docs/roadmap-verification.md) separately from physical performance. |
+| G-5 | Voluntary return, pace and delayed learning remain unverified. | Optional field research | **18 Dec.** The [visit](../site/schools/field-notes/index.html#visits) and [matched learning](../site/schools/field-notes/index.html#learning) sheets work offline. There are no participant results yet. Record genuine choices, help, interruptions and missed opportunities separately. |
+| G-18 | The goat and trough have a watering comparison in both graphics modes. Feeding approaches and poses have also been reviewed for all four habitats. | Visual review | [Laptop watering](../game/docs/art-review/goat-pen/laptop.webp) · [Tablet watering](../game/docs/art-review/goat-pen/tablet.webp) · [Four-habitat feeding](../game/docs/art-review/feeding/four-habitats.webp). Check recognition with a child and frame times on target devices. **15 Dec 2026:** the whole game is now sculpted (N-44 to N-50). The first visit downloads about 3.0 MB, of which the models are 2.1 MB; after that it plays offline. Full graphics draws about 230,000 triangles in a busy view and Simple about 60,000 to 70,000, measured only in a software renderer, so the frame-time check on real devices matters more than before. |
+| G-2 | Whether children choose to return remains open. | Optional field research | The stall supports repeat orders. The farm picnic now gives a keeper a second project with visible, saved consequences. No return rate has been measured. |
+| G-11 | Uptake of optional AI features is unknown. | Optional research | Keep ordinary play independent of a provider, key or account. |
+| G-17 | Primary coverage and reasoning are partial. | Content and progression | The farm picnic covers halves, quarters and three quarters. Eight strategy tasks distinguish using a method from finding a total. The expedition includes classification and measuring with an offset ruler. More reasoning contexts and wider age coverage remain open. |
+| G-3 | The curriculum reference covers parts of Years 1–4. | School evidence | [Mapping tests](../game/tests/curriculum-reference.test.ts) distinguish direct practice from related content. The printable note covers the selected focus. Curriculum-wide coverage and multiplication tables check validation remain open. |
+| G-10 | Verified-adult accounts, live cross-device reports and encrypted sync remain open. | Optional services | [PIN-gated files](../game/src/app/backup/) support offline handover and read-only reports. A file and code give access to a dated copy. A PIN or possession of the file does not verify an adult’s identity. See [custody decisions](teacher-custodied-profiles.md). |
+| G-6 | Real payments are disabled. | Optional services | Farm purchases use pretend coins. An adult may make a private arrangement at home. No payment provider or money transfer is connected. |
 
 ### Closed gaps and supporting evidence
 
 | # | Gap | Severity | Resolution |
 |---|---|---|---|
+| ~~G-1~~ | Farm-only tasks prevented reuse. | Resolved in the local build | **18 Dec 2026.** Shared [algebra](../game/src/core/generator/algebra.ts), [relations](../game/src/core/generator/relations.ts) and [world bindings](../game/src/core/generator/constructs.ts) keep equivalence independent of surface. The farm keeps its scene rules. See [design history](animal-care-game/construct-layer-design-notes.md) and N-96. |
 | ~~G-7~~ | ~~Egg collection had no consequence — the one chore that produced nothing.~~ | — | **Closed 4 Aug 2026:** eggs fill a basket sized by care, sold at the stall at today's price board; the sale's multiplication is pinned to the real basket. `game/src/core/economy/produce.ts`. |
 | ~~G-8~~ | ~~A new farm dropped a child straight into the care board with no introduction — no one who welcomes them, explains the board, or hands the place over.~~ | — | **Closed 5 Aug 2026:** a first-run guided tour (Pip, the farm hand) runs from `beginDay()` on a fresh farm — hello, the animals, the care board, the first chore, the gate's value-for-value talk (delegates to the existing `gateWelcome.ts`), handover. Skip is available at every beat and unlocks everything at once (style guide §3.6); progress persists on `WorldSave.onboarding` and resumes after a reload; pre-feature saves are backfilled as `skipped` so established farms are never introduced to themselves. Walking up to Pip afterwards offers the tour again. `game/src/core/session/onboarding.ts`, `game/src/content/onboarding.ts`, `game/src/app/onboardingRunner.ts`, `game/src/ui/overlays/guideBubble.ts`, `game/src/world/guide.ts`. Decision record: `game/docs/decisions.md` O-1. |
 | ~~G-9~~ | ~~Browser verification of G-8 (5 Aug 2026) found two defects in the happy-path build: (1) tapping the barn door directly opens the full care board without checking whether Pip's `care-board` beat has been read, so a child who reaches the barn ahead of her skips her introduction entirely; (2) the HUD's own contextual interaction button shares Pip's screen anchor with `guideBubble`'s controls and renders on top of them, making "I can manage" unreachable by mouse at a standard 1280×800 viewport and fully hidden behind the HUD button at the 768×1024 portrait-tablet viewport.~~ | — | **Closed 5 Aug 2026, commit `d85f72d`:** the HUD's contextual button now stands down whenever the guide bubble is showing a beat (`guideBubble.isShowing()`); the barn door's direct-interact path is gated on `onboardingRunner.choresUnlocked()`, matching `beginDay()`'s own entry gate; beat 1's "Show me round"/"I'll look round myself" labels were wired up; and tapping Pip mid-tour no longer opens the post-tour replay ask. Re-verified with Playwright at both viewports, real mouse clicks. |

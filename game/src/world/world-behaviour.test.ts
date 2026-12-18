@@ -259,17 +259,48 @@ describe('visitor departure', () => {
 })
 
 describe('visitor arrivals', () => {
-  it('collects two successive orders stocked after the last party has already arrived', () => {
-    const vs = new VisitorsSystem(new THREE.Scene(), stubEmotes())
+  it.each([false, true])('serves late orders while the last party is still visiting, reduced motion %s', reduced => {
+    const emotes: string[] = []
+    const vs = new VisitorsSystem(new THREE.Scene(), stubEmotes(emotes))
+    const dropped: string[] = []
+    vs.onDrop = id => dropped.push(id)
     vs.setVisitors(1, 0.5, 17)
     vs.setDayPhase('gatesOpen')
     admitAll(vs, 1)
+    const sightseer = visitorActors(vs)[0]!
     let pickups = 0
     for (let order = 1; order <= 2; order++) {
       vs.collectOrder = () => { pickups++; vs.collectOrder = null }
-      for (let tick = 0; tick < 60 * 240 && pickups < order; tick++) vs.update(DT, false)
+      for (let tick = 0; tick < 10 * 30 && pickups < order; tick++) vs.update(.1, reduced)
       expect(pickups).toBe(order)
+      expect(visitorActors(vs)).toContain(sightseer)
     }
+    // Only the original visitor is a paying guest.
+    vs.setDayPhase('settlement')
+    for (let tick = 0; tick < 10 * 120; tick++) vs.update(.1, reduced)
+    expect(vs.presentCount).toBe(0)
+    expect(emotes.filter(k => k === 'coin')).toHaveLength(1)
+    expect(dropped.length).toBeLessThanOrEqual(1)
+    vs.dispose()
+  })
+
+  it('sends only one customer for a stocked order and respects a shut gate', () => {
+    const vs = new VisitorsSystem(new THREE.Scene(), stubEmotes())
+    vs.setVisitors(0, .5, 31)
+    vs.setDayPhase('gatesOpen')
+    let pickups = 0
+    vs.collectOrder = () => { pickups++; vs.collectOrder = null }
+    for (let i = 0; i < 100; i++) vs.update(.1, false)
+    expect(vs.presentCount).toBe(0)
+    vs.setArrivalsOpen(true)
+    let max = 0
+    for (let i = 0; i < 400; i++) {
+      vs.update(.1, false)
+      max = Math.max(max, vs.presentCount)
+    }
+    expect(max).toBe(1)
+    expect(pickups).toBe(1)
+    expect(vs.presentCount).toBe(0)
     vs.dispose()
   })
 
@@ -388,7 +419,7 @@ describe('gates', () => {
   it('swings a pen gate open for the keeper and shut again behind them', () => {
     const farm = buildFarmScene()
     const pen = habitatById.get('goat-pen')!
-    const leaf = farm.scene.children.find(
+    const leaf = farm.habitatRefs.get(pen.habitatId)!.root.children.find(
       (o) =>
         o.name === 'pen-gate' &&
         Math.hypot(o.position.x - pen.gate.x, o.position.z - pen.gate.z) < pen.gateWidth,

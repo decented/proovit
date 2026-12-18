@@ -14,12 +14,21 @@ import {
 import { createDiagnosisEngine } from '@core/feedback/diagnosis';
 import { createFeedbackPlanner } from '@core/feedback/planner';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
+import { createMotivationState, updateMotivation } from '@core/session/director';
+import { applyOutcome, eligibleLnRt, initItemState } from '@core/scheduler/stability';
+import { isIndependentSuccess } from '@core/evidence/independence';
+import { noteFirstTry, tableStatus } from '@core/curriculum/tableLadder';
 import { misconceptionRules } from '@content/misconceptions';
 import { atoms } from '@content/atoms';
+import { gbp } from '@content/currencies';
+import { catalogue } from '@content/strings';
+import { buildProduceSaleTask } from '@core/economy/produceTask';
+import { buildSettlement } from '@core/economy/settlement';
+import { buildSettlementSlotTask } from '@core/economy/settlementTask';
 import { weeklyObservations, weekStart } from '../src/app/shell/parent/weeklyNote';
 import { readMathsMap } from '../src/app/shell/parent/mathsMap';
 import { activeFocus } from '../src/app/shell/parent/practiceGroup';
-import { fixedClock } from '@core/clock';
+import { DAY_MS, fixedClock } from '@core/clock';
 import { learning } from '@tuning/index';
 import type {
   ActivityResult,
@@ -187,14 +196,29 @@ describe('evidence assembly (measuring-durable-learning binding)', () => {
   it('keeps raw correctness beside discounted credit: hinted success is correct but weaker', () => {
     const rec = assemble({ result: makeResult({ assistLevel: 3, hints: [{ stage: 3, atMs: 1, requested: true, kind: 'conceptualPrompt' }] }) });
     expect(rec.response.correct).toBe(true);
+    expect(rec.response.scored).toBe(true);
     expect(rec.response.evidenceCredit).toBe(learning.learner.weightAfterSpecificHint);
     const clean = assemble();
     expect(clean.response.evidenceCredit).toBeGreaterThan(rec.response.evidenceCredit);
   });
 
-  it('gives zero mastery credit after a worked solution (reveal)', () => {
-    const rec = assemble({ result: makeResult({ workedSolutionShown: true }) });
+  it.each([{ workedSolutionShown: true }, { assistLevel: 6 }])('prevents a full demonstration from supplying a third delayed success (%o)', help => {
+    const rec = assemble({ result: makeResult(help), scored: true });
+    expect(rec.response).toMatchObject({ scored: false, correct: true });
     expect(rec.response.evidenceCredit).toBe(learning.learner.weightAfterReveal);
+    const learner = createLearnerModel({ atoms }).processEvidence(rec, createEmptyLearnerState(session.profileId));
+    expect(learner.atoms[intent.atomId]?.channels.procedural).toBeUndefined();
+    const previous = [3, 2, 1].map(days => ({
+      atUtc: rec.timestamp - days * DAY_MS, scored: true, correct: true, independent: true, hinted: false,
+    }));
+    const lastScoredReviewAt = previous.at(-1)!.atUtc;
+    const next = applyOutcome({
+      ...initItemState({ profileId: session.profileId, cueItemId: intent.cueItemId, atomId: intent.atomId,
+        familyId: intent.familyId, difficultyDefault: 0.3 }),
+      recentOutcomes: previous, masteryState: 'learning', stabilityDays: 8, reviewCount: 3, lastScoredReviewAt,
+    }, rec);
+    expect(next).toMatchObject({ masteryState: 'learning', reviewCount: 3, lastScoredReviewAt,
+      lastTeachingAt: rec.timestamp, unhintedSuccessDates: [] });
   });
 
   it('classifies motor-only failures as interface, never mathematical, credit never negative', () => {
@@ -280,10 +304,30 @@ describe('evidence assembly (measuring-durable-learning binding)', () => {
     expect(ordinaryRelearn.response.scored).toBe(true);
   });
 
-  it('derives context-shift transfer distance from novelty, bridge wins', () => {
+  it('requires a matched earlier task and a new physical action to code a cross-world attempt', () => {
+    const probeSource = { worldId: 'little-acres', mechanicId: 'equal-sharing', representation: instance.representation,
+      equivalenceKey: 'same', seq: 4, usedManipulative: true };
+    const linked = { ...instance, probeSource, worldId: 'starbase', mechanicId: 'habitat',
+      equivalenceKey: 'same', constructId: 'equal-sharing' };
+    const handsOn = makeResult({ usedManipulative: true });
+    expect(assemble({ instance: linked, result: handsOn }).task).toMatchObject({
+      probeSource, worldId: 'starbase', contextChange: 'changed-action', transferDistance: 'cross-context',
+    });
+    for (const [task, result] of [
+      [linked, makeResult({ usedManipulative: false })],
+      [{ ...linked, mechanicId: 'equal-sharing' }, handsOn],
+      [{ ...linked, worldId: 'little-acres' }, handsOn],
+      [{ ...linked, equivalenceKey: 'other' }, handsOn],
+      [{ ...linked, probeSource: { ...probeSource, seq: session.seq } }, handsOn],
+    ] as const) {
+      expect(assemble({ instance: task, result }).task).toMatchObject({ contextChange: 'surface-variant', transferDistance: 'none' });
+    }
+  });
+
+  it('keeps a change of surface out of transfer, bridge wins', () => {
     expect(assemble().task.transferDistance).toBe('none');
     const surface = { ...intent, contextNovelty: 'new-surface' as const };
-    expect(assemble({ intent: surface }).task.transferDistance).toBe('cross-context');
+    expect(assemble({ intent: surface }).task).toMatchObject({ contextChange: 'surface-variant', transferDistance: 'none' });
     const bridge = { ...intent, isBridgeItem: true };
     expect(assemble({ intent: bridge }).task.transferDistance).toBe('bridge');
   });
@@ -331,6 +375,24 @@ describe('a keeper’s maths map', () => {
     expect([...map.keys()]).toEqual(['counting.compare.to10']);
     expect(map.get('counting.compare.to10')?.description).toContain('“The left pan” on the first try');
     expect(map.get('counting.compare.to10')?.question).toContain('left pan held 9');
+    const legacy = {...compared, task:{...compared.task, templateId:'balance-compare-eggs', templateVersion:'1.0.0', question:undefined}};
+    expect((await readMathsMap([legacy],base.profileId,now)).get('counting.compare.to10')).toEqual(map.get('counting.compare.to10'));
+  });
+  it('shows the maths asked by historical count and division jobs, without their earlier comparison or remainder labels', async () => {
+    const count = {...base, task:{...base.task, unknownSlot:'total', atomIds:['counting.compare.to10'],
+      question:{...base.task.question!, expression:'7', answer:7}}};
+    const grouped = {...base, task:{...base.task, unknownSlot:'groupCount', atomIds:['div.concept.remainder'],
+      question:{...base.task.question!,expression:'12 / 3',answer:4}}};
+    const map = await readMathsMap([count,grouped],base.profileId,now);
+    expect([...map.keys()]).toEqual(['div.fact.12by3']);
+    const remainder = {...base, task:{...base.task, unknownSlot:'remainder', atomIds:['div.concept.remainder'],
+      question:{key:'tasks.eggs.groups.remainder',slots:{total:14,groupSize:3},expression:'14 % 3',answer:2}},
+      response:{...base.response,firstResponse:2,finalResponse:2}};
+    const current = await readMathsMap([remainder],base.profileId,now);
+    expect([...current.keys()]).toEqual(['div.concept.remainder']);
+    expect(current.get('div.concept.remainder')?.question).toContain('14 eggs');
+    expect(current.get('div.concept.remainder')?.description).toContain('2 on the first try');
+    expect(weeklyObservations([remainder],base.profileId,now).seen.has('groups')).toBe(true);
   });
   it('reports a later first try only for a fresh question after a genuine gap in device records', async () => {
     const day = 86_400_000;
@@ -351,8 +413,102 @@ describe('a keeper’s maths map', () => {
   });
 });
 
+describe('corrected answers', () => {
+  const share = { ...intent, atomId: 'div.fact.12by4', cueItemId: 'div.fact.12by4#story' };
+  const corrected = assemble({ intent: share, result: makeResult({ firstResponse: 2, selfCorrected: true,
+    independentlyCorrect: false, repaired: true, errorCodes: ['TOTAL_MISMATCH'] }) });
+  const clean = assemble({ intent: share });
+  const empty = initItemState({ profileId: session.profileId, atomId: share.atomId,
+    cueItemId: share.cueItemId, familyId: share.familyId, difficultyDefault: 0.3 });
+
+  it('keeps partial credit without a hint, first-try success or prerequisite credit', () => {
+    const learner = createLearnerModel({ atoms }).processEvidence(corrected, createEmptyLearnerState(session.profileId));
+    const atom = learner.atoms[share.atomId]!;
+    expect(corrected.response).toMatchObject({ correct: true, scored: true, selfCorrected: true,
+      evidenceCredit: learning.scheduler.qualitySelfCorrected });
+    expect(atom.support).toMatchObject({ independentSuccesses: 0, minimumHelpfulHint: null });
+    expect(atom.channels.procedural?.effectiveEvidence).toBeCloseTo(corrected.response.evidenceCredit);
+    expect(Object.keys(learner.atoms)).toEqual([share.atomId]);
+    expect(noteFirstTry(learner, share.atomId, [], isIndependentSuccess(corrected))).toBe(learner);
+    expect(noteFirstTry(learner, share.atomId, [], isIndependentSuccess(clean)).firstTryFamilies).toEqual(['3x4']);
+    expect(eligibleLnRt(corrected)).toBeNull();
+    expect(updateMotivation(createMotivationState(), corrected).recentActivityKinds).toEqual(['worked']);
+  });
+
+  it('keeps the repair out of encoding, spaced successes, the table ladder and the weekly report’s first tries', async () => {
+    const first = applyOutcome(empty, clean);
+    const later = { ...corrected, seq: corrected.seq + 1, timestamp: corrected.timestamp + 8 * 86_400_000,
+      task: { ...corrected.task, instanceId: 'later' } };
+    const item = applyOutcome(first, later);
+    expect(item.recentOutcomes.at(-1)).toMatchObject({ correct: true, scored: true, hinted: false, independent: false });
+    expect(item.masteryState).toBe('encoding');
+    expect(item.unhintedSuccessDates).toEqual([]);
+    const cfg = { ...learning.tables, steps: [[3]], secureShare: 1 / 11 };
+    expect(tableStatus({}, [item], cfg).secured.has(3)).toBe(false);
+    const bothClean = applyOutcome(first, { ...clean, timestamp: later.timestamp });
+    expect(tableStatus({}, [bothClean], cfg).secured.has(3)).toBe(true);
+    const retryFirst = applyOutcome(empty, corrected);
+    expect(applyOutcome(retryFirst, { ...clean, timestamp: later.timestamp }).masteryState).toBe('encoding');
+    const observations = await readMathsMap([clean, later], session.profileId, later.timestamp);
+    expect(observations.get('div.fact.12by4')?.description).not.toMatch(/first try|days earlier/);
+    expect(weeklyObservations([later], session.profileId, later.timestamp).examples[0]?.outcome).toBe('retry');
+  });
+
+  it('respects unhinted successes from saves that predate the independent flag', () => {
+    const first = applyOutcome(empty, clean);
+    const legacy = { ...first, recentOutcomes: [{ atUtc: clean.timestamp, correct: true, scored: true, hinted: false }] };
+    const later = { ...clean, timestamp: clean.timestamp + 86_400_000 };
+    expect(applyOutcome(legacy, later).masteryState).toBe('learning');
+    legacy.recentOutcomes[0]!.hinted = true;
+    expect(applyOutcome(legacy, later).masteryState).toBe('encoding');
+  });
+});
+
 describe('a keeper’s printable week', () => {
   const now = new Date(2026, 11, 7, 12).getTime();
+  it('prints the actual sale, takings and difference amounts in the weekly note and maths map', async () => {
+    const deps = {
+      world: { animals: [], unlockedSpecies: [], supplies: {}, currencyCode: 'GBP', locationId: null },
+      currencies: { GBP: gbp }, dayNumber: 4, generatorBuild: 'test',
+      resolveString: (key: string) => catalogue[key]?.text ?? key,
+    };
+    const sales = (['eggs', 'milk', 'wool'] as const).map(kind => buildProduceSaleTask({
+      ...deps, kind, quantity: 3, priceMinor: 20,
+      intent: { ...intent, atomId: 'mult.concept.repeated-addition', purpose: 'wholesaler' },
+    })!);
+    const tills = [null, 150, 250].map(yesterday => buildSettlementSlotTask({
+      ...deps, settlement: buildSettlement([50, 50, 100], yesterday ? 'stretch' : 'grouped', yesterday),
+      yesterdayTotalMinor: yesterday, intent: { ...intent, atomId: 'money.total.grouped', purpose: 'settlement' },
+    })!);
+    for (const task of [...sales, ...tills]) {
+      const amount = task.canonicalAnswer;
+      const result = makeResult({ firstResponse: amount, finalResponse: amount, usedManipulative: false });
+      const row = { ...assemble({ instance: task, intent: task.intent, result }), timestamp: now };
+      const week = weeklyObservations([row], row.profileId, now);
+      expect(week.examples[0]).toMatchObject({ answer: amount,
+        description: 'Answered ' + gbp.format(amount) + ' on the first try without an in-game hint.' });
+      const map = await readMathsMap([row], row.profileId, now);
+      expect(map.get(task.intent.atomId)?.description).toBe(week.examples[0]!.description);
+    }
+  });
+
+  it('shows actual change in the wallet currency and omits old receipts with unrelated questions', async () => {
+    const base = assemble({
+      instance: { ...instance, minigameId: 'purchase', canonicalAnswer: 75, canonicalExpression: '200 - 125',
+        unknownSlot: 'change', promptTextKey: 'shop.change.prompt', promptSlots: { paid: '£2.00', price: '£1.25' } },
+      intent: { ...intent, atomId: 'money.change.give', purpose: 'purchase' },
+      result: makeResult({ firstResponse: 75, finalResponse: 75, usedManipulative: false }),
+      answerLabel: '£0.75',
+    });
+    const change = { ...base, timestamp: now };
+    const receipt = { ...change, response: { ...change.response, firstResponse: '500|200', finalResponse: '500|200' } };
+    const week = weeklyObservations([receipt, change], base.profileId, now);
+    expect(week.examples).toHaveLength(1);
+    expect(week.examples[0]).toMatchObject({ question: 'It costs £1.25. You paid £2.00. How much change should you get?',
+      answer: 75, description: 'Answered £0.75 on the first try without an in-game hint.' });
+    expect((await readMathsMap([receipt], base.profileId, now)).size).toBe(0);
+  });
+
   it('separates a first answer, help and a retry using only this keeper and these dates', () => {
     const base = {...assemble(), timestamp:now};
     const helped = {...base, support:{...base.support, assistLevel:3}};

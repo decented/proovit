@@ -1,24 +1,28 @@
 // A production playthrough with disposable local keepers and no external service.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { chromium, firefox } from 'playwright-core';
+import { launchPlaytest } from './playtest-browser.mjs';
 import { preview } from 'vite';
+import { createUpdateTest } from './playtest-update.mjs';
 
 const useFirefox = process.argv.includes('--firefox');
 const slowTouch = process.argv.includes('--slow-touch');
+const hybrid = process.argv.includes('--hybrid') && !useFirefox;
+const gpu = process.argv.includes('--gpu');
 const root = fileURLToPath(new URL('../', import.meta.url));
-const server = await preview({root, build:{outDir:'dist-site'}, preview:{host:'127.0.0.1', port:0}});
+const update = process.argv.includes('--update') ? createUpdateTest(root) : null;
+const server = await preview({
+  root, build:{outDir:'dist-site'}, preview:{host:'127.0.0.1', port:0},
+  plugins:update ? [update.plugin] : [],
+});
 let browser;
 try {
   const port = server.httpServer.address().port;
-  browser = useFirefox ? await firefox.launch({headless: !process.env.DISPLAY, firefoxUserPrefs:{'webgl.force-enabled':true}}) : await chromium.launch({
-    ...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'}),
-    args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
-  });
+  browser = await launchPlaytest(useFirefox, gpu);
   for (const focus of ['9','bonds-10']) {
     const touch = focus === 'bonds-10';
     const context = await browser.newContext({
-      reducedMotion:touch ? 'reduce' : 'no-preference', hasTouch:touch, isMobile:touch && !useFirefox,
+      reducedMotion:touch ? 'reduce' : 'no-preference', hasTouch:touch || hybrid, isMobile:touch && !useFirefox,
       viewport: touch ? {width:390,height:844} : {width:1024,height:768},
     });
     try {
@@ -65,6 +69,43 @@ async function waitForWorld(page, match, keeper, timeout = 20000) {
     await new Promise(resolve => setTimeout(resolve,timeout > 20000 ? 750 : 80));
   } while (Date.now() < end);
   throw new Error('Timed out waiting for the farm checkpoint');
+}
+
+async function checkOfflineSheets(page) {
+  const [sheet] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.getByRole('link',{name:'Optional play and learning observations'}).click(),
+  ]);
+  try {
+    await sheet.getByRole('heading',{name:'Can you save and return?'}).waitFor();
+    await sheet.emulateMedia({media:'print'});
+    assert.equal(await sheet.locator('.sheet:visible').count(), 4);
+    // Inspect exactly what is visible when the print dialogue opens.
+    await sheet.evaluate(() => {
+      window.print = () => {
+        const pages = [...document.querySelectorAll('.sheet')].filter(s => s.offsetHeight);
+        document.body.dataset.pages = pages.map(s => s.id).join(',');
+        window.dispatchEvent(new Event('afterprint'));
+      };
+    });
+    for (const id of ['visits','learning','device','group']) {
+      await sheet.locator('#' + id + ' button').evaluate(button => button.click());
+      assert.equal(await sheet.locator('body').getAttribute('data-pages'), id);
+      assert.equal(await sheet.locator('.sheet:visible').count(), 4);
+    }
+    await sheet.emulateMedia({media:'screen'});
+    await sheet.getByRole('link',{name:'First visits'}).click();
+    await sheet.getByRole('heading',{name:'Kitchen-table café'}).waitFor();
+    await sheet.emulateMedia({media:'print'});
+    assert.equal(await sheet.locator('main section:visible').count(), 1);
+    assert.ok(await sheet.locator('#activity').isVisible());
+    assert.equal(await sheet.locator('#activity .places span:visible').count(), 10);
+    const seats = await sheet.locator('#activity .tables span:visible').evaluateAll(tables =>
+      tables.map(table => table.children.length));
+    assert.deepEqual(seats, [4, 4, 4, 4]);
+  } finally {
+    await sheet.close();
+  }
 }
 
 async function playFocus(context, origin, focus) {
@@ -115,8 +156,28 @@ async function playFocus(context, origin, focus) {
   }
 
   await page.goto(origin + '/home-education/');
+  // Schools can host more than one offline application on the same origin.
+  // Keep a neighbour's copy of the guide and an older farm in another path.
+  if (!bonds) await page.evaluate(async () => {
+    async function seed(name, url) {
+      const cache = await caches.open(name);
+      await cache.put(url, new Response('Other offline copy'));
+    }
+    await seed('school-library', '/play/family/first-visits.html');
+    await seed('little-acres-111111111111', '/another-farm/');
+    await seed('little-acres-222222222222', '/play/');
+  });
   await page.getByRole('link',{name:'Start a farm'}).click();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  if (!bonds) {
+    const names = await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      return caches.keys();
+    });
+    assert.ok(names.includes('school-library'), 'Preserve other offline apps on this host');
+    assert.ok(names.includes('little-acres-111111111111'), 'Preserve farms under another path');
+    assert.ok(!names.includes('little-acres-222222222222'), 'Retire this installation’s previous build');
+  }
   await page.locator('input').nth(0).fill('Rowan');
   await page.locator('input').nth(1).fill('Willow Farm');
   if (bonds) {
@@ -127,7 +188,24 @@ async function playFocus(context, origin, focus) {
     await click('Off to the farm');
     await click("I'll look round myself");
     await click('Go on');
-    await click('Today’s jobs');
+    if (hybrid) {
+      // One finger holds still throughout. Releasing it must not act as a tap.
+      await button('Today’s jobs').waitFor();
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, ...xs) => cdp.send('Input.dispatchTouchEvent',
+        {type, touchPoints:xs.map((x,id) => ({x,y:390,id}))});
+      await touch('touchStart', 482, 542);
+      await touch('touchMove', 482, 612);
+      await touch('touchEnd');
+      const stick = page.getByRole('application',{name:'Move'});
+      await stick.waitFor();
+      await page.keyboard.press('ArrowLeft');
+      await stick.waitFor({state:'hidden'});
+      await page.mouse.move(500,390);
+      await page.mouse.wheel(0,350);
+      await button('Today’s jobs').tap();
+      console.log('Passed hybrid touch, keyboard and wheel control changes');
+    } else await click('Today’s jobs');
     await click('Save and finish for now');
     await openMap('13791379');
   }
@@ -203,6 +281,7 @@ async function playFocus(context, origin, focus) {
   assert.match(await evidence.innerText(), bonds ? /with in-game help/ : /Answered 90 on the first try/);
   await click(bonds ? 'Clear number bond practice' : 'Clear table practice');
   await page.getByRole('status').filter({hasText:'Rowan follows the farm'}).waitFor();
+  if (!bonds) await checkOfflineSheets(page);
   if (!bonds && process.argv.includes('--stall')) {
     await click('Back');
     await click('Play');
@@ -224,6 +303,16 @@ async function playFocus(context, origin, focus) {
     await click('Save and finish for now');
     await page.reload();
     await page.getByText(/Finish the morning jobs, then open the gate/).waitFor();
+    await openMap('1379');
+    await page.getByText('Check this device',{exact:true}).click();
+    const build = await page.locator('meta[name="little-acres-build"]').getAttribute('content');
+    assert.match(build, /^[a-f0-9]{12}$/);
+    await page.getByText('Game build ' + build).waitFor();
+    if (update) await update.checkMissingFile(page);
+    await click('Check offline files');
+    await page.getByRole('status').filter({hasText:'All the offline files for this build'}).waitFor();
+    await click('Check the next visit');
+    await click('Back');
     await click('Play');
     const jobs = (await readWorld(page)).dayState.chores.filter(c => c.status !== 'done');
     for (const job of jobs.reverse()) {
@@ -239,7 +328,14 @@ async function playFocus(context, origin, focus) {
     await click('Walk to the gate');
     for (let line = 0; line < 4; line++) await click('Continue');
     await click('Open the gates');
-    await waitForWorld(page,w => w.eggStall.ordersCollected === 1, undefined,180000);
+    const firstPickup = await waitForWorld(page,w => w.eggStall.ordersCollected === 1, undefined,180000);
+    await click('Farm menu');
+    await click('Save and leave');
+    await openMap('1379');
+    const check = page.locator('details').filter({hasText:'Check this device'});
+    assert.match(await check.innerText(), /Farm with visitors · (Full|Simple) · Gaps between frames · [1-9]\d* measured/);
+    console.log('Passed the single-visit graphics check on build ' + build);
+    console.log(await check.locator('.la-iconlabel').filter({hasText:'Gaps between frames '}).allTextContents());
     await page.reload();
     await click('Visit your egg stall');
     await click('Take another egg order');
@@ -250,9 +346,27 @@ async function playFocus(context, origin, focus) {
     const second = await waitForWorld(page,w => w.eggStall.ordersCollected === 2,undefined,210000);
     assert.equal(second.eggStall.sign,'clover');
     assert.equal(second.eggStall.stage,'collected');
-    console.log('Passed a complete farm morning, gate opening and two collected orders offline');
+    assert.deepEqual(second.dayState.gateVisit.turnout, firstPickup.dayState.gateVisit.turnout);
+    await click('Today’s jobs');
+    await click('Open the value box');
+    await button('Into the wallet').waitFor();
+    const coins = await page.locator('button.la-coin').all();
+    assert.ok(coins.length > 0, 'Starter keeper can count the takings');
+    for (const coin of coins) await coin.press('Enter');
+    await click('Into the wallet');
+    await click('Stop and save');
+    await button('Play').waitFor();
     await page.reload();
     await openMap('1379');
+    const closed = await readWorld(page);
+    const takings = second.dayState.gateVisit.turnout.contributions.reduce((sum,c) => sum + c.amountMinor, 0);
+    assert.equal(closed.dayState.phase, 'dayComplete');
+    assert.equal(closed.wallet.balanceMinor, second.wallet.balanceMinor + takings);
+    assert.equal(closed.totalsHistory.length, 1);
+    assert.equal(closed.eggStall.ordersCollected, 2);
+    assert.equal(await check.locator('button').filter({hasText:'Check the next visit'}).count(), 1);
+    assert.doesNotMatch(await check.textContent(), /gaps between frames/i);
+    console.log('Passed a complete offline day, two collected orders, coin counting and a saved wallet');
   }
   if (!bonds) {
     const group = page.getByText('Co-op and school group on this device',{exact:true});
@@ -286,11 +400,28 @@ async function playFocus(context, origin, focus) {
       return progress?.draft === '3' && progress.retryClueAnswer === addedFactors && progress.misses === 2;
     }, 'Finch');
     await page.reload();
-    await page.getByRole('button',{name:/Finch.*farm/,pressed:true}).waitFor();
+    const keeper = page.getByRole('button',{name:/Finch.*farm/,pressed:true});
+    await keeper.waitFor();
+    if (hybrid) {
+      // A busy device may briefly refuse new WebGL contexts. Keep the same
+      // sibling, clue and draft for a retry while still offline.
+      const getContext = await page.evaluateHandle(() => HTMLCanvasElement.prototype.getContext);
+      await page.evaluate(original => {
+        HTMLCanvasElement.prototype.getContext = function (id, ...args) {
+          return id === 'webgl2' ? null : original.call(this, id, ...args);
+        };
+      }, getContext);
+      await click('Play');
+      await page.getByRole('alert').filter({hasText:'The 3D farm could not open'}).waitFor();
+      await keeper.waitFor();
+      await page.evaluate(original => { HTMLCanvasElement.prototype.getContext = original; }, getContext);
+      await getContext.dispose();
+    }
     await click('Play');
     await clue.getByText(/Where do you finish/).waitFor();
     assert.equal(await clue.locator('.mg-clue-group i').count(), pieces);
     assert.equal(await form.locator('input').inputValue(), '3');
+    if (hybrid) console.log('Passed offline recovery after the browser refused a 3D context');
     await answer(groupJob.taskInstance);
     await click('Save and finish for now');
     await openMap('1379');
@@ -298,11 +429,54 @@ async function playFocus(context, origin, focus) {
     await group.click();
     const note = page.locator('article').filter({has:page.getByRole('heading',{name:'Group practice note'})});
     await note.waitFor();
-    assert.match(await note.getByRole('listitem').filter({hasText:'Finch'}).innerText(), /Reached 110 with in-game help/);
-    assert.match(await note.getByRole('listitem').filter({hasText:'Rook'}).innerText(), /No readable completed job/);
+    assert.match(await note.getByRole('row').filter({hasText:'Finch'}).innerText(), /Reached 110 with in-game help/);
+    assert.match(await note.getByRole('row').filter({hasText:'Rook'}).innerText(), /No activity recorded in this period/);
     assert.ok(!(await note.innerText()).includes('Rowan'));
     console.log('Passed assigned group table, keeper selection and individual observations');
+    if (process.argv.includes('--stall')) {
+      // A well-used farm contains visitors, purchases, evidence and an
+      // actual day boundary. Round trip it as well as the map-only saves.
+      const before = await readWorld(page, 'Rowan');
+      await click('Rowan');
+      await click('Back up or restore a keeper');
+      await click('Prepare encrypted backup');
+      const pane = page.locator('.keeper-files');
+      const code = await pane.locator('textarea').inputValue();
+      const downloading = page.waitForEvent('download');
+      await click('Download keeper file');
+      const file = await downloading;
+      const chunks = [];
+      for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+      await file.delete();
+      await click('Close and hide code');
+      await click('Back up or restore a keeper');
+      await pane.locator('input[type=file]').setInputFiles({
+        name:'copy.proovit', mimeType:'application/octet-stream', buffer:Buffer.concat(chunks),
+      });
+      await pane.locator('input[type=password]').fill(code);
+      await click('Check file');
+      const alias = page.getByLabel('Name for the new keeper');
+      assert.equal(await alias.inputValue(), '', 'No accidental duplicate name');
+      await click('View progress');
+      const details = pane.locator('.keeper-report');
+      await details.getByRole('heading', {name:'Progress for Rowan'}).waitFor();
+      assert.match(await details.innerText(), /Farm wallet holds/);
+      assert.doesNotMatch(await details.innerText(), /Finch|Rook/);
+      await click('Back to file preview');
+      await alias.fill('Rowan');
+      await click('Restore as new keeper');
+      await pane.getByRole('status').filter({hasText:/name/}).waitFor();
+      await alias.fill('Oak');
+      await click('Restore as new keeper');
+      await page.getByText('Oak is ready to play on this device.').waitFor();
+      const copy = await readWorld(page, 'Oak');
+      assert.notEqual(copy.profileId, before.profileId);
+      assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify({ ...before, profileId: copy.profileId })));
+      assert.deepEqual(await readWorld(page, 'Rowan'), before);
+      console.log('Passed full farm handover, name collision, original and copied day, stall, visitors and wallet');
+    }
   }
+  if (bonds && update) await update.exercise(page, readWorld);
   assert.deepEqual(errors,[]);
   console.log('Passed offline playthrough for ' + (bonds ? 'number bonds to ten' : 'the nine times table'));
 }

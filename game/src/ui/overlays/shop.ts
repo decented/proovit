@@ -15,11 +15,12 @@ import type {
   ValidatedTaskInstance,
 } from '@core/types';
 import type { AudioPromptService } from '@core/ports';
+import { purchasePrompts, type PurchaseQuestion } from '@core/economy/purchaseTask';
 import type { CostumeSlot } from '@core/types';
 import { t } from '@content/strings/index';
 import { h, clear, svgIcon, iconLabel, button, overlay, focusFirstIn } from './dom';
-import { createCoinAnswer } from './coinAnswer';
-import { createCoinTray, decomposeMinor, type CoinTrayState } from './coinTray';
+import { createPaymentAnswer } from './coinAnswer';
+import { createCoinTray } from './coinTray';
 import { createKeeperPreview, type KeeperPreviewApi } from '@world/keeperPreview';
 import { itemThumbnail } from '@world/itemThumbnails';
 import { feel } from '@tuning/index';
@@ -32,11 +33,13 @@ export interface ShopDeps {
   audio: AudioPromptService;
   clock: Clock;
   tapToPlace: boolean;
+  /** Optional visitor change, independent of buying anything. */
+  onCountChange?: () => void;
   /**
    * Orchestrator supplies the scheduler/generator-built 'purchase' task for
    * this item (or null when the generator has nothing — flow still runs).
    */
-  requestPurchaseTask: (item: ShopItemDef) => Promise<ValidatedTaskInstance | null>;
+  requestPurchaseTask: (question: PurchaseQuestion) => ValidatedTaskInstance | null;
   onPurchase: (
     item: ShopItemDef,
     result: ActivityResult,
@@ -70,10 +73,10 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
   // flow completes so the catalogue can never offer the same item twice.
   const ownedIds = new Set(deps.ownedIds);
   const parts = overlay({
-    titleKey: deps.arrange ? 'layout.title' : 'shop.title',
+    titleKey: deps.arrange ? 'layout.shopTitle' : 'shop.title',
     audio: deps.audio,
     onExit: deps.onExit,
-    exitKey: deps.arrange ? 'pause.resume' : 'shop.leave',
+    exitKey: deps.arrange ? 'layout.shopBack' : 'shop.leave',
     wide: true,
   });
   // The fitting room: character fixed on the left,
@@ -127,7 +130,16 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
   // Payment lands at the TOP of the scrolling column, beside the character.
   const payArea = h('div', 'la-stack la-shop-pay');
   const list = h('div', 'la-fitlist');
-  right.append(payArea, list);
+  right.appendChild(payArea);
+  let destroyed = false;
+  const visitor = !deps.arrange && deps.onCountChange ? button({
+    key: 'derive.shop', kind: 'secondary', audio: deps.audio,
+    onPress: () => {
+      if (!destroyed) deps.onCountChange?.();
+    },
+  }) : null;
+  if (visitor) right.append(visitor);
+  right.appendChild(list);
 
   let tryingItemId: string | null = null;
   function tryOn(item: ShopItemDef): void {
@@ -186,7 +198,7 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       const actions = h('div', 'la-fitrow__actions');
       if (ownedIds.has(item.itemId)) {
         actions.appendChild(iconLabel({ key: 'shop.owned', audio: deps.audio, className: 'la-card__done' }));
-        if (deps.arrange && deps.movableIds?.includes(item.itemId)) {
+        if (deps.onMove && deps.movableIds?.includes(item.itemId)) {
           actions.appendChild(button({key:'shell.place.move',audio:deps.audio,onPress:() => deps.onMove?.(item)}));
         }
         // An owned decoration that is put away can be set out again from here
@@ -211,7 +223,7 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
             key: 'shop.buy',
             kind: 'secondary',
             audio: deps.audio,
-            onPress: () => void startPurchase(item),
+            onPress: () => startPurchase(item),
           }),
         );
       }
@@ -220,11 +232,14 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
     }
   }
 
-  async function startPurchase(item: ShopItemDef): Promise<void> {
-    if (ownedIds.has(item.itemId)) return; // already sold — never twice
+  function startPurchase(item: ShopItemDef): void {
+    if (destroyed || ownedIds.has(item.itemId)) return; // already sold — never twice
     clear(payArea);
     // The payment sits at the top of the scrolling column — bring it into view.
     right.scrollTop = 0;
+    // A payment already being put together has its own change step. Do
+    // not allow the visitor's exercise to interrupt that transaction.
+    if (visitor) visitor.disabled = item.priceMinor <= walletMinor;
     if (item.priceMinor > walletMinor) {
       // Calm fact, no shame, no urging (style guide §3).
       payArea.appendChild(
@@ -237,31 +252,13 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       );
       return;
     }
-    const task = await deps.requestPurchaseTask(item);
-    mountPaymentFlow(item, task);
-  }
-
-  let firstMiss: number | null = null;
-  let assisted = false;
-  const directModes = new Set<'keyboard' | 'tapToPlace'>();
-  const noteDirect = (via: 'keyboard' | 'tapToPlace') => { directModes.add(via); };
-  function recordWrong(amount: number, attempts: number): void {
-    firstMiss ??= amount;
-    assisted ||= attempts >= 2;
-  }
-
-  function mountPaymentFlow(item: ShopItemDef, task: ValidatedTaskInstance | null): void {
-    clear(payArea);
-    const renderReadyAt = deps.clock.monotonicMs();
-    directModes.clear();
-    firstMiss = null;
-    assisted = false;
     const priceMinor = item.priceMinor;
-    let payState: CoinTrayState | null = null;
+    const question: PurchaseQuestion = { kind: 'shop', priceMinor };
+    const task = deps.requestPurchaseTask(question);
 
     payArea.appendChild(
       iconLabel({
-        key: 'shop.pay.prompt',
+        key: purchasePrompts.shop,
         slots: { price: currency.format(priceMinor) },
         audio: deps.audio,
         tag: 'p',
@@ -277,12 +274,11 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       tapToPlace: deps.tapToPlace,
       nowMs: () => deps.clock.monotonicMs(),
       onChange: (state) => {
-        payState = state;
         paidLine.textContent = t('shop.pay.paid', { paid: currency.format(state.totalMinor) });
         commitBtn.disabled = false;
       },
     });
-    const answer = createCoinAnswer(priceMinor, currency, payTray, deps.audio, { onWrong: recordWrong, onDirect: noteDirect });
+    const answer = createPaymentAnswer(question, currency, payTray, deps.audio, deps.clock);
     payArea.append(answer.el, payTray.el);
     payArea.appendChild(paidLine);
 
@@ -291,19 +287,12 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       kind: 'primary',
       audio: deps.audio,
       onPress: () => {
-        const paid = payState?.totalMinor ?? 0;
+        const paid = payTray.state().totalMinor;
         if (paid < priceMinor || paid > walletMinor) { answer.check(paid); return; }
         if (paid === priceMinor) {
-          finish(item, task, {
-            renderReadyAt,
-            paidMinor: paid,
-            changeDueMinor: 0,
-            changeTakenMinor: 0,
-            pay: payState,
-            change: null,
-          });
+          finish(item, task, answer.result(task));
         } else {
-          mountChangeStep(item, task, renderReadyAt, paid, payState);
+          mountChangeStep(item, paid);
         }
       },
     });
@@ -313,20 +302,14 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
     focusFirstIn(payArea);
   }
 
-  function mountChangeStep(
-    item: ShopItemDef,
-    task: ValidatedTaskInstance | null,
-    renderReadyAt: number,
-    paidMinor: Minor,
-    pay: CoinTrayState | null,
-  ): void {
+  function mountChangeStep(item: ShopItemDef, paidMinor: Minor): void {
     clear(payArea);
-    const changeDue = paidMinor - item.priceMinor;
-    let changeState: CoinTrayState | null = null;
+    const question: PurchaseQuestion = { kind: 'change', priceMinor: item.priceMinor, paidMinor };
+    const task = deps.requestPurchaseTask(question);
 
     payArea.appendChild(
       iconLabel({
-        key: 'shop.change.prompt',
+        key: purchasePrompts.change,
         slots: { paid: currency.format(paidMinor), price: currency.format(item.priceMinor) },
         audio: deps.audio,
         tag: 'p',
@@ -341,11 +324,10 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       tapToPlace: deps.tapToPlace,
       nowMs: () => deps.clock.monotonicMs(),
       onChange: (state) => {
-        changeState = state;
         takeBtn.disabled = state.totalMinor === 0;
       },
     });
-    const answer = createCoinAnswer(changeDue, currency, changeTray, deps.audio, { onWrong: recordWrong, onDirect: noteDirect });
+    const answer = createPaymentAnswer(question, currency, changeTray, deps.audio, deps.clock);
     payArea.append(answer.el, changeTray.el);
 
     const takeBtn = button({
@@ -353,16 +335,7 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       kind: 'primary',
       audio: deps.audio,
       onPress: () => {
-        const taken = changeState?.totalMinor ?? 0;
-        const outcome: FlowOutcome = {
-          renderReadyAt,
-          paidMinor,
-          changeDueMinor: changeDue,
-          changeTakenMinor: taken,
-          pay,
-          change: changeState,
-        };
-        if (answer.check(taken)) finish(item, task, outcome);
+        if (answer.check(changeTray.state().totalMinor)) finish(item, task, answer.result(task));
       },
     });
     takeBtn.disabled = true;
@@ -371,68 +344,8 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
     focusFirstIn(payArea);
   }
 
-  interface FlowOutcome {
-    renderReadyAt: number;
-    paidMinor: Minor;
-    changeDueMinor: Minor;
-    changeTakenMinor: Minor;
-    pay: CoinTrayState | null;
-    change: CoinTrayState | null;
-  }
-
-  function finish(item: ShopItemDef, task: ValidatedTaskInstance | null, o: FlowOutcome): void {
-    const submittedAt = deps.clock.monotonicMs();
-    const firstActionAt = o.pay?.firstActionAtMs ?? null;
-    const correct = o.changeTakenMinor === o.changeDueMinor;
-    const undoCount = (o.pay?.undoCount ?? 0) + (o.change?.undoCount ?? 0);
-    const dragCancellations = (o.pay?.dragCancellations ?? 0) + (o.change?.dragCancellations ?? 0);
-    const modes = new Set([...(o.pay?.inputModesUsed ?? []), ...(o.change?.inputModesUsed ?? [])]);
-    const result: ActivityResult = {
-      taskInstanceId: task?.instanceId ?? `purchase:${item.itemId}`,
-      minigameId: 'purchase',
-      firstResponse: firstMiss ?? `${o.paidMinor}|${o.changeTakenMinor}`,
-      finalResponse: `${o.paidMinor}|${o.changeTakenMinor}`,
-      mathematicallyCorrect: correct,
-      selfCorrected: firstMiss !== null && correct,
-      independentlyCorrect: correct && !assisted,
-      assistLevel: assisted ? 5 : 0,
-      hints: assisted ? [{ stage: 5, atMs: submittedAt, requested: false, kind: 'coin-decomposition' }] : [],
-      errorCodes: firstMiss === null && correct ? [] : ['TOTAL_MISMATCH'],
-      misconceptionCode: null, // classified downstream by the feedback subsystem
-      repaired: firstMiss !== null && correct,
-      workedSolutionShown: false,
-      randomSearch: false,
-      representationRevealCount: 0,
-      latency: {
-        decisionMs: firstActionAt === null ? 0 : Math.max(0, firstActionAt - o.renderReadyAt),
-        executionMs: firstActionAt === null ? 0 : Math.max(0, submittedAt - firstActionAt),
-        excludedMs: 0,
-        interactionDemand: 'drag',
-        renderReadyAt: o.renderReadyAt,
-        firstActionAt,
-        submittedAt,
-        interrupted: false,
-        backgroundMs: 0,
-      },
-      misdropCount: 0,
-      undoCount,
-      instructionReplays: 0,
-      dragCancellations,
-      nearMissCount: 0,
-      inputModesUsed: [...new Set([...modes, ...directModes])] as ActivityResult['inputModesUsed'],
-      strategyObservations: directModes.size ? ['direct-answer'] : [],
-      usedManipulative: modes.size > 0,
-      stateSnapshots: [
-        {
-          paidMinor: o.paidMinor,
-          changeDueMinor: o.changeDueMinor,
-          changeTakenMinor: o.changeTakenMinor,
-          payCoins: o.pay?.placedMinor ?? [],
-          changeCoins: o.change?.placedMinor ?? [],
-        },
-      ],
-      completionState: 'completed',
-    };
+  function finish(item: ShopItemDef, task: ValidatedTaskInstance | null, result: ActivityResult): void {
+    if (destroyed || ownedIds.has(item.itemId)) return;
     // Sold: record ownership and re-render the catalogue immediately so the
     // just-bought item shows Owned instead of a live Buy button — the same
     // item can never be sold twice, whatever the orchestrator does next.
@@ -449,9 +362,11 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
     el: parts.root,
     setWallet(minor) {
       walletMinor = minor;
+      if (visitor && !payArea.querySelector('form')) visitor.disabled = false;
       renderWallet();
     },
     destroy() {
+      destroyed = true;
       preview?.destroy();
       parts.root.remove();
     },

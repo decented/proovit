@@ -19,26 +19,26 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type {
-  ActivityResult, ChoreId, GameDayState, ItemState, LearnerState, TaskIntent, ValidatedTaskInstance, WorldSave,
+  ActivityResult, GameDayState, ItemState, LearnerState, TaskIntent, ValidatedTaskInstance, WorldSave,
 } from '@core/types';
 import type { WorldSnapshot } from '@core/ports';
 import { DAY_MS, fixedClock } from '@core/clock';
-import { createRng } from '@core/rng';
+import { createRng, hash32 } from '@core/rng';
 import { createCurriculumGraph } from '@core/curriculum/graph';
-import { decideStage, previousStage } from '@core/curriculum/stageEngine';
+import { assessActivity } from '@app/assess';
 import { createScheduler } from '@core/scheduler/scheduler';
-import { initItemState } from '@core/scheduler/stability';
+import { createDiagnosisEngine } from '@core/feedback/diagnosis';
 import { choosePracticeFact, nextPracticeFact } from '@core/scheduler/tablePractice';
 import { createLearnerModel, createEmptyLearnerState } from '@core/learner/learnerModel';
-import { assembleEvidence } from '@core/evidence/assemble';
-import { DeterministicTaskGenerator } from '@core/generator/generator';
+import { createFeedbackPlanner } from '@core/feedback/planner';
+import { misconceptionRules } from '@content/misconceptions';
 import { deliveredFact, matchesRequestedFact } from '@core/generator/deliveredFact';
 import { herdForcedAboveLevel } from '@core/generator/herdGuard';
-import { rememberAnswer, sanitiseRecentAnswers } from '@core/generator/answerVariety';
-import { fitsSmallGroups, smallGroupsApply } from '@core/generator/generator';
-import { countingAtomForOneTimes, familyStates, isOneTimesFact, noteFirstTry, tablesOf } from '@core/curriculum/tableLadder';
+import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
+import { DeterministicTaskGenerator, fitsSmallGroups, smallGroupsApply } from '@core/generator/generator';
+import { countingAtomForOneTimes, isOneTimesFact, tablesOf } from '@core/curriculum/tableLadder';
 import { noteCareMorning, welcomeArrivals } from '@core/economy/arrivals';
-import { buildChores } from '@core/session/director';
+import { choresForResidents, createSessionDirector } from '@core/session/director';
 import { atoms, clusterOrder, probeAnchorAtomIds, tableSteps } from '@content/atoms';
 import { animalRegistry } from '@content/animals';
 import { arrivalQueue, companionCycle } from '@content/arrivals';
@@ -46,15 +46,16 @@ import { templates } from '@content/templates';
 import { currencies } from '@content/currencies';
 import { wholesalerItems } from '@content/wholesaler';
 import { catalogue } from '@content/strings';
-import { choreCanPose, choreMinigames, choreOwnsTemplate, newWorldSave, placeConceptAtom, placeHasOwnJobs, placeSpareAtom, spareBondFact } from '@app/game';
+import { choreCanPose, choreMinigames, choreOwnsTemplate, newWorldSave, placeCanPose, placeConceptAtom, placeHasOwnJobs, placeSpareAtom, spareBondFact } from '@app/game';
 import { templateServesAtom } from '@core/generator/authoring';
-import { learning } from '@tuning/index';
+import { feel, learning } from '@tuning/index';
 
 const P = 'p-sim';
 const WATCH = ['mult.concept.equal-groups', 'mult.concept.array', 'mult.concept.notation', 'div.concept.sharing', 'div.concept.grouping'];
 const T0 = Date.UTC(2026, 0, 5, 8, 0, 0);
 const ARRIVALS = { queue: arrivalQueue, companions: companionCycle };
-const SESSION_MINUTES = 22;
+const SESSION_MINUTES = feel.dayPhases.morningTargetMinutes + feel.dayPhases.gatesOpenTargetMinutes
+  + feel.dayPhases.settlementTargetMinutes + feel.dayPhases.spendSaveTargetMinutes;
 
 /** Right, wrong, right after a nudge, or "Not today" (recorded unscored, as the game does). */
 type Child = (atomId: string, codes: readonly string[]) => boolean | 'helped' | 'decline';
@@ -93,10 +94,13 @@ function simulate(child: Child, days: number): SimResult {
     atoms,
     schedulerState: (atomId) => [...items.values()].find((s) => s.atomId === atomId)?.masteryState ?? null,
   });
+  // Same profile and generation forks as the farm. The independent child
+  // seeds below choose the responses, never which question is offered.
+  const rng = createRng(hash32(P) ^ 0x5eed, 'session');
   const scheduler = createScheduler({
-    clock, rng: createRng('sim'), curriculum, tableSteps,
+    clock, rng, curriculum, tableSteps,
     data: { itemStates: () => [...items.values()], learnerState: () => learner },
-    // As the game: new items only from what today's chores can pose (N-63).
+    // As in the game, new items only from what today's chores can pose (N-63).
     canPoseNew: (atomId) => choreCanPose(atomId, todaysChores.map((c) => c.choreId)),
   });
   let todaysChores: GameDayState['chores'] = [];
@@ -109,6 +113,11 @@ function simulate(child: Child, days: number): SimResult {
     },
     'sim',
   );
+  const diagnosis = createDiagnosisEngine({ rules: misconceptionRules });
+  const planner = createFeedbackPlanner({
+    rules: misconceptionRules,
+    strategyIdsForAtom: atomId => atoms.find(a => a.id === atomId)?.strategyIds ?? [],
+  });
   let save: WorldSave = newWorldSave(P);
   const out: SimResult = {
     tableOpenedDay: new Map(), tableShownDay: new Map(), tableMetDay: new Map(), secureDay: new Map(), rightRate: 0, delivered: [], herdByDay: new Map(), oneTimesSeen: [], forcedAboveLevel: [], answers: [],
@@ -116,14 +125,20 @@ function simulate(child: Child, days: number): SimResult {
   let seq = 0;
   let scoredN = 0, rightN = 0;
 
-  const adhoc = (atomId: string, codes: string[] = []): TaskIntent => ({
-    cueItemId: `${atomId}#story`, atomId,
-    familyId: atoms.find((a) => a.id === atomId)?.factFamilyId ?? `fam.${atomId}`,
-    promptForm: 'story', targetRepresentation: 'pictorial', stage: learner.atoms[atomId]?.stage ?? 'M1',
-    purpose: 'choreRequired', schedulerReason: 'sim', selectionReasonCodes: ['choreRequired', ...codes],
-    predictedRecall: null, previousIntervalSeconds: null, contextNovelty: 'practised',
-    isBridgeItem: false, isDelayedCheck: false,
-  });
+  const adhoc = (atomId: string, codes: string[] = []): TaskIntent => {
+    const cueItemId = `${atomId}#story`;
+    const state = items.get(cueItemId);
+    return {
+      cueItemId, atomId,
+      familyId: atoms.find((a) => a.id === atomId)?.factFamilyId ?? `fam.${atomId}`,
+      promptForm: 'story', targetRepresentation: 'pictorial', stage: learner.atoms[atomId]?.stage ?? 'M1',
+      purpose: 'choreRequired', schedulerReason: 'embedded choreRequired moment', selectionReasonCodes: ['choreRequired', ...codes],
+      predictedRecall: state ? scheduler.predictRecall(state, clock.nowUtcMs()) : null,
+      previousIntervalSeconds: state?.lastScoredReviewAt
+        ? Math.round((clock.nowUtcMs() - state.lastScoredReviewAt) / 1000) : null,
+      contextNovelty: 'practised', isBridgeItem: false, isDelayedCheck: false,
+    };
+  };
 
   for (let d = 1; d <= days; d++) {
     clock.advance(T0 + (d - 1) * DAY_MS - clock.nowUtcMs());
@@ -132,12 +147,10 @@ function simulate(child: Child, days: number): SimResult {
     for (const a of save.animals) herd[a.speciesId] = (herd[a.speciesId] ?? 0) + 1;
     out.herdByDay.set(d, herd);
     const unlocked = animalRegistry.filter((def) => save.unlockedSpecies.includes(def.speciesId));
+    const director = createSessionDirector({ lastDayNumber: () => d - 1 });
     let day: GameDayState = {
-      dayNumber: d, phase: 'morning',
-      chores: buildChores(d, unlocked.map((def) => def.habitat), unlocked.filter((def) => def.care.producesEggs).map((def) => def.habitat),
-        Object.fromEntries(unlocked.flatMap((def) => def.care.jobs ? [[def.habitat, def.care.jobs]] : []))),
-      deferredCues: [], tableFacts: [],
-    } as unknown as GameDayState;
+      ...director.startDay(P, clock.localDate()), chores: choresForResidents(d, unlocked),
+    };
     todaysChores = day.chores;
     const plan = scheduler.buildSessionPlan(P, SESSION_MINUTES, clock.nowUtcMs());
     learner = { ...learner, overloadedSessions: plan.overloadedSessions };
@@ -145,19 +158,21 @@ function simulate(child: Child, days: number): SimResult {
     for (const t of ladder.open) if (!out.tableOpenedDay.has(t)) out.tableOpenedDay.set(t, d);
     for (const t of [...ladder.secured, ...ladder.known]) if (!out.tableShownDay.has(t)) out.tableShownDay.set(t, d);
 
-    for (const chore of day.chores) {
+    const jobs = [...day.chores];
+    for (const chore of jobs) {
       const now = clock.nowUtcMs();
       const choreId = chore.choreId;
       const world: WorldSnapshot = {
         animals: save.animals.map((a) => ({ speciesId: a.speciesId, name: a.name })),
-        unlockedSpecies: save.unlockedSpecies, supplies: {}, currencyCode: 'GBP', locationId: chore.habitat ?? null,
+        unlockedSpecies: save.unlockedSpecies, supplies: save.inventory.supplies, currencyCode: save.wallet.currencyCode, locationId: chore.habitat ?? null,
       };
       // The game's own generator request (generateFor in game.ts): the answer
       // memory (N-57) and small groups while only the tens are open (N-63).
       const firstStep = (scheduler.tableStatusFor(learner, [...items.values()])?.openSteps ?? 2) <= 1;
       const generate = (intent: TaskIntent): ValidatedTaskInstance => gen.generate({
         profileId: P, intent, scaffold: learnerModel.scaffoldFor(intent.atomId, learner), world,
-        recentContextFamilies: [], rng: createRng(`sim-${seq}-${intent.atomId}`), scenarioTag: choreId,
+        recentContextFamilies: learner.atoms[intent.atomId]?.recentContextFamilies ?? [],
+        rng: rng.fork(`gen-${seq}`), scenarioTag: choreId,
         recentAnswers: sanitiseRecentAnswers(learner.recentAnswers), smallGroups: firstStep,
       });
       // The game's own spare-job rule (N-57/N-61), with its answer memory.
@@ -177,15 +192,12 @@ function simulate(child: Child, days: number): SimResult {
       const opening = openingBonds && (day.tableFacts?.length ?? 0) < 3 ? choosePracticeFact('bonds-10', items, now, day.tableFacts ?? []) : null;
       let intent = placeHasOwnJobs(chore.habitat) ? (opening ? adhoc(opening, ['OPENING_BONDS']) : adhoc(spare()))
         : practice ? adhoc(practice, ['OPENING_BONDS'])
-        : scheduler.nextTaskIntent(plan, day) ?? adhoc(spare());
-      let inst: ValidatedTaskInstance;
+        : scheduler.nextTaskIntent(plan, day, (id) => placeCanPose(id, choreId)) ?? adhoc(spare());
+      let inst: ValidatedTaskInstance | null = null;
       try {
         inst = generate(intent);
-      } catch {
-        intent = adhoc(spare());
-        inst = generate(intent);
-      }
-      if (!choreMinigames(choreId).includes(String(inst.minigameId)) || !choreOwnsTemplate(inst.templateId, choreId) || !servesAsked(inst, intent)) {
+      } catch { /* Try a spare below, as on the board. */ }
+      if (!inst || !choreMinigames(choreId).includes(String(inst.minigameId)) || !choreOwnsTemplate(inst.templateId, choreId) || !servesAsked(inst, intent)) {
         const s = spare();
         intent = adhoc(intent.atomId === s ? placeConceptAtom(chore.habitat, choreId) : s);
         inst = generate(intent);
@@ -198,22 +210,56 @@ function simulate(child: Child, days: number): SimResult {
       if (forced(inst, intent)) {
         for (const atomId of new Set([spare(), spareBondFact({ ...spareCtx(), usedToday: [] })])) {
           const other = adhoc(atomId);
-          const task = generate(other);
-          if (forced(task, other) || !choreOwnsTemplate(task.templateId, choreId) || !servesAsked(task, other)) continue;
+          let task: ValidatedTaskInstance;
+          try { task = generate(other); } catch { continue; }
+          if (!choreMinigames(choreId).includes(String(task.minigameId)) || forced(task, other) || !choreOwnsTemplate(task.templateId, choreId) || !servesAsked(task, other)) continue;
           intent = other; inst = task; break;
         }
         if (forced(inst, intent)) out.forcedAboveLevel.push(`${d}:${inst.canonicalExpression}\n`);
       }
 
-      // recordActivity's attribution: one animal → counting; else the delivered fact.
       const delivered = deliveredFact(inst, intent.atomId);
-      let credited = true;
-      if (delivered && isOneTimesFact(delivered) && /^(mult|div)\./.test(intent.atomId)) {
-        const counting = countingAtomForOneTimes(delivered);
-        if (counting) intent = adhoc(counting, ['ONE_ANIMAL_COUNTING']); else credited = false;
-      } else if (!matchesRequestedFact(inst, intent.atomId)) {
-        if (delivered && atoms.some((a) => a.id === delivered)) intent = adhoc(delivered, ['DELIVERED_FACT']);
-        else credited = false;
+      const seen = delivered && isOneTimesFact(delivered) && /^(mult|div)\./.test(intent.atomId)
+        ? countingAtomForOneTimes(delivered) ?? intent.atomId
+        : intent.atomId;
+      const answer = child(seen, intent.selectionReasonCodes);
+      const declined = answer === 'decline';
+      const helped = answer === 'helped';
+      const correct = answer === true;
+      const result: ActivityResult = {
+        taskInstanceId: inst.instanceId, minigameId: inst.minigameId,
+        firstResponse: declined ? null : correct ? inst.canonicalAnswer : -1,
+        finalResponse: declined ? null : correct || helped ? inst.canonicalAnswer : -1,
+        mathematicallyCorrect: correct || helped, selfCorrected: false, independentlyCorrect: correct, assistLevel: helped ? 1 : 0, hints: [],
+        errorCodes: [], misconceptionCode: null, repaired: false, workedSolutionShown: false, randomSearch: false,
+        representationRevealCount: 0,
+        latency: { decisionMs: 2600, executionMs: 900, excludedMs: 0, interactionDemand: inst.interactionDemand,
+          renderReadyAt: 0, firstActionAt: 2600, submittedAt: 3500, interrupted: false, backgroundMs: 0 },
+        misdropCount: 0, undoCount: 0, instructionReplays: 0, dragCancellations: 0, nearMissCount: 0,
+        inputModesUsed: ['tapToPlace'], strategyObservations: [], stateSnapshots: [],
+        usedManipulative: correct && /manipulative/.test(inst.representation),
+        completionState: declined ? 'declined' : 'completed',
+      };
+      // Use the live assessment path, including delivered-fact credit,
+      // teaching mode, answer memory, stage changes and follow-ups.
+      const askedIntent = intent;
+      const assessed = assessActivity({
+        instance: inst, result, intent, scored: !declined, clock, learner, learnerModel, diagnosis, scheduler, itemStates: items,
+        session: { profileId: P, sessionId: `s-${d}`, seq: seq++, gameDay: d, dayPhase: 'morning', appVersion: 'sim', contentVersion: 'sim' },
+        adaptationReasonsActive: [], adhocIntent: id => adhoc(id),
+      });
+      const { record, nextItem, dx } = assessed;
+      intent = assessed.intent;
+      learner = assessed.learner;
+      if (nextItem) items.set(intent.cueItemId, nextItem);
+      if (record.response.scored) { scoredN++; if (correct) rightN++; }
+      if (assessed.delayedFollowUp) scheduler.requestFollowUp({ kind: 'delayedTransfer', atomId: intent.atomId });
+      day = director.onActivityResolved(day, record);
+      if (dx) {
+        const def = atoms.find(a => a.id === intent.atomId);
+        const tier = learnerModel.masteryTier(def?.skillTags?.[0] ?? def?.domain ?? 'general', learner);
+        if (dx.probeRequest) scheduler.requestProbe(dx.probeRequest);
+        for (const follow of planner.plan(result, dx, tier, assessed.instance).followUps) scheduler.requestFollowUp(follow);
       }
       if (/^(mult|div)\.fact\./.test(intent.atomId)) {
         out.delivered.push(intent.atomId);
@@ -222,76 +268,25 @@ function simulate(child: Child, days: number): SimResult {
         if (isOneTimesFact(intent.atomId)) out.oneTimesSeen.push(`${d}:${intent.atomId}`);
       }
       out.answers.push({ day: d, atomId: intent.atomId, templateId: inst.templateId, answer: inst.canonicalAnswer, why: intent.selectionReasonCodes.filter((c) => c !== 'choreRequired').join('+') || intent.purpose, expression: inst.canonicalExpression, firstStep });
-      const answer = child(intent.atomId, intent.selectionReasonCodes);
-      // recordActivity: the answer joins the variety memory (N-57).
-      learner = { ...learner, recentAnswers: rememberAnswer(learner.recentAnswers, inst.canonicalAnswer) };
-      const declined = answer === 'decline';
-      const helped = answer === 'helped';
-      const correct = answer === true;
-      const result: ActivityResult = {
-        taskInstanceId: inst.instanceId, minigameId: inst.minigameId,
-        firstResponse: correct ? inst.canonicalAnswer : -1, finalResponse: correct || helped ? inst.canonicalAnswer : -1,
-        mathematicallyCorrect: correct || helped, selfCorrected: false, independentlyCorrect: correct, assistLevel: helped ? 1 : 0, hints: [],
-        errorCodes: [], misconceptionCode: null, repaired: false, workedSolutionShown: false, randomSearch: false,
-        representationRevealCount: 0,
-        latency: { decisionMs: 2600, executionMs: 900, excludedMs: 0, interactionDemand: inst.interactionDemand,
-          renderReadyAt: 0, firstActionAt: 2600, submittedAt: 3500, interrupted: false, backgroundMs: 0 },
-        misdropCount: 0, undoCount: 0, instructionReplays: 0, dragCancellations: 0, nearMissCount: 0,
-        inputModesUsed: ['tapToPlace'], strategyObservations: [], stateSnapshots: [],
-        usedManipulative: correct && /manipulative/.test(String((inst as unknown as { representation?: string }).representation)),
-        completionState: declined ? 'declined' : 'completed',
-      };
-      if (credited) {
-        const scored = !declined && !intent.selectionReasonCodes.includes('TEACHING_MODE');
-        if (scored) { scoredN++; if (correct) rightN++; }
-        const prev = items.get(intent.cueItemId) ?? initItemState({
-          profileId: P, cueItemId: intent.cueItemId, familyId: intent.familyId, atomId: intent.atomId,
-          difficultyDefault: atoms.find((a) => a.id === intent.atomId)?.difficultyDefault ?? 0.3,
-        });
-        const record = assembleEvidence({
-          instance: { ...inst, intent }, result, intent, diagnosis: null, stateBefore: [], stateAfter: [],
-          adaptation: { presentationModesOffered: ['text'], presentationModesUsed: [], inputMode: 'tapToPlace',
-            adaptationReasonsActive: [], accessDiscountApplied: 0, childRelativeLatencyZ: null },
-          session: { profileId: P, sessionId: `s-${d}`, seq: seq++, gameDay: d, dayPhase: 'morning', appVersion: 'sim', contentVersion: 'sim' },
-          clock, scaffoldLevel: learnerModel.scaffoldFor(intent.atomId, learner), scaffolds: null, scored,
-        });
-        const familyBefore = familyStates(intent.atomId, states());
-        const next = scheduler.applyOutcome(prev, record);
-        // The stage engine, as recordActivity runs it: concreteness fading.
-        const stageBefore = learner.atoms[intent.atomId]?.stage ?? intent.stage;
-        let stageAfter = stageBefore;
-        let stageTrials = learner.atoms[intent.atomId]?.stageTrials ?? [];
-        if (record.response.scored && !declined) {
-          stageTrials = [...stageTrials, {
-            stage: stageBefore, correct: correct || helped, assistLevel: helped ? 1 : 0, workedSolutionShown: false, randomSearch: false,
-            misconceptionCode: null, activeResponseMs: 3500,
-            isBridgeItem: intent.isBridgeItem || (result.usedManipulative && ['M0', 'M1', 'R0'].includes(stageBefore)),
-            contextFamily: inst.contextFamily, transferDistance: record.task.transferDistance, sessionId: `s-${d}`,
-          }].slice(-learning.manipulatives.stageTrialHistoryCap);
-          const decision = decideStage(stageBefore, stageTrials, learner.latencyBaselines[inst.interactionDemand]?.ewmaMs ?? null);
-          if (decision.kind === 'advance') {
-            stageAfter = decision.to; stageTrials = [];
-            scheduler.requestFollowUp({ kind: 'delayedTransfer', atomId: intent.atomId });
-          } else if (decision.kind === 'restore' && decision.supports.includes('stageRegression')) {
-            const back = previousStage(stageBefore);
-            if (back) { stageAfter = back; stageTrials = []; }
-          }
+      if (declined) {
+        // A declined probe is unscored. The chore still needs doing, so
+        // the keeper returns to it after the other pens.
+        if (record.response.scored) throw new Error('A declined chore was scored');
+        if (jobs.length - day.chores.length >= learning.tables.probesPerSession + learning.learner.maxStretchProbesPerSession) {
+          throw new Error('Exceeded the daily probe limit');
         }
-        items.set(intent.cueItemId, next);
-        learner = learnerModel.processEvidence({ ...record, stateAfter: [{
-          atomId: intent.atomId, cueItemId: intent.cueItemId, stabilityDays: next.stabilityDays, difficulty: next.difficulty,
-          masteryState: next.masteryState, channelMeans: {}, stage: stageAfter, supportLevel: 0 }] }, learner);
-        const la = learner.atoms[intent.atomId];
-        if (la) learner = { ...learner, atoms: { ...learner.atoms, [intent.atomId]: { ...la, stage: stageAfter, stageTrials } } };
-        learner = noteFirstTry(learner, intent.atomId, familyBefore, scored && correct);
+        jobs.push(chore);
+        clock.advance(90_000);
+        continue;
       }
       day = {
         ...day,
-        ...(intent.selectionReasonCodes.includes('OPENING_BONDS') ? { tableFacts: [...(day.tableFacts ?? []), intent.atomId] } : {}),
-        chores: day.chores.map((c) => (c === chore ? { ...c, status: 'done' } : c)),
+        ...(askedIntent.selectionReasonCodes.includes('OPENING_BONDS') && matchesRequestedFact(inst, askedIntent.atomId) ? { tableFacts: [...(day.tableFacts ?? []), askedIntent.atomId] } : {}),
+        chores: day.chores.map((c) => (c.habitat === chore.habitat && c.choreId === chore.choreId ? { ...c, status: 'done' } : c)),
       };
       clock.advance(90_000);
     }
+    if (day.chores.some(c => c.status !== 'done')) throw new Error('Unfinished care');
     // Every pen job done: a morning of care (N-63). The value box is not
     // modelled, so nothing is settled; arrivals must not need it.
     save = noteCareMorning(save, day, `sim-day-${d}`);
@@ -342,10 +337,15 @@ const stepDays = (r: SimResult) => tableSteps.map((step) => Math.min(...step.map
  * Replayed seeds per kind of child (N-63, N-70: pace is judged across seeds,
  * not on one). The suite replays 8 of each; `npm run test:pace` replays 16
  * under the same rules (110 to 160 s, too slow for every run). `SIM_SEEDS` runs
- * any number; `SIM_REPORT` writes the pace table to a file.
+ * any number. `SIM_SEED_OFFSET` starts at a later seed to check a separate
+ * set of histories. `SIM_REPORT` writes the pace table to a file.
  */
 const SEEDS = Number(process.env.SIM_SEEDS ?? 8);
-const seedName = (kind: string, i: number) => (i === 0 ? kind : `${kind}-${i}`);
+const OFFSET = Number(process.env.SIM_SEED_OFFSET ?? 0);
+if (!Number.isSafeInteger(SEEDS) || SEEDS < 1 || !Number.isSafeInteger(OFFSET) || OFFSET < 0) {
+  throw new Error('SIM_SEEDS must be a positive integer and SIM_SEED_OFFSET a non-negative integer');
+}
+const seedName = (kind: string, i: number) => (i + OFFSET === 0 ? kind : `${kind}-${i + OFFSET}`);
 
 describe('progression slice 1 — simulated children', () => {
   const perfect = simulate(() => true, 70);
@@ -374,7 +374,7 @@ describe('progression slice 1 — simulated children', () => {
    * not the pacing. For each kind of child: every ladder step has a median of
    * at most 21 days and a 90th percentile of at most 40; no step on any seed
    * takes more than 60 (never stuck); the first ordinary new tens fact arrives
-   * by a median of day 12, 90th percentile day 16.
+   * by a median of day 12, 90th percentile day 18.
    */
   // tensP90 is 18, not 16, and the tens-shown day is judged across seeds, not
   // per seed: the brooder adds two bonds-to-10 jobs every morning by design

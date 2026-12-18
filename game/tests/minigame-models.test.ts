@@ -304,6 +304,8 @@ describe('group-making model', () => {
     expect(cls.correct).toBe(true);
     expect(cls.producedValue).toBe(3);
     expect(model.poolCount()).toBe(2); // remainder visible in the pool
+    expect(model.classifyCommit('total').producedValue).toBe(12);
+    expect(model.classifyCommit('remainder').producedValue).toBe(2);
   });
 
   it('emits GROUP_SIZE_WRONG when a partial crate is committed', () => {
@@ -371,6 +373,17 @@ describe('group-making model', () => {
       const cls = model.classifyCommit();
       expect(cls.correct).toBe(true);
       expect(cls.producedValue).toBe(3);
+    });
+
+    it('leaves the stated remainder behind when a crate has already been started', () => {
+      const model = new GroupMakingModel({
+        total:14, groupSize:3, expectedGroups:4, expectedLeftover:2, allowRemainder:true,
+      });
+      model.placeInCrate(0, 0);
+      expect(model.classifyCommit('remainder')).toMatchObject({correct:false, producedValue:null});
+      applyDirectAnswerGrouping(model, 2, 'remainder');
+      expect(model.classifyCommit('remainder')).toMatchObject({correct:true, producedValue:2});
+      expect(model.poolPieces()).toEqual([12,13]);
     });
 
     it('group count unknown: the stated number means CRATES — the answer the question asked for', () => {

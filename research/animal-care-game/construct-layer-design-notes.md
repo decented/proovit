@@ -1,9 +1,8 @@
-# The construct layer (G-1) — design notes, banked
+# The construct layer (G-1) — design history
 
-**Status:** design input, deliberately shelved. Produced 6 August 2026 from a
-full survey of the shipped code (`game/` at commit `2a13646`), then parked on
-purpose — see "Why this is shelved" below. File:line references are pinned to
-that commit and will drift; the *shape* of the findings will not.
+**Implemented on 18 December 2026.** The generator now has separate [relations](../../game/src/core/generator/relations.ts), [farm adapter](../../game/src/core/generator/farmAdapter.ts) and [mission binding](../../game/src/core/generator/constructs.ts). Original template ids and question hashes survive. See N-96 in [the decision log](../../game/docs/decisions.md).
+
+The following is the original 6 August survey of `2a13646`. Its estimates, sequencing proposal and references describe that historical snapshot. The [current roadmap](../vision-and-roadmap.md#6-the-roadmap) supersedes its scheduling advice.
 
 **What this is:** everything a future implementer needs to start the G-1 work
 ("task content generates from world-independent templates") without repeating

@@ -21,6 +21,26 @@ Six is the target because it provides broad thematic coverage while remaining a 
 
 ---
 
+## Engineering decision of 18 December 2026
+
+The [live roadmap](../vision-and-roadmap.md#6-the-roadmap) separates engineering acceptance from optional research. The project proceeds using automated history checks, real browser interactions, offline reload, accessibility checks and review of each world's maths and mechanics. Household observations, classroom use and physical Chromebook and Android tests remain unverified. No participant quota or device trial gates implementation.
+
+### Local implementation
+
+All six phases below now have playable software. Phase 1 here corresponds to Phase 0 of the [live roadmap](../vision-and-roadmap.md#6-the-roadmap). [Little Acres](../../game/src/app/game.ts) has a full 3D farm day. The [world registry](../../game/src/worlds/index.ts) adds 22 illustrated projects, accessible immediately from the same keeper screen.
+
+| Destination | Projects and lasting changes |
+|---|---|
+| Starbase | Four instruments for fuel, solar power, air and rover loads. A half-wired circuit survives a reload. |
+| Dragon Academy | Four habitats, creature growth, potion and rune work and a companion journal. |
+| Railway Island | Four jobs with a connected network, routes, freight, passenger loads and saved shortcuts. |
+| Dinosaur Expedition | Six expedition jobs with a field guide, fossil classification, reconstruction and measuring from a chosen starting point. |
+| Monster Hotel | Four hotel jobs with guest requests, room allocation, food, laundry and a party. |
+
+The [shared assessment](../../game/src/app/assess.ts) uses one learning history. [Paired examples](../../game/src/core/evidence/transfer.ts) check the original quantities, unknown, relationship and physical actions. A correct answer given soon afterwards is still recent practice. Independent in-game use after a gap is a separate observation. Neither establishes learning outside the game.
+
+[Hands-on browser check](../../game/scripts/playtest-boards.mjs) · [Offline return and reports](../../game/scripts/playtest-worlds.mjs) · [What was verified](../../game/docs/roadmap-verification.md)
+
 ## The six-world set
 
 | World | Core fantasy | Principal appeal | Example mathematical actions |
@@ -127,15 +147,7 @@ Create one genuinely enjoyable, complete world that proves the educational and g
 
 ### Exit criteria
 
-Do not begin full production on World 2 until:
-
-- children voluntarily re-enter the farm activities;
-- mathematical actions feel like part of the game;
-- the learner model receives sufficiently clean evidence;
-- the game runs acceptably on low-end Chromebooks and Android tablets;
-- task content can be generated from world-independent templates;
-- core accessibility alternatives are working;
-- retention and transfer can be measured independently of in-game success.
+The farm must provide validated world-independent questions, accurate first-attempt and support records, accessible alternatives, saved return and independent indicators for retention and transfer. Exercise these in the next world. Record voluntary return, how children experience the maths and physical-device performance separately when evidence exists.
 
 ---
 
@@ -167,7 +179,7 @@ Starbase should be deliberately different from Little Acres in tone, movement, o
 
 ### Exit criteria
 
-Proceed only when the second world feels like a different game fantasy while remaining part of the same product.
+Verify different playable actions, their consequences and a round trip with the same learner before relying on this architecture for the remaining worlds. Child preference is an open research question.
 
 ---
 
@@ -310,11 +322,11 @@ A world should not be created merely because its visual theme is attractive.
 
 To preserve quality:
 
-- complete worlds sequentially rather than producing six shallow prototypes;
+- review each destination against its own play requirements and the shared regression suite;
 - reuse learning systems, not identical interactions;
 - share technical infrastructure, but give every world its own interaction language;
 - maintain consistent accessibility and performance standards;
-- test each world independently with its likely audience;
+- record any future audience observations separately for each world;
 - avoid tying the commercial or educational model to endless world releases.
 
 ---
@@ -325,7 +337,7 @@ To preserve quality:
 
 - Little Acres as the complete flagship experience.
 - Architecture prepared for multiple worlds.
-- Starbase teaser or small prototype may be visible, but not promised until the farm formula is proven.
+- The existing farm shortcut remains available from the start.
 
 ## Platform proof release
 

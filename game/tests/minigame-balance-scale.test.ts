@@ -64,6 +64,23 @@ describe('BalanceScaleModel — compare mode', () => {
     expect(model.classifyCommit().correct).toBe(false);
   });
 
+  it.each([[5,3], [4,4], [2,6]])('matching off %i and %i preserves the answer and can be undone', (leftCount, rightCount) => {
+    const model = new BalanceScaleModel({ mode:'compare', leftCount, rightCount });
+    const expected = model.trueRelation();
+    const pairs = Math.min(leftCount, rightCount);
+    for (let i = 0; i < pairs; i++) expect(model.takePair().accepted).toBe(true);
+    expect(model.takePair().accepted).toBe(false);
+    expect(model.undo()).toBe(true);
+    expect(model.leftLoad()).toBe(leftCount - pairs + 1);
+    expect(model.rightLoad()).toBe(rightCount - pairs + 1);
+    const restored = BalanceScaleModel.restore(model.serialize());
+    expect(restored.takePair().accepted).toBe(true);
+    expect(restored.leftLoad()).toBe(leftCount - pairs);
+    expect(restored.rightLoad()).toBe(rightCount - pairs);
+    restored.pickSide(expected);
+    expect(restored.classifyCommit()).toMatchObject({ correct:true, snapshot:{leftCount,rightCount,paired:pairs} });
+  });
+
   it('addBag/removeBag are no-ops in compare mode', () => {
     const model = new BalanceScaleModel({ mode: 'compare', leftCount: 9, rightCount: 5 });
     expect(model.addBag().accepted).toBe(false);

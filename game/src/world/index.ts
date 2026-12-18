@@ -1,4 +1,3 @@
-import type { EggStallProject } from '@core/types'
 /**
  * The world layer's public face — `createWorld()` returns an implementation
  * of the frozen `WorldApi` contract (src/world/contract.ts). The world
@@ -11,7 +10,7 @@ import type { EggStallProject } from '@core/types'
  */
 
 import * as THREE from 'three'
-import type { DayPhase } from '@core/types'
+import type { DayPhase, EggStallProject, PlacedItem } from '@core/types'
 import { feel } from '@tuning/index'
 import { AnimalsSystem, spiritsFor } from './animals'
 import { ChickBrood } from './brood'
@@ -19,13 +18,14 @@ import { motherHenOf } from '@content/animals'
 import { CameraRig } from './camera'
 import type { AnimalView, InteractableId, Vec2, WorldApi, WorldEvents } from './contract'
 import { EmoteSystem } from './emotes'
+import { FarmView, type FarmEditView } from './farmView'
 import { GuideSystem } from './guide'
 import { InputSystem } from './input'
 import { InteractablesSystem } from './interactables'
 import { KeeperSystem } from './keeper'
 import {
-  GROUND_HALF,
   brooderLayout,
+  clampKeeper,
   decorationObstacles,
   decorationSlots,
   eggStallObstacles,
@@ -33,13 +33,14 @@ import {
   holdingBenches,
   hutchObstacles,
   insideHabitat,
+  itemProblem,
   landmarks,
-  pathObstacles,
   staticObstacles,
   type ObstacleCircle,
   type Pt,
 } from './layout'
-import { buildDecoration } from './models/decorations'
+import type { PicnicProject } from '@core/session/picnic'
+import { picnicModel, picnicObstacles, picnicRadius, picnicSpot } from './picnic'
 import { FarmRadio } from './radio'
 import { disposeMaterials, mat, P } from './palette'
 import { disposePartGeometries } from './models/parts'
@@ -48,6 +49,7 @@ import { PathSweep } from './pathSweep'
 import { NameTags } from './nameTags'
 import { PettingScene, type PettingView } from './pettingScene'
 import { RendererCore } from './renderer'
+import type { QualityPolicy } from './qualityPolicy'
 import { buildFarmScene, type FarmScene } from './scene'
 import { dist, isStandable, standingSpotNear } from './steering'
 import { VisitorsSystem } from './visitors'
@@ -60,6 +62,8 @@ import type { GridStage } from './stage/gridStage'
 import type { ChoreRoom, RoomStyle } from './stage/roomScene'
 import type { LiveChoreStage } from './stage/index'
 
+export type { FarmEditView, FarmEditPreview } from './farmView'
+
 export interface SweepView {
   path: PathSweep
   bounds(): DOMRect
@@ -71,6 +75,8 @@ export interface SweepView {
 
 export interface WorldExtras {
   setFarmPlan(plan: FarmPlan): void
+  /** Pause play and frame the farm for the layout HUD. */
+  beginFarmEdit(): FarmEditView
   setPathLitter(litter: readonly import('./pathSweep').ScrapId[]): void
   openPathSweep(): SweepView | null
   /**
@@ -91,6 +97,7 @@ export interface WorldExtras {
    * Idempotent — the orchestrator calls it from every world sync.
    */
   setEggStall(project?: EggStallProject): void
+  setPicnic(project?: PicnicProject): void
   setExpansionBuilt(built: boolean): void
   /** The farm radio (N-84): shown once the day's jobs are done. Idempotent. */
   setRadioVisible(visible: boolean): void
@@ -109,18 +116,9 @@ export interface WorldExtras {
   /** How the child chose the keeper to look (ids from `core/keeperLook`); takes effect at once. */
   setKeeperLook(look: unknown): void
   /** Render the freely placed items and make each one interactable. */
-  setPlacedItems(
-    items: readonly { instanceId: string; itemId: string; x: number; z: number; rot: number }[],
-  ): void
-  /** Enter placement mode (ghost + validity ring). See events.onPlacementTap. */
-  beginPlacement(itemId: string, ignoreInstanceId?: string, startRot?: number): boolean
-  /** The last-tapped spot, its facing, and whether the item can stand there. */
-  placementSelection(): { x: number; z: number; rot: number; valid: boolean } | null
-  /** Turn the ghost an eighth-turn per press. */
-  rotatePlacement(deltaRad?: number): void
-  endPlacement(): void
+  setPlacedItems(items: readonly PlacedItem[]): void
   /** A free valid spot near the green (fallback home for unplaced items). */
-  findFreeSpot(): { x: number; z: number } | null
+  findFreeSpot(itemId?: string, rot?: number, instanceId?: string): Pt | null
   /**
    * Step into a dedicated chore room: its own scene, its own fixed camera, its
    * own backdrop. The farm stops rendering while it is open, so chore props
@@ -173,33 +171,41 @@ class World implements WorldApi {
   events: Partial<WorldEvents> = {}
   soundHook: ((patchId: string) => void) | null = null
 
-  private qualityPolicy: { tier: 'high' | 'low'; probing: boolean } | null = null
+  private qualityPolicy: QualityPolicy | null = null
   private core: RendererCore | null = null
   private plan = fullFarm
+  private farmEdit: FarmView | null = null
 
-  /** Only a new home changes the ground, fences and path network. Rebuild
-   * those together between jobs, keeping the renderer and its canvas. */
+  /** The ground painting, fences and paths all depend on the plan. Keep
+   * both cameras, the renderer and the day's arrivals across rebuilds. */
   setFarmPlan(plan: FarmPlan): void {
     this.plan = plan
     const core = this.core
     const host = core?.canvas.parentElement
     if (!core || !host) return
     const keeper = this.keeper?.position
-    const guide = this.guide?.position()
-    this.releaseFarm()
-    this.buildFarm(host, core)
-    if (keeper && this.keeper && isStandable(keeper, this.obstacles)) {
-      this.keeper.restorePosition(keeper)
-    }
-    if (guide) void this.guide?.walkToPoint(guide)
-    this.setOverlayActive(this.overlayActive)
+    const guide = this.guideEditStart ?? this.guide?.position()
+    const guideVisible = this.guide?.group.visible
+    const visitors = this.visitors
+    const camera = this.cameraRig
+    this.releaseFarm(true)
+    this.buildFarm(host, core, camera ?? undefined, guide)
+    if (keeper) this.restoreKeeper(keeper)
+    if (guideVisible === false) this.setGuideVisible(false)
+    // If Pip was already waiting at a gate, it may now be elsewhere.
+    if (this.guideWalk?.arrived) void this.takeGuideTo(this.guideWalk.target)
+    if (visitors) this.visitors?.resumeFrom(visitors, plan)
   }
   private farm: FarmScene | null = null
+  private picnic: THREE.Mesh | null = null
+  private picnicKey = ''
   private cameraRig: CameraRig | null = null
   private keeper: KeeperSystem | null = null
   /** Chosen before the keeper stands in the farm. */
   private keeperLook: unknown = undefined
   private guide: GuideSystem | null = null
+  private guideEditStart: Pt | null = null
+  private guideWalk: { target: InteractableId | 'home'; arrived: boolean } | null = null
   private animals: AnimalsSystem | null = null
   /** The brooder's chicks, drawn together and never tapped (progression slice 2). */
   private brood: ChickBrood | null = null
@@ -233,21 +239,10 @@ class World implements WorldApi {
   private tapMarker: THREE.Mesh | null = null
   private tapMarkerAge = Infinity
 
-  // Free placement (buy → place anywhere → pick up and move)
+  // Decorations contribute to the live steering obstacles.
   private staticObstacleCount = 0
-  private placementIgnoreInstanceId: string | null = null
   private slotDecorations: Record<string, string> = {}
-  private placedItems: readonly { instanceId: string; itemId: string; x: number; z: number; rot: number }[] = []
-  private placement: {
-    itemId: string
-    ghost: THREE.Group
-    ring: THREE.Mesh
-    ringOk: THREE.Material
-    ringNo: THREE.Material
-    pos: Pt | null
-    valid: boolean
-    rot: number
-  } | null = null
+  private placedItems: readonly PlacedItem[] = []
 
   // -------------------------------------------------------------------------
   // Lifecycle
@@ -255,18 +250,15 @@ class World implements WorldApi {
 
   mount(host: HTMLElement): void {
     if (this.core) return
-    const core = new RendererCore(host)
-    // Apply any policy set before mount (G-4): a device that already proved
-    // it belongs on the low tier — or a household that chose Simple — never
-    // renders a single heavyweight frame.
-    if (this.qualityPolicy) core.setQualityPolicy(this.qualityPolicy.tier, this.qualityPolicy.probing)
+    const core = new RendererCore(host, this.qualityPolicy)
+    // Keep the running renderer reachable for destroy() if scene setup fails.
+    this.core = core
     this.buildFarm(host, core)
   }
 
-  private buildFarm(host: HTMLElement, core: RendererCore): void {
-    const farm = buildFarmScene(this.plan)
+  private buildFarm(host: HTMLElement, core: RendererCore, cameraRig = new CameraRig(), guideAt?: Pt): void {
+    const farm = buildFarmScene(this.plan, core.qualityTier)
     this.pathSweep = new PathSweep(farm.scene)
-    const cameraRig = new CameraRig()
     const emotes = new EmoteSystem()
     farm.scene.add(emotes.group)
 
@@ -277,12 +269,14 @@ class World implements WorldApi {
     this.obstacles = obstacles
     this.staticObstacleCount = obstacles.length
     const keeper = new KeeperSystem(farm.scene, obstacles, this.keeperLook, this.plan)
-    const guide = new GuideSystem(farm.scene, landmarks.guideSpawn, this.plan)
+    const guideSpot = guideAt && isStandable(guideAt, obstacles) && !this.plan.fenced.some(h => insideHabitat(h, guideAt))
+      ? guideAt : landmarks.guideSpawn
+    const guide = new GuideSystem(farm.scene, guideSpot, this.plan, obstacles)
     const animals = new AnimalsSystem(farm.scene, emotes, this.plan)
     animals.soundHook = (p) => this.soundHook?.(p)
     // The same live list: whatever stands inside a pen is solid to its animals too (N-83).
     animals.setScenery(obstacles)
-    const brood = new ChickBrood(this.plan.dz)
+    const brood = new ChickBrood(this.plan.dz, this.plan.dx)
     brood.soundHook = (p) => this.soundHook?.(p)
     farm.scene.add(brood.mesh)
     const visitors = new VisitorsSystem(farm.scene, emotes)
@@ -329,14 +323,22 @@ class World implements WorldApi {
     this.tapMarker = marker
 
     core.update = (dt) => this.update(dt)
+    if (this.events.onFrameInterval) {
+      core.onFrameInterval = (ms, tier) => {
+        const scene = this.room ? 'room' : visitors.presentCount ? 'visitors' : 'farm'
+        this.events.onFrameInterval?.(scene, tier, ms)
+      }
+    }
     // While a chore room is open the farm stops rendering entirely: you have
     // stepped into a space, not had props dropped into the field of view.
-    core.render = () =>
-      this.room
-        ? core.renderer.render(this.room.scene, this.room.camera)
-        : core.renderer.render(farm.scene, cameraRig.camera)
+    core.render = () => {
+      if (this.room) core.renderer.render(this.room.scene, this.room.camera)
+      else if (this.farmEdit) this.farmEdit.render(core.renderer)
+      else core.renderer.render(farm.scene, cameraRig.camera)
+    }
     core.onResize = (w, h) => {
       cameraRig.setViewport(w, h)
+      this.farmEdit?.reframe()
       this.room?.resize(w, h)
       // A tablet turned on its side changes which field of view is the narrow
       // one, so the props may need to wrap differently.
@@ -344,14 +346,14 @@ class World implements WorldApi {
       this.grid?.frameToRoom()
     }
     core.onTierChanged = (tier) => {
+      this.qualityPolicy = { tier, probing: false }
       applyFarmTier(farm, tier)
       this.events.onQualityTierChanged?.(tier)
     }
-    if (this.qualityPolicy) applyFarmTier(farm, this.qualityPolicy.tier)
+    applyFarmTier(farm, core.qualityTier)
     const { w, h } = core.viewport
     cameraRig.setViewport(w, h)
 
-    this.core = core
     this.farm = farm
     this.cameraRig = cameraRig
     this.keeper = keeper
@@ -372,15 +374,21 @@ class World implements WorldApi {
     if (this.pendingAnimals.length) this.setAnimals(this.pendingAnimals)
     this.radio = new FarmRadio(farm.scene)
     this.setRadioVisible(this.radioShown)
+    if (this.placedItems.length) this.setPlacedItems(this.placedItems)
+    this.farmEdit?.attach(farm, this.plan)
+    this.setOverlayActive(this.overlayActive)
   }
 
   destroy(): void {
+    this.guideWalk = null
+    this.farmEdit?.close()
     this.releaseFarm()
     this.core?.dispose()
     this.core = null
   }
 
-  private releaseFarm(): void {
+  private releaseFarm(preserveVisitors = false): void {
+    this.farmEdit?.detach()
     this.radio?.dispose()
     this.radio = null
     this.petting?.close()
@@ -398,8 +406,12 @@ class World implements WorldApi {
     this.animals?.dispose()
     this.brood?.dispose()
     this.brood = null
-    this.visitors?.dispose()
+    this.visitors?.dispose(preserveVisitors)
     this.emotes?.dispose()
+    this.picnic?.geometry.dispose()
+    this.picnic?.removeFromParent()
+    this.picnic = null
+    this.picnicKey = ''
     this.farm?.dispose()
     disposeMaterials()
     disposePartGeometries()
@@ -479,7 +491,8 @@ class World implements WorldApi {
     // Animal interactables follow their animals
     // (registered objects are the rigs themselves, so nothing to sync here.)
 
-    this.interactables?.update(this.keeper.position)
+    const stop = this.guideWalk?.target
+    this.interactables?.update(this.keeper.position, stop === 'home' ? undefined : stop)
 
     this.stage?.tick(dt)
     this.grid?.tick(dt)
@@ -594,11 +607,7 @@ class World implements WorldApi {
   }
 
   private handleGroundTap(point: THREE.Vector3): void {
-    if (this.placement) {
-      this.notePlacementTap({ x: point.x, z: point.z })
-      return
-    }
-    if (!this.keeper || this.overlayActive || this.stage || this.grid) return
+    if (!this.keeper || this.overlayActive || this.farmEdit || this.stage || this.grid) return
     if (this.tapMarker) {
       this.tapMarker.position.set(point.x, 0.14, point.z)
       this.tapMarker.scale.setScalar(1)
@@ -617,7 +626,7 @@ class World implements WorldApi {
 
   private handleInteractableTap(px: number, py: number): boolean {
     if (
-      this.placement || // placing: every tap is a spot choice, never a walk
+      this.farmEdit ||
       !this.interactables ||
       !this.cameraRig ||
       !this.core ||
@@ -711,11 +720,12 @@ class World implements WorldApi {
     this.qualityPolicy = { tier, probing }
     this.core?.setQualityPolicy(tier, probing)
     if (this.farm) applyFarmTier(this.farm, tier)
+    this.farmEdit?.refresh()
   }
 
-  setDayPhase(phase: DayPhase): void {
+  setDayPhase(phase: DayPhase, coopEggsCollected?: boolean): void {
     this.phase = phase
-    this.farm?.setDayPhase(phase)
+    this.farm?.setDayPhase(phase, coopEggsCollected)
     this.visitors?.setDayPhase(phase)
     this.applyGateOpen()
   }
@@ -819,14 +829,13 @@ class World implements WorldApi {
   }
 
   /** Render the freely placed items and make each one interactable (move flow). */
-  setPlacedItems(
-    items: readonly { instanceId: string; itemId: string; x: number; z: number; rot: number }[],
-  ): void {
+  setPlacedItems(items: readonly PlacedItem[]): void {
     this.placedItems = items
     if (!this.farm) return
     this.farm.setPlacedItems(items)
     this.refreshDecorationInteractables()
     this.refreshPlacedObstacles()
+    this.farmEdit?.refresh()
   }
 
   /**
@@ -852,6 +861,15 @@ class World implements WorldApi {
     if (this.radio) live.push(...this.radio.obstacles())
     const guinea = this.plan.byId.get('guinea-garden')
     if (guinea && this.farm?.habitatRefs.get('guinea-garden')?.hutch?.visible) live.push(...hutchObstacles(guinea))
+    if (this.picnic) {
+      const at = picnicSpot(this.plan, live)
+      this.picnic.visible = !!at
+      if (at) {
+        this.picnic.position.set(at.x, 0, at.z)
+        live.push(...picnicObstacles(at))
+        this.interactables?.register({ id: 'picnic', object: this.picnic, rangeM: 2.4, anchorHeightM: 1.5 })
+      } else this.interactables?.unregister('picnic')
+    }
     this.animals?.setScenery(live)
   }
 
@@ -881,134 +899,60 @@ class World implements WorldApi {
   }
 
   // -------------------------------------------------------------------------
-  // Placement mode — the child chooses the spot
+  // Farm layout
   // -------------------------------------------------------------------------
 
-  /**
-   * Enter placement mode for a shop item: a ghost of the item follows the
-   * child's ground taps with a validity ring; walking and interactions pause
-   * until `endPlacement`. Every tap reports through `events.onPlacementTap`.
-   */
-  beginPlacement(itemId: string, ignoreInstanceId?: string, startRot = 0): boolean {
-    if (!this.farm) return false
-    this.endPlacement()
-    const built = buildDecoration(itemId)
-    if (!built) return false
-    this.placementIgnoreInstanceId = ignoreInstanceId ?? null
-    const ghost = built.root
-    ghost.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        const m = (obj.material as THREE.Material).clone()
-        m.transparent = true
-        m.opacity = feel.placement.ghostOpacity
-        obj.material = m
-      }
-    })
-    const ringOk = mat(P.uiGood).clone()
-    const ringNo = mat(P.uiGentle).clone()
-    for (const m of [ringOk, ringNo]) {
-      m.transparent = true
-      m.opacity = 0.8
-    }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 24), ringOk)
-    ring.rotation.x = -Math.PI / 2
-    ring.position.y = 0.05
-    ghost.add(ring)
-    ghost.visible = false
-    ghost.rotation.y = startRot
-    this.farm.scene.add(ghost)
-    this.placement = { itemId, ghost, ring, ringOk, ringNo, pos: null, valid: false, rot: startRot }
-    return true
+  beginFarmEdit(): FarmEditView {
+    if (this.farmEdit) return this.farmEdit
+    const start = this.keeper?.position
+    this.guideEditStart = this.guide?.position() ?? null
+    const view = new FarmView(
+      () => this.core?.canvas.getBoundingClientRect() ?? { left: 0, top: 0, width: 1, height: 1 },
+      () => this.core?.requestStillFrame(),
+      () => {
+        this.farmEdit = null
+        this.guideEditStart = null
+        // Undo may have made the original standing place clear again.
+        if (start) this.restoreKeeper(start)
+        if (this.guide?.resumeAfterEdit() && this.guideWalk?.arrived) void this.takeGuideTo(this.guideWalk.target)
+        this.setOverlayActive(this.overlayActive)
+      },
+    )
+    this.farmEdit = view
+    if (this.farm) view.attach(this.farm, this.plan)
+    if (this.tapMarker) this.tapMarker.visible = false
+    this.keeper?.setJoystickVector(null)
+    this.setOverlayActive(this.overlayActive)
+    return view
   }
 
-  /** The currently chosen spot (last tap), its facing, and whether it fits. */
-  placementSelection(): { x: number; z: number; rot: number; valid: boolean } | null {
-    const p = this.placement
-    return p?.pos ? { x: p.pos.x, z: p.pos.z, rot: p.rot, valid: p.valid } : null
+  /** A fence, pond or decoration may now occupy the original spot. */
+  private restoreKeeper(at: Pt): void {
+    const radius = feel.movement.keeperRadiusM
+    const clear = (p: Pt) => isStandable(p, this.obstacles, radius)
+    const fallback = () => clampKeeper(standingSpotNear(
+      landmarks.keeperSpawn, at, 1, this.obstacles, 5, radius, this.plan.fenced,
+    ))
+    const spot = clear(at) ? at : fallback()
+    this.keeper?.restorePosition(clear(spot) ? spot : landmarks.keeperSpawn)
   }
 
-  /** Turn the ghost (and the eventual item) by an eighth-turn per press. */
-  rotatePlacement(deltaRad = Math.PI / 4): void {
-    const p = this.placement
-    if (!p) return
-    p.rot = (p.rot + deltaRad) % (Math.PI * 2)
-    p.ghost.rotation.y = p.rot
-  }
-
-  endPlacement(): void {
-    const p = this.placement
-    if (!p) return
-    this.placement = null
-    p.ghost.removeFromParent()
-    p.ghost.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose()
-        const m = obj.material as THREE.Material | THREE.Material[]
-        if (Array.isArray(m)) m.forEach((mm) => mm.dispose())
-        else m.dispose()
-      }
-    })
-    p.ringOk.dispose()
-    p.ringNo.dispose()
-  }
-
-  /**
-   * A free, valid spot near the green (spiral search) — the fallback home
-   * for an item bought but not placed, so a purchase always materialises.
-   */
-  findFreeSpot(): { x: number; z: number } | null {
+  /** Find grass near the green using the same footprint as the edit preview. */
+  findFreeSpot(itemId = '', rot = 0, instanceId = ''): Pt | null {
     const centre = landmarks.green
     for (let r = 2; r <= 16; r += 1.5) {
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
         const p = { x: centre.x + Math.cos(a) * r, z: centre.z + Math.sin(a) * r }
-        if (this.isPlacementSpotValid(p)) return p
+        if (this.isPlacementSpotValid(p, itemId, rot, instanceId)) return p
       }
     }
     return null
   }
 
-  private notePlacementTap(p: Pt): void {
-    const pl = this.placement
-    if (!pl) return
-    const valid = this.isPlacementSpotValid(p)
-    pl.pos = p
-    pl.valid = valid
-    pl.ghost.position.set(p.x, 0, p.z)
-    pl.ghost.visible = true
-    pl.ring.material = valid ? pl.ringOk : pl.ringNo
-    this.events.onPlacementTap?.(p.x, p.z, valid)
-  }
-
-  /**
-   * Somewhere an item can actually stand: on the grass, inside the fence
-   * line, off the paths, clear of pens, buildings, trees and other items.
-   */
-  private isPlacementSpotValid(p: Pt): boolean {
-    const t = feel.placement
-    if (Math.abs(p.x) > GROUND_HALF - t.fenceMarginM) return false
-    if (Math.abs(p.z) > GROUND_HALF - t.fenceMarginM) return false
-    const pens = this.plan.byId.values()
-    for (const h of pens) {
-      if (insideHabitat(h, p, -t.obstacleClearanceM)) return false
-    }
-    for (const o of staticObstacles(this.plan)) {
-      if (Math.hypot(p.x - o.x, p.z - o.z) < o.r + t.obstacleClearanceM) return false
-    }
-    // The egg stall's place is kept for it, built or not.
-    if (dist(p, landmarks.eggStall) < 0.7 + t.obstacleClearanceM) return false
-    // So is the radio's home spot (N-84), shown or not.
-    if (dist(p, feel.radio.at) < feel.radio.obstacleRadiusM + t.obstacleClearanceM) return false
-    for (const o of pathObstacles(undefined, undefined, this.plan.paths)) {
-      if (Math.hypot(p.x - o.x, p.z - o.z) < t.pathClearanceM) return false
-    }
-    for (const it of this.placedItems) {
-      // A moved item never blocks its own new spot.
-      if (it.instanceId === this.placementIgnoreInstanceId) continue
-      if (Math.hypot(p.x - it.x, p.z - it.z) < t.minItemSpacingM) return false
-    }
-    // The entrance gateway stays clear (arrivals walk through it).
-    if (Math.hypot(p.x - landmarks.gate.x, p.z - landmarks.gate.z) < 3) return false
-    return true
+  private isPlacementSpotValid(p: Pt, itemId = '', rot = 0, instanceId = ''): boolean {
+    if (this.picnic?.visible && dist(p, this.picnic.position) < picnicRadius + feel.placement.obstacleClearanceM) return false
+    const plan = { ...this.plan, items: this.placedItems }
+    return !itemProblem(plan, { ...p, itemId, instanceId, rot })
   }
 
   setKeeperCostume(costumeId: string | null): void {
@@ -1048,7 +992,7 @@ class World implements WorldApi {
         break
       }
       case 'eggs': {
-        for (const nest of this.farm.nestBoxes) nest.eggs.visible = false
+        if (habitat === 'chicken-coop') for (const nest of this.farm.nestBoxes) nest.eggs.visible = false
         this.animals.emoteHabitat(habitat, 'egg')
         break
       }
@@ -1122,10 +1066,13 @@ class World implements WorldApi {
 
   setOverlayActive(active: boolean): void {
     this.overlayActive = active
-    if (active) this.nameTags?.hideAll()
-    this.core?.setOverlayActive(active)
-    this.input?.setEnabled(!active)
-    if (active) this.keeper?.cancelWalk()
+    const paused = active || !!this.farmEdit
+    this.core?.setOverlayActive(paused, active && !this.farmEdit)
+    this.input?.setEnabled(!paused)
+    if (paused) {
+      this.nameTags?.hideAll()
+      this.keeper?.cancelWalk()
+    }
   }
 
   setReducedMotion(on: boolean): void {
@@ -1135,13 +1082,13 @@ class World implements WorldApi {
   }
 
   getAnchorFor(target: InteractableId): Vec2 | null {
-    if (!this.interactables || !this.cameraRig || !this.core) return null
+    if (!this.interactables || !this.cameraRig || !this.core || this.farmEdit) return null
     const { w, h } = this.core.viewport
     return this.interactables.getAnchorFor(target, this.cameraRig.camera, w, h)
   }
 
   async walkTo(target: InteractableId): Promise<boolean> {
-    if (!this.interactables || !this.keeper) return false
+    if (!this.interactables || !this.keeper || this.farmEdit) return false
     const p = this.interactables.positionOf(target)
     if (!p) return false
     // Stop a stride short of the thing itself, not inside it — and somewhere a
@@ -1175,7 +1122,19 @@ class World implements WorldApi {
   // -------------------------------------------------------------------------
 
   setJoystickVector(v: { x: number; y: number } | null): void {
-    this.keeper?.setJoystickVector(v)
+    if (!this.farmEdit) this.keeper?.setJoystickVector(v)
+  }
+
+  setPicnic(project?: PicnicProject): void {
+    const key = project ? [project.round, project.cloth, project.served].join('/') : ''
+    if (!this.farm || key === this.picnicKey) return
+    this.picnicKey = key
+    this.picnic?.geometry.dispose()
+    this.picnic?.removeFromParent()
+    this.picnic = project ? picnicModel(project) : null
+    if (this.picnic) this.farm.scene.add(this.picnic)
+    else this.interactables?.unregister('picnic')
+    this.refreshPlacedObstacles()
   }
 
   setEggStall(project?: EggStallProject): void {
@@ -1198,16 +1157,17 @@ class World implements WorldApi {
 
   private applyExpansionBuilt(): void {
     if (!this.farm || !this.interactables) return
-    const gateAnchor = this.farm.setExpansionBuilt(this.expansionBuilt)
-    if (this.expansionBuilt) {
-      if (gateAnchor && !this.interactables.has('habitat:duck-pond')) {
-        this.interactables.register({
-          id: 'habitat:duck-pond',
-          object: gateAnchor,
-          rangeM: worldFeel.interactionRangeM.habitat,
-          anchorHeightM: 1.4,
-        })
-      }
+    this.farm.setExpansionBuilt(this.expansionBuilt)
+    const gateAnchor = this.farm.habitatRefs.get('duck-pond')?.gateAnchor
+    if (!this.expansionBuilt || !gateAnchor) {
+      this.interactables.unregister('habitat:duck-pond')
+    } else if (!this.interactables.has('habitat:duck-pond')) {
+      this.interactables.register({
+        id: 'habitat:duck-pond',
+        object: gateAnchor,
+        rangeM: worldFeel.interactionRangeM.habitat,
+        anchorHeightM: 1.4,
+      })
     }
   }
 
@@ -1281,17 +1241,34 @@ class World implements WorldApi {
   }
 
   guideLeadTo(target: InteractableId): Promise<boolean> {
-    const guide = this.guide
-    const to = this.interactables?.positionOf(target)
-    if (!guide || !to) return Promise.resolve(false)
-    return guide.walkToPoint(to)
+    return this.takeGuideTo(target)
   }
 
   guideGoHome(): Promise<boolean> {
-    return this.guide?.walkToPoint(landmarks.guideHome) ?? Promise.resolve(false)
+    return this.takeGuideTo('home')
+  }
+
+  /** The tour waits on this promise. Replacing the ground cancels the
+   * old rig's walk, so continue towards the new anchor unless a different
+   * tour step (including Skip) has superseded this one. */
+  private async takeGuideTo(target: InteractableId | 'home'): Promise<boolean> {
+    const walk = { target, arrived: false }
+    this.guideWalk = walk
+    while (this.guide && this.guideWalk === walk) {
+      const guide = this.guide
+      const to = target === 'home' ? landmarks.guideHome : this.interactables?.positionOf(target)
+      if (!to) return false
+      const arrived = await guide.walkToPoint(to)
+      if (guide !== this.guide) continue
+      walk.arrived = arrived
+      return arrived && this.guideWalk === walk
+    }
+    return false
   }
 
   guideFaceKeeper(): void {
+    this.guideWalk = null
+    this.guide?.cancelWalk()
     const keeperPos = this.keeper?.position
     if (keeperPos) this.guide?.faceToward(keeperPos)
   }

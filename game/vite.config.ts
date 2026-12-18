@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { familyPrintables } from './scripts/family-printables';
+import { familyPrintables } from './scripts/family-printables.ts';
 import { fileURLToPath } from 'node:url';
 
 // Static, hostable bundle. No server-side component. Relative base so the
@@ -22,14 +22,18 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
-        // three.js is the one heavyweight dependency: give it its own chunk
-        // so the app's own code updates don't re-download the renderer, and
-        // no single chunk trips the size warning on school Chromebooks.
-        // The sculpted models are data that rarely changes: their own chunk too.
-        manualChunks: (id: string) =>
-          id.includes('node_modules/three/') ? 'three'
-          : id.includes('/world/sculpt/data/') ? 'models'
-          : undefined,
+        // Keep the renderer and mesh data cacheable across code changes.
+        // Previews and thumbnails load on the look or wardrobe screen. The
+        // service worker precaches both model chunks for offline play.
+        manualChunks(id, { getModuleInfo }) {
+          if (id.includes('node_modules/three/')) return 'three';
+          if (!id.includes('/world/sculpt/data/')) return;
+          const usedByPreview = getModuleInfo(id)?.importers.some(importer =>
+            importer.endsWith('/world/models/characters.ts') ||
+            importer.endsWith('/world/models/decorations.ts'),
+          );
+          return usedByPreview ? 'keeper-models' : 'farm-models';
+        },
       },
     },
   },

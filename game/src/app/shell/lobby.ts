@@ -19,8 +19,7 @@ import { injectUiStyles } from '@ui/overlays/styles';
 import { avatarChip } from './avatar';
 import { createKeeperProfile } from './defaults';
 import { doorFrame, prefersStillness } from './frontDoor';
-import { createLookPicker } from './lookPicker';
-import { createKeeperPreview, type KeeperPreviewApi } from '@world/keeperPreview';
+import { createLookPicker, type LookPickerApi } from './lookPicker';
 import { feel } from '@tuning/index';
 
 export interface LobbyDeps {
@@ -28,10 +27,18 @@ export interface LobbyDeps {
   audio: AudioPromptService;
   clock: { nowUtcMs(): number };
   formatMoney: (minor: Minor) => string;
+  startAt?: { id: string; name: string };
+  onWorlds?: (profile: Profile, destination?: string) => void;
+  onEveryday?: () => void;
+  onGroup?: () => void;
+  onRestore?: () => void;
+  groups?: () => Promise<readonly { id: string; name: string; keeperIds: readonly string[] }[]>;
   onPlay: (profile: Profile, destination?: 'egg-stall') => void;
   onWardrobe: (profile: Profile) => void;
   onSettings: (profile: Profile) => void;
   initialProfileId?: string;
+  /** Visible on the picker after the browser failed to start the farm. */
+  graphicsUnavailable?: boolean;
   onParentArea: (profileId?: string, openPractice?: boolean) => void;
   /**
    * Quiet PWA install offer (`app.install.offer`) — appears under the farm
@@ -67,20 +74,36 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   const el = h('div', 'la-screen la-ui');
   // One gate picture and one sign for the lobby's life: each screen only
   // rewrites the sign's paper, so the picture never reloads or jumps.
-  const door = doorFrame(deps.audio);
+  const door = doorFrame(deps.audio, '', deps.startAt?.id);
   el.appendChild(door.el);
   let selected: Profile | null = null;
+  function everydayLink(row: HTMLElement) {
+    if (!deps.onEveryday) return;
+    row.append(button({ key: 'desk.title', kind: 'quiet', audio: deps.audio, onPress: () => {
+      if (launching) return;
+      launching = true;
+      deps.onEveryday?.();
+    } }));
+  }
   // A double-tapped Play must hand over exactly ONE session launch; the flag
   // resets when the lobby re-renders (i.e. on every return to it).
   let launching = false;
+  const startLabel = deps.startAt ? { key: 'worlds.open', slots: { world: deps.startAt.name } } : { key: 'worlds.choose' };
+  function enterWorlds(profile: Profile, destination?: string) {
+    if (launching || selected?.profileId !== profile.profileId) return;
+    launching = true;
+    deps.onWorlds?.(profile, destination);
+  }
   let pickerVersion = 0;
+  let groups: Awaited<ReturnType<NonNullable<LobbyDeps['groups']>>> = [];
+  let selectedGroup = '';
   // A new keeper being made: what has been typed and chosen so far survives a
   // visit to the look step and back.
   let draft: { name: string; farm: string; look: KeeperLook | undefined } | null = null;
-  let lookPreview: KeeperPreviewApi | null = null;
-  const dropLookPreview = (): void => {
-    lookPreview?.destroy();
-    lookPreview = null;
+  let lookPicker: LookPickerApi | null = null;
+  const dropLookPicker = (): void => {
+    lookPicker?.destroy();
+    lookPicker = null;
   };
 
   function launch(profile: Profile, destination?: 'egg-stall'): void {
@@ -97,6 +120,9 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
       renderCreateFlow(true);
       return;
     }
+    // Only names and membership are offered on a shared device. A damaged
+    // or newer register must never lock anybody out of the game.
+    groups = deps.groups ? (await deps.groups().catch(() => [])).filter(group => group.keeperIds.length) : [];
     if (selected) {
       selected = profiles.find((p) => p.profileId === selected?.profileId) ?? profiles[0] ?? null;
     } else {
@@ -108,7 +134,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   // ——— Profile picker + status card ———
   async function renderPicker(profiles: readonly Profile[]): Promise<void> {
     const version = ++pickerVersion;
-    dropLookPreview();
+    dropLookPicker();
     // The keepers' name tags hang on the welcome sign at the farm gate.
     const sign = door.paper;
     clear(sign);
@@ -116,9 +142,43 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     // The chosen keeper's own reduced-motion setting holds here too.
     door.el.classList.toggle('la-door--still', selected?.settings.reducedMotion === true);
     sign.appendChild(iconLabel({ key: 'shell.lobby.whoIsPlaying', tag: 'h2', audio: deps.audio }));
+    if (deps.graphicsUnavailable) {
+      const warning = iconLabel({ key: 'shell.lobby.graphicsUnavailable', tag: 'p', audio: deps.audio });
+      warning.setAttribute('role', 'alert');
+      sign.appendChild(warning);
+    }
 
+    if (groups.length > 1 || (groups.length === 1 && groups[0]!.keeperIds.length < profiles.length)) {
+      if (!groups.some(group => group.id === selectedGroup && group.keeperIds.includes(selected?.profileId ?? ''))) {
+        selectedGroup = '';
+      }
+      const choose = h('select', 'la-input la-door__groups');
+      choose.setAttribute('aria-label', t('shell.lobby.group'));
+      const all = h('option', '', t('shell.lobby.all'));
+      all.value = '';
+      choose.append(all);
+      for (const group of groups) {
+        const option = h('option', '', group.name);
+        option.value = group.id;
+        choose.append(option);
+      }
+      choose.value = selectedGroup;
+      choose.addEventListener('change', () => {
+        selectedGroup = choose.value;
+        const group = groups.find(g => g.id === selectedGroup);
+        if (group && !group.keeperIds.includes(selected?.profileId ?? '')) {
+          selected = profiles.find(p => group.keeperIds.includes(p.profileId)) ?? null;
+        }
+        void renderPicker(profiles);
+        sign.querySelector<HTMLSelectElement>('.la-door__groups')?.focus({ preventScroll: true });
+      });
+      sign.append(choose);
+    } else selectedGroup = '';
+
+    const current = groups.find(group => group.id === selectedGroup);
     const grid = h('div', 'la-door__tags');
     for (const profile of profiles) {
+      if (current && !current.keeperIds.includes(profile.profileId)) continue;
       const card = h('button', 'la-tag');
       card.type = 'button';
       card.setAttribute('aria-pressed', String(profile.profileId === selected?.profileId));
@@ -147,17 +207,24 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
 
     if (selected) {
       const profile = selected;
-      const status = await statusCard(profile);
-      if (version !== pickerVersion) return;
-      sign.appendChild(status);
+      if (!deps.startAt || deps.startAt.id === 'little-acres') {
+        const status = await statusCard(profile);
+        if (version !== pickerVersion) return;
+        sign.appendChild(status);
+      }
 
       const play = button({
-        key: 'shell.lobby.play',
-        kind: 'primary',
+        key: deps.startAt ? 'worlds.choose' : 'shell.lobby.play',
+        kind: deps.onWorlds ? 'secondary' : 'primary',
         audio: deps.audio,
-        onPress: () => launch(profile),
+        onPress: () => deps.startAt ? enterWorlds(profile) : launch(profile),
       });
-      sign.appendChild(play);
+      if (deps.onWorlds) {
+        const actions = h('div', 'la-door__destinations');
+        actions.append(button({ ...startLabel, audio: deps.audio, kind: 'primary',
+          onPress: () => enterWorlds(profile, deps.startAt?.id) }), play);
+        sign.appendChild(actions);
+      } else sign.appendChild(play);
 
       const secondary = h('div', 'la-door__quiet');
       secondary.appendChild(
@@ -188,6 +255,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
           onPress: () => deps.onParentArea(profile.profileId),
         }),
       );
+      everydayLink(secondary);
       sign.appendChild(secondary);
 
       if (deps.settleNotice?.due()) {
@@ -298,7 +366,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   // ——— Create-profile flow: name + farm name only ———
   function renderCreateFlow(firstLaunch: boolean): void {
     pickerVersion++;
-    dropLookPreview();
+    dropLookPicker();
     const mine = (draft ??= { name: '', farm: t('shell.create.farmDefault'), look: undefined });
     // The welcome sign at the farm gate, with room on it for a new keeper.
     const form = door.paper;
@@ -327,7 +395,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     farmInput.addEventListener('input', () => { mine.farm = farmInput.value; });
     farmInput.autocomplete = 'off';
     farmLabel.appendChild(farmInput);
-    form.appendChild(farmLabel);
+    if (!deps.startAt || deps.startAt.id === 'little-acres') form.appendChild(farmLabel);
 
     // Optional, free, and never in the way: Begin works as it always did.
     const lookRow = h('div', 'la-row la-door__look');
@@ -338,18 +406,37 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     form.appendChild(lookRow);
 
     const begin = button({
-      key: 'shell.create.begin',
-      kind: 'primary',
+      key: deps.startAt ? 'worlds.choose' : 'shell.create.begin',
+      kind: deps.onWorlds ? 'secondary' : 'primary',
       audio: deps.audio,
       onPress: () => void create(),
     });
     const quiet = h('div', 'la-door__quiet');
-    form.append(begin, quiet);
+    if (deps.onWorlds) {
+      const actions = h('div', 'la-door__destinations');
+      actions.append(button({ ...startLabel, kind: 'primary', audio: deps.audio, onPress: () => void create(false, true) }), begin);
+      form.append(actions, quiet);
+    } else form.append(begin, quiet);
     quiet.append(button({
       key:'shell.create.practice', kind:'quiet', audio:deps.audio,
       onPress:() => void create(true),
     }));
 
+    if (firstLaunch && deps.onGroup) {
+      quiet.append(button({ key: 'shell.create.group', kind: 'quiet', audio: deps.audio, onPress: () => {
+        if (launching) return;
+        launching = true;
+        deps.onGroup?.();
+      } }));
+    }
+    if (firstLaunch && deps.onRestore) {
+      quiet.append(button({ key: 'parent.files.first', kind: 'quiet', audio: deps.audio, onPress: () => {
+        if (launching) return;
+        launching = true;
+        deps.onRestore?.();
+      } }));
+    }
+    everydayLink(quiet);
     if (!firstLaunch) {
       quiet.appendChild(
         button({ key: 'common.action.back', kind: 'quiet', audio: deps.audio, onPress: () => void refresh() }),
@@ -357,17 +444,18 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     }
     nameInput.focus({ preventScroll: true });
 
-    async function create(openPractice = false): Promise<void> {
+    async function create(openPractice = false, chooseWorld = false): Promise<void> {
       if (launching) return; // double-tapped Begin must not create/launch twice
       launching = true;
       try {
-        const displayName = nameInput.value.trim() || t('shell.create.namePlaceholder');
+        const displayName = nameInput.value.trim() || t('shell.create.nameDefault');
         const farmName = farmInput.value.trim() || t('shell.create.farmDefault');
         const made = createKeeperProfile(displayName, farmName, deps.clock.nowUtcMs());
         const profile = mine.look ? { ...made, keeperLook: mine.look } : made;
         draft = null;
         await deps.saveStore.putProfile(profile);
         if (openPractice) deps.onParentArea(profile.profileId, true);
+        else if ((chooseWorld || deps.startAt) && deps.onWorlds) deps.onWorlds(profile, chooseWorld ? deps.startAt?.id : undefined);
         else deps.onPlay(profile);
       } catch (err) {
         launching = false;
@@ -379,7 +467,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   // ——— The optional look step: make the new keeper look like you ———
   function renderLookStep(firstLaunch: boolean): void {
     pickerVersion++;
-    dropLookPreview();
+    dropLookPicker();
     const mine = (draft ??= { name: '', farm: t('shell.create.farmDefault'), look: undefined });
     const before = mine.look;
     let choice = before;
@@ -391,48 +479,18 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
 
     const stage = h('div', 'la-door__lookstage');
     const left = h('div', 'la-stack la-door__lookview');
-    try {
-      lookPreview = createKeeperPreview({
-        reducedMotion: prefersStillness(),
-        sizePx: feel.keeperLook.stepPreviewPx,
-        look: before,
-      });
-      left.appendChild(lookPreview.el);
-    } catch {
-      // No WebGL: the choices still work, and the little face below shows them.
-    }
-    if (lookPreview && prefersStillness()) {
-      const turn = h('div', 'la-row');
-      turn.append(
-        button({ key: 'shell.wardrobe.turnLeft', kind: 'quiet', audio: deps.audio, onPress: () => lookPreview?.turnBy(Math.PI / 4) }),
-        button({ key: 'shell.wardrobe.turnRight', kind: 'quiet', audio: deps.audio, onPress: () => lookPreview?.turnBy(-Math.PI / 4) }),
-      );
-      left.appendChild(turn);
-    }
-    const face = h('div', 'la-door__lookface');
-    const drawFace = (): void => {
-      clear(face);
-      face.appendChild(avatarChip(0, 48, choice));
-    };
-    if (!lookPreview) drawFace();
-    left.appendChild(face);
-    stage.append(
-      left,
-      createLookPicker({
-        look: before,
-        audio: deps.audio,
-        onChange: (look) => {
-          choice = look;
-          lookPreview?.setLook(look);
-          if (!lookPreview) drawFace();
-        },
-      }).el,
-    );
+    lookPicker = createLookPicker({
+      look: before,
+      audio: deps.audio,
+      preview: { host: left, reducedMotion: prefersStillness(), sizePx: feel.keeperLook.stepPreviewPx },
+      onChange: (look) => { choice = look; },
+    });
+    stage.append(left, lookPicker.el);
     form.appendChild(stage);
     form.appendChild(iconLabel({ key: 'shell.create.lookNote', tag: 'p', audio: deps.audio, className: 'la-quiet-line' }));
 
     const back = (): void => {
-      dropLookPreview();
+      dropLookPicker();
       renderCreateFlow(firstLaunch);
     };
     const done = button({
@@ -453,7 +511,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     el,
     refresh,
     destroy() {
-      dropLookPreview();
+      dropLookPicker();
       el.remove();
     },
   };

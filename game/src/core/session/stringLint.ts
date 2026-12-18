@@ -84,7 +84,7 @@ export const defaultLintConfig: LintConfig = {
   // `ai.settings.*` is the grown-up AI settings screen; `ai.pip.*`
   // is Pip's own child-facing speech and deliberately NOT listed here, so
   // it stays held to the same lint as everything else she says.
-  adultAreaPrefixes: ['parent.', 'ai.settings.'],
+  adultAreaPrefixes: ['parent.', 'ai.settings.', 'desk.', 'everyday.'],
   actionKeyPattern: /\.action\./,
 };
 

@@ -146,13 +146,13 @@ describe('stepping-stones templates', () => {
     }
   });
 
-  it('the land family serves mult.fact / skip-count and the jumps family serves div.fact', () => {
+  it('the land and jumps families serve table facts while strategy prompts use a chart', () => {
     for (const chore of CHORES) {
       const own = steppingStonesTemplates.filter((t) => t.scenarioTags.includes(chore));
       const land = own.find((t) => t.unknownSlots.includes('landing'))!;
       const jumps = own.find((t) => t.unknownSlots.includes('jumps'))!;
       expect(templateServesAtom(land, 'mult.fact.3x4')).toBe(true);
-      expect(templateServesAtom(land, 'strategy.skip-count')).toBe(true);
+      expect(templateServesAtom(land, 'strategy.skip-count')).toBe(false);
       expect(templateServesAtom(jumps, 'div.fact.12by3')).toBe(true);
     }
   });

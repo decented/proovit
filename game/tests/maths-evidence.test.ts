@@ -14,6 +14,7 @@ import type { WorldSnapshot } from '@core/ports';
 import { createRng } from '@core/rng';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
 import { templateServesAtom } from '@core/generator/authoring';
+import { solve } from '@core/generator/solver';
 import { isOneEachDivision, matchesRequestedFact } from '@core/generator/deliveredFact';
 import { buildSettlement } from '@core/economy/settlement';
 import { buildSettlementSlotTask, buildTakingsTemplate } from '@core/economy/settlementTask';
@@ -123,6 +124,39 @@ describe('1. sharing is credited for "how many in each", grouping for "how many 
     expect(jobs.filter((j) => isOneEachDivision(j)).map((j) => `${j.templateId} ${j.canonicalExpression}`)).toEqual([]);
   });
 
+  it('can still pose sharing with baskets on a one-animal farm', () => {
+    const id = 'div.concept.sharing';
+    const single = { ...world(null), animals: grownAnimals.filter(a => a.name.endsWith('-0')) };
+    for (const { chore, habitat } of PLACES) {
+      const job = generator().generate({
+        profileId:'one', intent:{ ...intentFor(id), targetRepresentation:'animal-manipulative' },
+        world:{ ...single, locationId:habitat }, rng:createRng(chore), scaffold:'A',
+        scenarioTag:chore as never, recentContextFamilies:[], smallGroups:true,
+      });
+      expect(job.unknownSlot, chore).toBe('perGroup');
+      expect(job.representation).toBe('neutral-manipulative');
+      expect(templates.find(t => t.templateId === job.templateId)?.scenarioTags).toContain(chore);
+      expect(isOneEachDivision(job)).toBe(false);
+    }
+    expect(matchesRequestedFact({ canonicalExpression:'6 / 1', canonicalAnswer:6, unknownSlot:'amountEach' }, id)).toBe(false);
+    expect(matchesRequestedFact({ canonicalExpression:'6 / 6', canonicalAnswer:1, unknownSlot:'amountEach' }, id)).toBe(false);
+  });
+
+  it('tries another sharing story when the herd would force an immediate repeat', () => {
+    // Three goats, 1–4 scoops each and groups of 2, 5 or 10 leave exactly
+    // one possible ration. A basket can ask a different sharing question.
+    const ask = (recentAnswers: number[]) => generator().generate({
+      profileId:'three', intent:{ ...intentFor('div.concept.sharing'), targetRepresentation:'animal-manipulative' },
+      world:world('goat-pen'), rng:createRng('sharing'), scaffold:'A', scenarioTag:'feeding',
+      recentContextFamilies:[], recentAnswers, smallGroups:true,
+    });
+    expect(ask([])).toMatchObject({ templateId:'feed-share-equal', canonicalAnswer:2 });
+    const second = ask([2]);
+    expect(second.unknownSlot).toBe('perGroup');
+    expect(second.canonicalAnswer).not.toBe(2);
+    expect(matchesRequestedFact(second, 'div.concept.sharing')).toBe(true);
+  });
+
   it('the basket jobs come as a sharing job and a grouping job, each with one unknown', () => {
     const baskets = templates.filter((t) => t.minigameId === 'basket-planner');
     expect(baskets.length).toBe(8);
@@ -141,6 +175,59 @@ describe('1. sharing is credited for "how many in each", grouping for "how many 
     expect(clue('cols')).toBe('minigame.clue.share');
     expect(clue('groups')).toBe('minigame.clue.group');
     expect(clue('rows')).toBe('minigame.clue.group');
+  });
+});
+
+describe('2. comparisons and remainders ask the relationship they credit', () => {
+  it('asks which pan holds more, across all four chores and counting representations', () => {
+    const atom = 'counting.compare.to10';
+    const jobs = jobsFor(atom);
+    for (const job of jobs) {
+      expect(job.unknownSlot, job.templateId).toBe('moreSide');
+      expect(job.minigameId).toBe('balance-scale');
+      expect(Math.max(job.variables.leftCount!, job.variables.rightCount!)).toBeLessThanOrEqual(10);
+      expect(matchesRequestedFact(job, atom)).toBe(true);
+    }
+    expect(new Set(jobs.map(job => Math.sign(job.canonicalAnswer)))).toEqual(new Set([-1, 0, 1]));
+    expect(new Set(jobs.map(job => job.representation))).toEqual(new Set(['animal-manipulative','pictorial']));
+    expect(matchesRequestedFact({ unknownSlot: 'total', canonicalExpression: '7', canonicalAnswer: 7 }, atom)).toBe(false);
+  });
+
+  it('asks what stays behind after making full groups, with genuine leftovers in each chore', () => {
+    const atom = 'div.concept.remainder';
+    const jobs = jobsFor(atom);
+    const answers = new Set<number>();
+    for (const job of jobs) {
+      const { total, groupSize } = job.variables;
+      expect(job.unknownSlot, job.templateId).toBe('remainder');
+      expect(job.canonicalAnswer).toBeGreaterThan(0);
+      expect(job.canonicalAnswer).toBe(total! % groupSize!);
+      expect(solve(job.canonicalExpression)).toBe(job.canonicalAnswer);
+      const t = templates.find(template => template.templateId === job.templateId)!;
+      const replayed = generator().buildFromSeed(t, job.seed, job.intent, world(null));
+      expect(replayed?.canonicalExpression).toBe(job.canonicalExpression);
+      expect(replayed?.canonicalAnswer).toBe(job.canonicalAnswer);
+      expect(matchesRequestedFact(job, atom)).toBe(true);
+      expect(matchesRequestedFact(job, 'div.concept.grouping')).toBe(false);
+      expect(job.promptSlots).not.toHaveProperty('remainder');
+      expect(retryClue(job)).toMatchObject({ key: 'minigame.clue.remainder', slots: { size: groupSize } });
+      answers.add(job.canonicalAnswer);
+    }
+    expect(answers.size).toBeGreaterThan(1);
+    const serving = templates.filter(t => templateServesAtom(t, atom));
+    expect(new Set(serving.flatMap(t => t.scenarioTags))).toEqual(new Set(PLACES.map(p => p.chore)));
+    for (const t of serving) for (let i = 0; i < t.curatedFallbacks.length; i++) {
+      const job = generator().buildFromFallback(t, i, intentFor(atom), world(null));
+      expect(job, t.templateId).not.toBeNull();
+      expect(matchesRequestedFact(job!, atom)).toBe(true);
+    }
+  });
+
+  it('withholds remainder credit from old saves that ask for whole groups or their total', () => {
+    expect(matchesRequestedFact({ unknownSlot: 'groupCount', canonicalExpression: '12 / 3', canonicalAnswer: 4 },
+      'div.concept.remainder')).toBe(false);
+    expect(matchesRequestedFact({ unknownSlot: 'total', canonicalExpression: '4 * 3', canonicalAnswer: 12 },
+      'div.concept.remainder')).toBe(false);
   });
 });
 

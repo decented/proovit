@@ -66,6 +66,7 @@ export const minigames: StringCatalogue = {
   'minigame.clue.listen': { text: 'Hear the clue', iconId: 'sound' },
   'minigame.clue.share': { text: 'Share {a} pieces between {b} groups. Give each group one at a time. How many are in one group?' },
   'minigame.clue.group': { text: 'Make a group of {b}. Keep making groups of {b} until you have used all {a}. Count the groups.' },
+  'minigame.clue.remainder': { text: 'Make groups of {size}. When there are too few for another full group, count the ones left over.' },
   'minigame.clue.countUp': { text: 'Start at {b}. Count up to {a}, keeping track of your steps. How many steps did you take?' },
   'minigame.clue.subtract': { text: 'Start at {a}. Take away {b} one at a time. How many are left?' },
   'minigame.clue.bridgeTen': { text: 'Start at {start}. Add {step} to reach {ten}. How much more do you still need to add?' },
@@ -80,6 +81,7 @@ export const minigames: StringCatalogue = {
   'minigame.direct.loose': { text: 'How many loose ones?' },
   'minigame.direct.moreSide': { text: 'Which pan holds more?' },
   'minigame.direct.groupCount': { text: 'How many groups?' },
+  'minigame.direct.remainder': { text: 'How many left over?' },
   'minigame.direct.money': { text: 'How many pence?' },
   'minigame.direct.rows': { text: 'How many rows?' },
   'minigame.direct.cols': { text: 'How many in each row?' },
@@ -126,6 +128,10 @@ export const minigames: StringCatalogue = {
     text: '{a} ÷ {b} = {c}',
     audioText: '{a} put into groups of {b} makes {c} groups',
   },
+  'minigame.bridge.divRemainder': {
+    text: '{a} ÷ {b} = {c} remainder {r}',
+    audioText: '{a} makes {c} full groups of {b}, with {r} left over.',
+  },
   'minigame.bridge.add': {
     text: '{a} + {b} = {c}',
     audioText: '{a} and {b} more makes {c}',
@@ -168,9 +174,10 @@ export const minigames: StringCatalogue = {
   'minigame.grouping.crateFill': { text: '{n} of {size}' },
   'minigame.grouping.done': { text: '{groups} full crates of {size}.' },
   'minigame.grouping.remainder.basket': {
-    text: '{n} left in the basket — not enough to fill another crate.',
+    text: '{n} left over. Too few for another full group.',
     iconId: 'basket',
   },
+  'minigame.grouping.fullOnly': { text: 'The cart takes full groups. Leave any extra pieces behind.' },
 
   // --- in-world stage (crate packing) --------------------------------------
   // Accessible names for the focus proxies over the 3D objects. These are read
@@ -180,7 +187,8 @@ export const minigames: StringCatalogue = {
   // Names the piece by whatever the task says it is ("Armful of straw 3 of 18").
   'minigame.stage.piece': { text: '{piece} {n} of {total}' },
   'minigame.stage.basket': { text: 'The basket', iconId: 'basket' },
-  'minigame.stage.crate': { text: 'Crate {n}, holds {size}, has {held}', iconId: 'box' },
+  'minigame.stage.source': { text: 'The {source}' },
+  'minigame.stage.crate': { text: '{container} {n}, holds {size}, has {held}', iconId: 'box' },
   'minigame.stage.lever': { text: 'Cart lever' },
   // The consequence of an unready load stays in the world: the cart simply
   // waits. No cross, no buzzer, nothing that marks the child.
@@ -206,6 +214,9 @@ export const minigames: StringCatalogue = {
   'minigame.stage.trayLid': { text: 'Tray lid' },
   'minigame.stage.trayNotReady': { text: 'The lid will not sit flat yet.' },
   'minigame.stage.trayGaps': { text: 'The rows do not match up.' },
+  'minigame.stage.trayRows': { text: 'Make {rows} equal rows.' },
+  'minigame.stage.trayEach': { text: 'Put {cols} in each row.' },
+  'minigame.stage.trayWhole': { text: 'There are {total} to put in the tray.' },
 
   // The standing label over each chore's finishing control. It says what the
   // control DOES and never changes with the state of the work, so it tells the
@@ -332,6 +343,7 @@ export const minigames: StringCatalogue = {
   'minigame.container.bowl.plural': { text: 'bowls' },
   'minigame.container.bin': { text: 'bin', iconId: 'box' },
   'minigame.container.bin.plural': { text: 'bins' },
+  'minigame.container.barrel': { text: 'barrel', iconId: 'water-drop' },
   'minigame.container.trough': { text: 'trough', iconId: 'water-drop' },
   'minigame.container.trough.plural': { text: 'troughs' },
   'minigame.container.pen': { text: 'pen', iconId: 'broom' },

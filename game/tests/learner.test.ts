@@ -687,7 +687,7 @@ describe('parent summary', () => {
         ...domain.findingHardExamples,
       ]) {
         expect(key).toMatch(
-          /^parent\.((summary|example)\.(counting|bonds|addsub|mult|div|place|money)\.(secure|growing|findingHard)|domain\.(counting|bonds|addsub|mult|div|place|money))$/,
+          /^parent\.((summary|example)\.(counting|bonds|addsub|mult|div|place|money|fractions)\.(secure|growing|findingHard)|domain\.(counting|bonds|addsub|mult|div|place|money|fractions))$/,
         );
       }
       // Every example is paired 1:1 with its label — no orphan examples,

@@ -17,7 +17,9 @@ import { careSpecies } from '@content/animals';
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, counting, equalGroups, parts } from '@core/generator/algebra'
 import type { TaskTemplate } from '@core/types'
+import { countSelectors } from './counting'
 
 const muckClearingId = 'muck-clearing'
 
@@ -29,11 +31,11 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
     templateId: 'muck-clear-count',
     templateVersion: '1.0.0',
     status: 'live',
-    atomSelectors: ['counting.*'],
+    atomSelectors: countSelectors,
     scenarioTags: ['mucking-out', 'counting'],
     minigameId: muckClearingId,
     representationModes: ['pictorial', 'neutral-manipulative', 'animal-manipulative'],
-    unknownSlots: ['total'],
+    ...ask(counting, 'total'),
     variables: [{ name: 'total', kind: 'integer', min: 3, max: 12 }],
     constraints: ['total >= 3'],
     promptPatterns: {
@@ -46,7 +48,6 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
     difficultyFeatures: ['counting'],
     curatedFallbacks: [{ total: 5 }, { total: 8 }],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { total: 'total' },
     familyId: 'muck-clear-count',
     baseDifficultyBand: 0,
     speciesPool: careSpecies,
@@ -70,7 +71,7 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['mucking-out'],
     minigameId: muckClearingId,
     representationModes: ['pictorial', 'diagram', 'neutral-manipulative'],
-    unknownSlots: ['left'],
+    ...ask(parts('scooped', 'left'), 'left'),
     variables: [
       { name: 'total', kind: 'integer', min: 4, max: 20 },
       { name: 'scooped', kind: 'integer', min: 0, max: 19 },
@@ -90,7 +91,6 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
       { total: 12, scooped: 8, left: 4 },
     ],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { left: 'total - scooped' },
     familyId: 'muck-clear-left',
     baseDifficultyBand: 1,
     speciesPool: careSpecies,
@@ -112,7 +112,7 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['mucking-out'],
     minigameId: muckClearingId,
     representationModes: ['pictorial', 'neutral-manipulative'],
-    unknownSlots: ['trips'],
+    ...ask(equalGroups('trips', 'perTrip'), 'trips'),
     variables: [
       { name: 'total', kind: 'integer', min: 6, max: 24 },
       { name: 'perTrip', kind: 'integer', min: 2, max: 6 },
@@ -133,7 +133,6 @@ export const muckClearingTemplates: readonly AuthoredTemplate[] = [
       { total: 10, perTrip: 5, trips: 2 },
     ],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { trips: 'total / perTrip' },
     familyId: 'muck-clear-trips',
     baseDifficultyBand: 1,
     speciesPool: careSpecies,

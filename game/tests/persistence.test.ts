@@ -7,7 +7,7 @@
 
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   EvidenceRecord,
@@ -18,17 +18,23 @@ import type {
 } from '@core/types'
 import {
   isValidWorldSave,
-  getMeta, putMeta, tablePracticeKey,
+  getMeta, putMeta, tablePracticeKey, journeyKey,
   openDatabase,
   requestToPromise,
   STORES,
   transactionDone,
 } from '@app/persistence/db'
+import { emptyJourney, completedRegion, regionOf, withRegion } from '@app/adventures/state'
 import { IdbSaveStore } from '@app/persistence/saveStore'
 import { IdbEvidenceStore } from '@app/persistence/evidenceStore'
 import { acquireTabGuard } from '@app/persistence/tabGuard'
 import { defaultPreferences } from '@app/accessibility/prefs'
 import { learning } from '@tuning/index'
+import { duckDef } from '@content/animals'
+import { gbp } from '@content/currencies'
+import { applyExpansionPurchase } from '@core/economy/expansion'
+import { addHomeChores, startChore } from '@core/session/director'
+import { planFarm, siteChoices } from '@world/layout'
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -309,6 +315,42 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('save round-trips', () => {
+  it.each(siteChoices('duck', {}))('keeps the pond at %s and starts its jobs after reopening', async duck => {
+    const store = await openStore(factory)
+    const old = worldFixture('p1')
+    const price = duckDef.unlockRequirements!.priceMinor
+    const bought = applyExpansionPurchase({ ...old, wallet: { ...old.wallet, balanceMinor: price } }, duckDef, gbp)
+    expect(bought.ok).toBe(true)
+    const homeSites = { rabbit: duck === 'green' ? 'brook' : 'green', duck }
+    const dayState = addHomeChores(old.dayState, duckDef)
+    await store.saveWorld({ ...bought.save, homeSites, dayState })
+    store.close()
+
+    const reopened = await openStore(factory)
+    const loaded = (await reopened.loadWorld('p1'))!
+    reopened.close()
+    expect(loaded.wallet.balanceMinor).toBe(0)
+    const plan = planFarm(loaded.unlockedSpecies, loaded.homeSites)
+    expect(plan.sites).toEqual(homeSites)
+    const habitat = plan.pond!.habitatId
+    const jobs = loaded.dayState.chores.filter(job => job.habitat === habitat)
+    expect(jobs.map(job => job.choreId)).toEqual(['feeding', 'water', 'mucking-out', 'egg-collection'])
+    for (const job of jobs) {
+      const day = startChore(loaded.dayState, job.choreId, habitat)
+      expect(day.chores).toContainEqual({ ...job, status: 'inProgress' })
+      expect(day.chores[0]).toEqual(old.dayState.chores[0])
+    }
+    expect(addHomeChores(loaded.dayState, duckDef)).toBe(loaded.dayState)
+  })
+
+  it('leaves the gate ready if the pond arrives after morning jobs are done', () => {
+    const day = worldFixture('p1').dayState
+    const ready = { ...day, chores: day.chores.map(job => ({ ...job, status: 'done' as const })) }
+    expect(addHomeChores(ready, duckDef)).toBe(ready)
+    const open = { ...day, phase: 'gatesOpen' as const }
+    expect(addHomeChores(open, duckDef)).toBe(open)
+  })
+
   it('round-trips Profile, WorldSave, LearnerState and ItemState fixtures', async () => {
     const store = await openStore(factory)
     const profile = profileFixture('p1')
@@ -386,6 +428,56 @@ describe('onboarding persistence', () => {
 // ---------------------------------------------------------------------------
 
 describe('commitOutcome', () => {
+  it('rolls back learner, local progress and item on an evidence collision', async () => {
+    const store = await openStore(factory)
+    const learner = learnerFixture('p1')
+    const log = emptyJourney('p1')
+    const before = worldFixture('p1')
+    await store.commitOutcome(evidenceFixture('p1', 0), itemFixture('p1'), { learner, world: before, journeys: log })
+    const advanced = withRegion(log, 'starbase', completedRegion(regionOf(log, 'starbase'), 'rover'))
+    const updated = { learner: { ...learner, recentAnswers: [9] }, world: worldFixture('p1', 2), journeys: advanced }
+    await expect(store.commitOutcome(evidenceFixture('p1', 0), itemFixture('p1','other'), updated)).rejects.toThrow()
+    expect(await store.loadWorld('p1')).toEqual(before)
+    expect(await store.loadLearner('p1')).toEqual(learner)
+    expect(await store.loadJourneys('p1')).toEqual(log)
+    expect(await store.loadItemStates('p1')).toHaveLength(1)
+    await store.commitOutcome(evidenceFixture('p1', 1), itemFixture('p1', 'other'), updated)
+    expect(await store.loadJourneys('p1')).toEqual(advanced)
+    expect(await store.loadLearner('p1')).toEqual(updated.learner)
+    expect(await store.loadWorld('p1')).toEqual(updated.world)
+    store.close()
+  })
+
+  it('aborts on an uncloneable checkpoint without losing the sequence number', async () => {
+    const store = await openStore(factory)
+    const learner = { ...learnerFixture('p1'), bad: () => 42 }
+    await expect(store.commitOutcome(evidenceFixture('p1', 0), itemFixture('p1'), { learner })).rejects.toThrow()
+    expect(await store.maxEvidenceSeq('p1')).toBe(-1)
+    expect(await store.loadItemStates('p1')).toEqual([])
+    store.close()
+  })
+
+  it('refuses cross-keeper saves and recovers a damaged journey until deletion', async () => {
+    const store = await openStore(factory)
+    await expect(store.commitOutcome(evidenceFixture('p1', 0), null, {
+      learner: learnerFixture('p1'), journeys: emptyJourney('p2'),
+    })).rejects.toThrow()
+    const log = emptyJourney('p1')
+    await store.saveJourneys(log)
+    await store.saveJourneys(withRegion(log, 'starbase', completedRegion(regionOf(log, 'starbase'), 'array')))
+    const tx = store.database.transaction(STORES.meta, 'readwrite')
+    const os = tx.objectStore(STORES.meta)
+    const envelope = await requestToPromise(os.get(journeyKey('p1')))
+    os.put({ ...envelope, current: { ...log, worlds: { starbase: { completed: 5, visits: {} } } } })
+    await transactionDone(tx)
+    expect(await store.loadJourneys('p1')).toEqual(log)
+    await store.saveJourneys(emptyJourney('p2'))
+    await store.deleteProfile('p1')
+    expect(await store.loadJourneys('p1')).toBeNull()
+    expect(await store.loadJourneys('p2')).toEqual(emptyJourney('p2'))
+    store.close()
+  })
+
   it('is atomic: a failed evidence append rolls back the item write', async () => {
     const store = await openStore(factory)
     await store.commitOutcome(evidenceFixture('p1', 1), itemFixture('p1'))
@@ -671,16 +763,90 @@ describe('evidence store', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Storage health (node fallback path)
+// Storage health
 // ---------------------------------------------------------------------------
 
 describe('storageHealth', () => {
-  it('degrades gracefully where navigator.storage is unavailable', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('keeps local availability distinct from unsupported persistence', async () => {
     const store = await openStore(factory)
+    vi.stubGlobal('navigator', {})
     const health = await store.storageHealth()
-    expect(health).toEqual({ persistent: false, estimateBytes: null })
+    expect(health).toEqual({
+      local: 'available', persistent: null, canRequest: false, estimateBytes: null, quotaBytes: null,
+    })
     expect(await store.requestPersistence()).toBe(false)
     store.close()
+  })
+
+  it('checks without writing, asks only on request and can verify a later grant', async () => {
+    const store = await openStore(factory)
+    const tx = vi.spyOn(store.database, 'transaction')
+    let granted = false
+    const persist = vi.fn(async () => { granted = true; return true })
+    vi.stubGlobal('navigator', { storage: {
+      persisted: async () => granted, persist, estimate: async () => ({ usage: 34, quota: 100 }),
+    } })
+    expect(await store.storageHealth()).toEqual({
+      local: 'available', persistent: false, canRequest: true, estimateBytes: 34, quotaBytes: 100,
+    })
+    expect(tx.mock.calls).toEqual([[STORES.meta, 'readonly']])
+    expect(persist).not.toHaveBeenCalled()
+    expect(await store.requestPersistence()).toBe(true)
+    expect((await store.storageHealth()).persistent).toBe(true)
+    expect(persist).toHaveBeenCalledTimes(1)
+    store.close()
+  })
+
+  it('handles restricted browser access and independent API failures', async () => {
+    const store = await openStore(factory)
+    const blocked = () => { throw new DOMException('Blocked', 'SecurityError') }
+    vi.stubGlobal('navigator', Object.defineProperty({}, 'storage', { get: blocked }))
+    expect(await store.storageHealth()).toMatchObject({ persistent: null, canRequest: false })
+    expect(await store.requestPersistence()).toBe(false)
+    vi.stubGlobal('navigator', { storage: {
+      persisted: blocked, persist: blocked, estimate: async () => ({ usage: NaN, quota: -10 }),
+    } })
+    expect(await store.storageHealth()).toMatchObject({
+      persistent: null, estimateBytes: null, quotaBytes: null,
+    })
+    expect(await store.requestPersistence()).toBe(false)
+    vi.stubGlobal('navigator', { storage: { persisted: async () => true, estimate: blocked } })
+    expect(await store.storageHealth()).toMatchObject({ persistent: true, quotaBytes: null })
+    store.close()
+  })
+
+  it('keeps the persistence result when the optional estimate never settles', async () => {
+    const store = await openStore(factory)
+    let started!: () => void
+    const estimating = new Promise<void>(resolve => { started = resolve })
+    vi.stubGlobal('navigator', { storage: {
+      persisted: async () => true, estimate: () => new Promise(() => { started() }),
+    } })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const reading = store.storageHealth()
+    await estimating
+    await vi.runAllTimersAsync()
+    expect(await reading).toMatchObject({ persistent: true, quotaBytes: null })
+    expect(vi.getTimerCount()).toBe(0)
+    store.close()
+  })
+
+  it('distinguishes a read-only tab and a closed store from a healthy connection', async () => {
+    const store = await openStore(factory, true)
+    const persist = vi.fn(async () => true)
+    vi.stubGlobal('navigator', { storage: { persisted: async () => true, persist } })
+    expect(await store.storageHealth()).toMatchObject({ local: 'readOnly', canRequest: false })
+    expect(await store.requestPersistence()).toBe(false)
+    expect(persist).not.toHaveBeenCalled()
+    store.close()
+    expect(await store.storageHealth()).toMatchObject({
+      local: 'unavailable', persistent: null, canRequest: false,
+    })
   })
 })
 

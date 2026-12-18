@@ -24,6 +24,7 @@ import { careSpecies } from '@content/animals';
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, equalGroups } from '@core/generator/algebra'
 import type { TaskTemplate } from '@core/types'
 
 const basketPlannerId = 'basket-planner'
@@ -40,9 +41,8 @@ function splitBasket(t: AuthoredTemplate): AuthoredTemplate[] {
       templateId: `${t.templateId}-${kind}`,
       atomSelectors: kind === 'share' ? SHARE_SELECTORS : GROUP_SELECTORS,
       divisionSemantics: kind === 'share' ? 'sharing' : 'grouping',
-      unknownSlots: [slot],
+      ...ask(t.solution, slot),
       promptPatterns: { [slot]: t.promptPatterns[slot]! },
-      solution: { [slot]: t.solution[slot]! },
     }
   }
   return [half('share'), half('group')]
@@ -61,7 +61,7 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
     minigameId: basketPlannerId,
     containerKind: 'basket',
     representationModes: ['neutral-manipulative', 'pictorial'],
-    unknownSlots: ['groups', 'perGroup'],
+    ...ask(equalGroups(), 'groups', 'perGroup'),
     variables: [
       { name: 'total', kind: 'integer', min: 6, max: 24 },
       { name: 'perGroup', kind: 'integer', min: 2, max: 6 },
@@ -82,7 +82,6 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
       { total: 18, groups: 6, perGroup: 3 },
     ],
     fallbackSpecies: ['chicken', 'chicken'],
-    solution: { groups: 'total / perGroup', perGroup: 'total / groups' },
     familyId: 'basket-eggs',
     baseDifficultyBand: 1,
     speciesPool: ['chicken'],
@@ -101,7 +100,7 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
     minigameId: basketPlannerId,
     containerKind: 'bucket',
     representationModes: ['neutral-manipulative', 'pictorial'],
-    unknownSlots: ['groups', 'perGroup'],
+    ...ask(equalGroups(), 'groups', 'perGroup'),
     variables: [
       { name: 'total', kind: 'integer', min: 6, max: 24 },
       { name: 'perGroup', kind: 'integer', min: 2, max: 6 },
@@ -122,7 +121,6 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
       { total: 10, groups: 5, perGroup: 2 },
     ],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { groups: 'total / perGroup', perGroup: 'total / groups' },
     familyId: 'basket-feed',
     baseDifficultyBand: 1,
     speciesPool: careSpecies,
@@ -141,7 +139,7 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
     minigameId: basketPlannerId,
     containerKind: 'pail',
     representationModes: ['neutral-manipulative', 'pictorial'],
-    unknownSlots: ['groups', 'perGroup'],
+    ...ask(equalGroups(), 'groups', 'perGroup'),
     variables: [
       { name: 'total', kind: 'integer', min: 6, max: 24 },
       { name: 'perGroup', kind: 'integer', min: 2, max: 6 },
@@ -162,7 +160,6 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
       { total: 10, groups: 5, perGroup: 2 },
     ],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { groups: 'total / perGroup', perGroup: 'total / groups' },
     familyId: 'basket-water',
     baseDifficultyBand: 1,
     speciesPool: careSpecies,
@@ -181,7 +178,7 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
     minigameId: basketPlannerId,
     containerKind: 'barrow',
     representationModes: ['neutral-manipulative', 'pictorial'],
-    unknownSlots: ['groups', 'perGroup'],
+    ...ask(equalGroups(), 'groups', 'perGroup'),
     variables: [
       { name: 'total', kind: 'integer', min: 6, max: 24 },
       { name: 'perGroup', kind: 'integer', min: 2, max: 6 },
@@ -202,7 +199,6 @@ const authoredBaskets: readonly AuthoredTemplate[] = [
       { total: 10, groups: 5, perGroup: 2 },
     ],
     fallbackSpecies: ['goat', 'rabbit'],
-    solution: { groups: 'total / perGroup', perGroup: 'total / groups' },
     familyId: 'basket-straw',
     baseDifficultyBand: 1,
     speciesPool: careSpecies,

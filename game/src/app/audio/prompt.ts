@@ -58,8 +58,16 @@ export class SpeechAudioPrompt implements AudioPromptService {
   /** A voice that failed to start is not tried first again this session. */
   private readonly failedVoices = new Set<string>()
   private reportedUnavailable = false
+  private lastUnavailable = false
   /** Sentences in flight; the music comes back when this is zero. */
   private speakingCount = 0
+
+  /** A text-only screen can explain a failed read even if a different
+   * screen already received the one-time unavailable callback. */
+  get speechUnavailable(): boolean {
+    const prefs = this.options.prefs()
+    return this.lastUnavailable || !prefs.instructionSpeech || prefs.muteAll || prefs.speechVolume <= 0
+  }
 
   constructor(private readonly options: SpeechAudioPromptOptions) {
     if (typeof speechSynthesis === 'undefined') return
@@ -168,6 +176,7 @@ export class SpeechAudioPrompt implements AudioPromptService {
    * paused queue stays paused, and a chosen voice can simply never start.
    */
   private speakTts(text: string, prefs: AccessibilityPreferences): Promise<void> {
+    this.lastUnavailable = false
     if (typeof speechSynthesis === 'undefined') {
       this.reportUnavailable()
       return Promise.resolve()
@@ -237,7 +246,10 @@ export class SpeechAudioPrompt implements AudioPromptService {
           if (!current()) return
           // Before the first touch the browser refuses to speak at all. That
           // is not a broken voice, and the next press will work.
-          if (event.error === 'not-allowed') request.finish()
+          if (event.error === 'not-allowed') {
+            this.lastUnavailable = true
+            request.finish()
+          }
           else failed()
         }
         watchdog = setTimeout(() => {
@@ -273,6 +285,7 @@ export class SpeechAudioPrompt implements AudioPromptService {
   }
 
   private reportUnavailable(): void {
+    this.lastUnavailable = true
     if (this.reportedUnavailable) return
     this.reportedUnavailable = true
     this.options.onUnavailable?.()

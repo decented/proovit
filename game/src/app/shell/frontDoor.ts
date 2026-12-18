@@ -12,6 +12,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { StringKey } from '@core/types';
 import { t } from '@content/strings/index';
+import { placeNameKey } from '@content/worldNames';
 import { feel, floors, learning } from '@tuning/index';
 import { h, iconLabel } from '@ui/overlays/dom';
 import heroPhone from './art/hero-phone.webp';
@@ -111,11 +112,15 @@ export function injectFrontDoorStyles(): void {
 }
 .la-door__quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin-top: 8px; }
 .la-door__quiet .la-btn { margin: 0; }
+.la-door__destinations { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.la-door .la-door__destinations .la-btn { justify-content: center; flex: 1 1 auto; width: auto; margin: 0; min-height: 50px; }
 .la-door .la-panel {
   max-width: none; padding: 12px 14px; box-shadow: none; border-radius: 12px;
   background: color-mix(in srgb, ${p.straw} 22%, ${p.uiPanel}); border: 1px dashed ${p.uiPanelEdge};
 }
 .la-door .la-panel h3 { margin: 0 0 4px; }
+.la-door .la-door__groups { max-width: 100%; min-width: 0; font: inherit; white-space: nowrap; text-overflow: ellipsis; }
+.la-door__tags:has(> :nth-child(7)) { max-height: max(180px, 32vh); overflow: auto; padding: 6px; }
 .la-door__tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 /* A name tag on its side: the hole and the face, then the name over the farm's. */
 .la-tag {
@@ -192,6 +197,47 @@ export function injectFrontDoorStyles(): void {
   position: sticky; top: 0; z-index: 2; align-items: center; padding: 6px 0 10px; margin-bottom: 8px;
   background: ${p.uiPanel}; box-shadow: 0 8px 8px -6px ${p.uiPanel};
 }
+/* Use the destination's own still image for a direct link. Keep the
+   centre of the picture clear of the wooden sign on wide screens. */
+.la-door--visit {
+  background: var(--place, #234775);
+}
+.la-door--visit .la-door__scene::after { background: linear-gradient(transparent, var(--place, #234775)); }
+.la-door--visit .la-door__scene > svg { display: block; width: 100%; height: 100%; }
+.la-door--visit .la-door__mark, .la-door--visit .la-btn--primary {
+  background: var(--place, #234775);
+  box-shadow: 0 4px 0 #0004, 0 8px 16px #0002;
+  text-align: center;
+}
+.la-door--visit .la-door__mark h1 { font-size: clamp(1.21em, 3.2vw, 1.65em); text-shadow: none; }
+.la-door--visit .la-btn--primary:hover { background: color-mix(in srgb, var(--place, #234775) 88%, black); }
+@media ${WIDE} {
+  .la-door--visit .la-door__scene { right: min(27vw, 320px); }
+  /* Keep the rocket and the skeleton's head clear of the keeper sign. */
+  .la-door--visit[data-place="starbase"] .la-door__scene { right: min(45vw, 458px); }
+  .la-door--visit[data-place="starbase"] .la-door__scene::after { left: 88%; }
+  .la-door--visit[data-place="dinosaur-expedition"] .la-door__scene { right: min(17vw, 180px); }
+  .la-door--visit .la-door__scene::after {
+    display: block; top: 0; left: 70%; height: auto;
+    background: linear-gradient(90deg, transparent, var(--place, #234775)); opacity: 1;
+  }
+}
+@media (max-width: 719px), (max-aspect-ratio: 1/1) and (max-width: 1023px) {
+  .la-door:not(.la-door--opening) .la-door__scene { height: min(73vw, 32vh); }
+  .la-door:not(.la-door--opening) .la-door__scene img { object-position: 50% 53%; }
+  .la-door .la-door__paper { padding: 14px; }
+  .la-door .la-door__paper h2 { font-size: 1.12em; }
+  .la-door .la-field { margin-top: 10px; gap: 4px; }
+  .la-door .la-field input { min-height: 50px; }
+  .la-door .la-door__look .la-btn { min-height: 48px; padding: 6px 10px; }
+  .la-door .la-door__paper > * + * { margin-top: 10px; }
+}
+@media (max-width: 365px) {
+  .la-door .la-door__sign { width: calc(100% - 16px); }
+  .la-door .la-door__paper { padding-inline: 10px; }
+  .la-door .la-door__mark { padding: 5px 10px; gap: 6px; }
+  .la-door .la-door__board { padding: 22px 9px 12px; }
+}
 /* Wardrobe and Settings, opened from the front door, stand in front of the
    same gate rather than a blank page (N-76). The farm's own view covers it. */
 .screen-host { background: ${p.meadow} url("${heroPhone}") 50% 45% / cover no-repeat; }
@@ -241,7 +287,7 @@ export interface DoorParts {
 }
 
 /** The gate picture and the welcome sign, ready for words. */
-export function doorFrame(audio: AudioPromptService, className = ''): DoorParts {
+export function doorFrame(audio: AudioPromptService, className = '', destination?: string): DoorParts {
   injectFrontDoorStyles();
   const el = h('div', `la-ui la-door ${className}`.trim());
 
@@ -255,12 +301,27 @@ export function doorFrame(audio: AudioPromptService, className = ''): DoorParts 
   img.alt = '';
   img.decoding = 'async';
   picture.append(wide, img);
-  scene.appendChild(picture);
+  const heading = destination && placeNameKey(destination);
+  if (heading && destination !== 'little-acres') {
+    el.classList.add('la-door--visit');
+    // The destination's static artwork is already in the offline world
+    // bundle. It can load after the form and never blocks keeper selection.
+    void import('../../worlds').then(({ adventures }) => {
+      const world = adventures.find(w => w.id === destination);
+      if (!world) return;
+      el.dataset.place = world.id;
+      el.style.setProperty('--place', world.colour);
+      scene.innerHTML = world.postcard(0, false, {});
+      // The hotel host waves from the left side of the reception desk.
+      const focus = world.id === 'monster-hotel' ? 'xMinYMin' : 'xMidYMid';
+      scene.querySelector('svg')?.setAttribute('preserveAspectRatio', focus + ' slice');
+    }).catch(() => { /* The sign works on its plain background too. */ });
+  } else scene.appendChild(picture);
 
   const sign = h('div', 'la-door__sign');
   sign.append(h('span', 'la-door__post la-door__post--left'), h('span', 'la-door__post la-door__post--right'));
   const mark = h('div', 'la-door__mark');
-  mark.append(heart(), iconLabel({ key: 'common.game.title', tag: 'h1', audio }), heart());
+  mark.append(heart(), iconLabel({ key: heading || 'common.brand', tag: 'h1', audio }), heart());
   const board = h('div', 'la-door__board');
   const paper = h('div', 'la-door__paper');
   board.appendChild(paper);
@@ -294,7 +355,7 @@ const nextFrame = (): Promise<void> => new Promise((done) => requestAnimationFra
  * the sign is a step that has really finished; nothing is timed.
  */
 export function openGate(host: HTMLElement, audio: AudioPromptService, still = false): GateOpeningApi {
-  const { el, paper } = doorFrame(audio, still ? 'la-door--opening la-door--still' : 'la-door--opening');
+  const { el, paper } = doorFrame(audio, still ? 'la-door--opening la-door--still' : 'la-door--opening', 'little-acres');
   el.setAttribute('aria-busy', 'true');
   paper.appendChild(iconLabel({ key: 'shell.door.opening', tag: 'h2', audio }));
   const bar = h('div', 'la-door__steps');

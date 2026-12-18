@@ -14,11 +14,12 @@ import type { ManipulativeErrorCode } from '@core/types';
 
 export interface ArrayBuilderConfig {
   targetTotal: number;
-  /** Either orientation is accepted when both are given (commutativity). */
   targetRows: number | null;
   targetCols: number | null;
   gridRows: number;
   gridCols: number;
+  /** The quantity a completed rectangle states. Older trays default to total. */
+  asked?: 'rows' | 'cols' | 'total';
   /**
    * N-81: the words fix which way round the array goes ("rows of three"),
    * so a turned array is not the one asked for. Absent or false: either way
@@ -143,6 +144,10 @@ export class ArrayBuilderModel {
   classifyCommit(): CommitClassification {
     const total = this.totalCount();
     const rect = this.rectangle();
+    // A ragged tray has a count, but no rectangle to read a dimension from.
+    // Keep the full arrangement in the snapshot even on a turned first try.
+    const { asked = 'total' } = this.config;
+    const producedValue = asked === 'total' ? total : rect?.[asked] ?? null;
     const snapshot = {
       game: GAME,
       total,
@@ -162,7 +167,7 @@ export class ArrayBuilderModel {
     if (!rect) {
       // Ragged / holed arrays are rejected as a structure error (D5).
       errorCodes.push('GAP_OVERLAP');
-      return { commitable: true, correct: false, errorCodes, producedValue: total, snapshot };
+      return { commitable: true, correct: false, errorCodes, producedValue, snapshot };
     }
     const { targetRows, targetCols, targetTotal, orientationFixed } = this.config;
     const asAsked = rect.rows === targetRows && rect.cols === targetCols;
@@ -174,13 +179,13 @@ export class ArrayBuilderModel {
       (turned && !orientationFixed); // commutativity, when the words allow it
     const totalOk = total === targetTotal;
     // The right number in rows of the wrong size: the groups are wrong.
-    if (totalOk && turned && !dimsOk) errorCodes.push('GROUP_SIZE_WRONG');
+    if (totalOk && !dimsOk) errorCodes.push('GROUP_SIZE_WRONG');
     else if (!totalOk || !dimsOk) errorCodes.push('TOTAL_MISMATCH');
     return {
       commitable: true,
       correct: totalOk && dimsOk,
       errorCodes,
-      producedValue: total,
+      producedValue,
       snapshot,
     };
   }

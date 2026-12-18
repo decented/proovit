@@ -23,6 +23,7 @@ import {
   nextIntervalDays,
   predictRecall,
   rawIntervalDays,
+  recallIntervalSeconds,
   rtFactorFor,
   rtZ,
   observeRt,
@@ -222,7 +223,7 @@ function elapsedForRecall(r: number, s: number): number {
   return ((s * Math.log(r)) / Math.log(0.9)) * DAY_MS;
 }
 
-function buildTestBench(states: ItemState[], seed = 'seed-1', learner?: LearnerState) {
+function buildTestBench(states: ItemState[], seed = 'seed-1', learner?: LearnerState, canPoseNew?: (id: string) => boolean) {
   const store = new Map(states.map((s) => [s.cueItemId, s]));
   const data: SchedulerDataSource = {
     itemStates: () => [...store.values()],
@@ -240,6 +241,7 @@ function buildTestBench(states: ItemState[], seed = 'seed-1', learner?: LearnerS
     rng: createRng(seed),
     curriculum,
     data,
+    ...(canPoseNew ? { canPoseNew } : {}),
   });
   const commit = (record: EvidenceRecord) => {
     const state = store.get(record.task.cueItemId);
@@ -359,6 +361,32 @@ describe('stability update ordering', () => {
       makeRecord({ cueItemId: 'c#reveal', timestamp: t, hinted: true }),
     );
     expect(hinted.stabilityDays).toBeGreaterThan(revealed.stabilityDays);
+  });
+
+  it('caps an immediate retest after guided work even when the assisted answer was incorrect', () => {
+    const cueItemId = 'c#guided';
+    const before = makeState({ cueItemId });
+    const timestamp = T0 + 4 * DAY_MS;
+    const taught = applyOutcome(before, makeRecord({
+      cueItemId, timestamp, scored: false, correct: false, hinted: true,
+    }));
+    expect(taught.lastScoredReviewAt).toBe(T0);
+    expect(taught.nextDueAt).toBe(before.nextDueAt);
+    expect(recallIntervalSeconds(taught, timestamp - 5000)).toBe(0);
+    const retest = makeRecord({ cueItemId, timestamp: timestamp + 5000 });
+    const after = applyOutcome(taught, retest);
+    expect(after.unhintedSuccessDates).toEqual([]);
+    expect(after.recentOutcomes.at(-1)?.recallGapMs).toBe(5000);
+    expect(after.stabilityDays).toBeCloseTo(applyOutcome({ ...before, lastScoredReviewAt: timestamp }, retest).stabilityDays);
+  });
+
+  it('recognises successful teaching in older histories without inferring it from a decline', () => {
+    const timestamp = T0 + 2 * DAY_MS;
+    const older = makeState({ cueItemId: 'c#old', recentOutcomes: [
+      { atUtc: timestamp, scored: false, correct: true, hinted: true },
+      { atUtc: timestamp + 1000, scored: false, correct: false, hinted: false },
+    ] });
+    expect(recallIntervalSeconds(older, timestamp + 5000)).toBe(5);
   });
 
   it('self-corrected success sits between hinted and unhinted', () => {
@@ -716,7 +744,7 @@ describe('guided reconstruction', () => {
 });
 
 describe('stretch probes', () => {
-  function probeBench() {
+  function probeBench(canPoseNew?: (id: string) => boolean) {
     const a = makeState({
       cueItemId: 'mult.fact.3x4#a',
       atomId: 'mult.fact.3x4',
@@ -734,7 +762,7 @@ describe('stretch probes', () => {
       nextDueAt: T0 - 1.5 * DAY_MS,
     });
     const learner: LearnerState = { ...emptyLearner(), discoveryComplete: true };
-    return { ...buildTestBench([a, b, c], 'seed-1', learner), states: [a, b, c] };
+    return { ...buildTestBench([a, b, c], 'seed-1', learner, canPoseNew), states: [a, b, c] };
   }
 
   /** Cruise: answer served items correctly until a stretch probe (or limit). */
@@ -769,6 +797,12 @@ describe('stretch probes', () => {
     expect(probes.length).toBe(1);
     // The probe asks something the child has never been served.
     expect(['mult.fact.3x4', 'mult.fact.2x5']).not.toContain(probes[0]![0]);
+  });
+
+  it('offers the deepest available stretch, keeping its place when a deeper one cannot be posed', () => {
+    const offered = new Set(['mult.fact.3x4', 'mult.fact.2x5', 'counting.compare.to10']);
+    const probes = cruise(probeBench(id => offered.has(id))).filter(s => s.includes('STRETCH_PROBE'));
+    expect(probes.map(p => p[0])).toEqual(['counting.compare.to10']);
   });
 
   it('does not count supported answers towards a stretch probe', () => {

@@ -831,6 +831,26 @@ add({
   curriculumTags: { englandYear: 2, ageBand: [6, 8] },
 });
 
+// The picnic is optional. The regular care jobs have no fraction prompts.
+for (const [fraction, before, difficulty, year] of [
+  ['half', 'div.concept.sharing', 0.25, 1],
+  ['quarter', 'fractions.of.half', 0.35, 1],
+  ['three-quarters', 'fractions.of.quarter', 0.45, 2],
+] as const) {
+  add({
+    id: 'fractions.of.' + fraction,
+    kind: 'concept',
+    domain: 'fractions',
+    cluster: 'picnic-fractions',
+    prerequisites: [crit(before)],
+    representations: ['neutral-manipulative', 'pictorial', 'diagram', 'oral', 'symbolic'],
+    problemForms: ['fraction-of-quantity'],
+    scenarioTags: ['picnic'],
+    difficultyDefault: difficulty,
+    curriculumTags: { englandYear: year, ageBand: year === 1 ? [5, 7] : [6, 8] },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Exports
 // ---------------------------------------------------------------------------
@@ -865,6 +885,7 @@ export const clusterOrder: Readonly<Record<AtomDef['domain'], readonly string[]>
   ],
   place: ['place-value'],
   money: ['money-foundations', 'money-settlement'],
+  fractions: ['picnic-fractions'],
 };
 
 /**

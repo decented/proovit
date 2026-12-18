@@ -9,6 +9,8 @@
  * Naming and id conventions: docs/decisions.md A-8.
  */
 
+import type { GroupFocus } from './scheduler/groupFocus';
+import type { PracticeDay } from './scheduler/practiceDay';
 import type { PlayAggregates, PlaySession } from './session/playHistory';
 import type { PurchaseRecord } from './economy/purchaseLog';
 
@@ -39,7 +41,8 @@ export type MinigameId =
   | 'fact-triangle'
   | 'balance-scale'
   // Pack pictures for tables up to 12 (progression slice 3, N-70).
-  | 'pack-shelf';
+  | 'pack-shelf'
+  | 'derivation';
 
 // ---------------------------------------------------------------------------
 // Time & determinism
@@ -101,7 +104,7 @@ export type ScaffoldLevel = 'A' | 'B' | 'C' | 'D';
 export interface AtomDef {
   id: AtomId;
   kind: AtomKind;
-  domain: 'counting' | 'bonds' | 'addsub' | 'mult' | 'div' | 'place' | 'money';
+  domain: 'counting' | 'bonds' | 'addsub' | 'mult' | 'div' | 'place' | 'money' | 'fractions';
   cluster?: string; // e.g. "tables-cluster-1"
   prerequisites: readonly { atomId: AtomId; critical: boolean }[];
   factFamilyId?: FamilyId;
@@ -191,6 +194,10 @@ export interface OutcomeSummary {
   correct: boolean;
   hinted: boolean;
   scored: boolean;
+  /** Scored first-try success, distinct from a repair with no hint. */
+  independent?: boolean;
+  /** Shorter recall interval when an opened question was answered later. */
+  recallGapMs?: number;
 }
 
 export interface ItemState {
@@ -202,6 +209,8 @@ export interface ItemState {
   difficulty: number; // D, clamped per tuning
   masteryState: SchedulerMasteryState;
   lastScoredReviewAt: number | null; // UTC ms
+  /** Most recent completed unscored turn with help or a worked example. */
+  lastTeachingAt?: number;
   nextDueAt: number | null; // UTC ms
   reviewCount: number; // scored reviews; jitter seed input
   unhintedSuccessDates: readonly number[]; // distinct local-date stamps (ms at midnight)
@@ -225,6 +234,7 @@ export type TaskPurpose =
 
 /** The scheduler picks the maths; the generator supplies the scenario. */
 export interface TaskIntent {
+  practiceFocus?: GroupFocus;
   cueItemId: CueItemId;
   atomId: AtomId;
   familyId: FamilyId;
@@ -320,6 +330,8 @@ export interface AtomLearnerState {
 export interface StageTrialSnapshot {
   stage: RepresentationStage;
   correct: boolean;
+  /** Absent in saves from before corrected answers were tracked here. */
+  selfCorrected?: boolean;
   assistLevel: number;
   workedSolutionShown: boolean;
   randomSearch: boolean;
@@ -349,6 +361,7 @@ export interface AccessObservation {
 }
 
 export interface LearnerState {
+  practiceDay?: PracticeDay;
   schemaVersion: number;
   profileId: ProfileId; // no age, no curriculum start point — structural
   atoms: Record<AtomId, AtomLearnerState>;
@@ -439,7 +452,7 @@ export interface TaskTemplate {
   status: 'live' | 'quarantined';
   atomSelectors: readonly string[]; // atom-id patterns it can serve, e.g. "mult.fact.*"
   scenarioTags: readonly string[];
-  minigameId: MinigameId | 'numeric' | 'settlement' | 'wholesaler' | 'purchase';
+  minigameId: MinigameId | 'numeric' | 'settlement' | 'wholesaler' | 'purchase' | 'world-mission';
   representationModes: readonly Representation[];
   unknownSlots: readonly string[]; // e.g. ["total","amountEach","groupCount"]
   variables: readonly VariableDef[];
@@ -475,7 +488,28 @@ export interface ScenarioBinding {
   onScreenCounts: Record<string, number>;
 }
 
-export interface TaskInstance {
+/** A specific independent attempt with the same knowns, unknown and atom.
+ * Reference local evidence by sequence without copying personal details. */
+export interface ProbeSource {
+  seq: number;
+  worldId: string;
+  mechanicId: string;
+  equivalenceKey: string;
+  representation: Representation;
+  usedManipulative: boolean;
+}
+
+/** Optional on pre-platform tasks. The mathematical identity and the way
+ * the player acted on it are deliberately separate. */
+export interface TaskOrigin {
+  worldId?: string;
+  mechanicId?: string;
+  constructId?: string;
+  equivalenceKey?: string;
+  probeSource?: ProbeSource;
+}
+
+export interface TaskInstance extends TaskOrigin {
   instanceId: string; // `${templateId}:${templateVersion}:${seed}`
   templateId: string;
   templateVersion: string;
@@ -515,6 +549,8 @@ export interface TaskInstance {
    * under a prompt that shows only pence).
    */
   answerInCurrency?: true;
+  /** Wallet amount for family examples, even when answering in pence or sats. */
+  answerLabel?: string;
 }
 
 /** Branded type: only the validator can mint one — the no-bypass gate. */
@@ -730,11 +766,12 @@ export interface EvidenceRecord {
   sessionId: SessionId;
   seq: number; // monotonic per profile
   timestamp: number; // epoch ms, on-device only (decisions.md A-2)
-  gameDay: number;
-  dayPhase: DayPhase;
+  gameDay: number; // Shared learning-day count. The farm's calendar remains on WorldSave.
+  dayPhase: DayPhase | 'adventure' | 'everyday';
 
   // Task (coding + provenance — copied, not referenced)
-  task: {
+  task: TaskOrigin & {
+    contextChange?: 'surface-variant' | 'changed-action' | 'changed-representation';
     instanceId: string;
     templateId: string;
     templateVersion: string;
@@ -751,7 +788,7 @@ export interface EvidenceRecord {
     contextFamily: string;
     numericalParams: Record<string, number>;
     /** Question the keeper actually saw. Older records contain only the parameters. */
-    question?: { key: StringKey; slots: Record<string, string | number>; answer: number; expression: string };
+    question?: { key: StringKey; slots: Record<string, string | number>; answer: number; expression: string; answerLabel?: string };
     difficultyBand: number;
     languageDemand: 'none' | 'icon-label' | 'spoken' | 'written';
     interactionDemand: InteractionDemand;
@@ -920,7 +957,11 @@ export interface ResumePoint {
     firstResponse: number | string | null;
     directUsed: boolean;
     directModes?: ('keyboard' | 'tapToPlace')[];
+    /** Piece placements are distinct from entering the final answer. */
+    placementModes?: ActivityResult['inputModesUsed'];
     workingGroups?: number[];
+    representationReveals?: number;
+    workedSolutionShown?: boolean;
     hints: HintEvent[];
     errors: ManipulativeErrorCode[];
   };
@@ -1033,6 +1074,14 @@ export interface PlacedItem {
   z: number;
   /** Yaw in radians. */
   rot: number;
+}
+
+/** Keeper-made edits in farm metres. Only explicit positions and extra
+ * path sections are stored. The farm joins gates to the main walk itself. */
+export interface FarmLayout {
+  version: 1;
+  homes: Record<string, { x: number; z: number }>;
+  paths: { from: { x: number; z: number }; to: { x: number; z: number } }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1256,10 +1305,14 @@ export interface EggStallProject {
 }
 
 export interface WorldSave {
+  shopChange?: import('./session/shopChange').ShopChange;
+  picnic?: import('./session/picnic').PicnicProject;
   /** New keeper project. Older farms retain their established arrival schedule. */
   starterHutch?: 'planned' | { builtAfterVisits: number };
   /** Farm map spot by resident species. Older farms keep their original locations. */
   homeSites?: Record<string, string>;
+  /** Absent on earlier farms. Opening one never moves its pens. */
+  farmLayout?: FarmLayout;
   batches?: Partial<Record<import('./economy/produce').Goods, import('./economy/produce').Batch>>;
   /**
    * Arrivals through mornings of care (progression slice 1): the visit count

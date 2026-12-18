@@ -5,6 +5,10 @@
  * Coordinate system: metres, x → east, z → south. The entrance gate sits at
  * the south edge; the barn to the north; habitats flank the central green.
  */
+import { MAX_FARM_PATHS } from '@core/farmLayout'
+import type { FarmLayout, PlacedItem } from '@core/types'
+import { feel } from '@tuning/index'
+import { accessPaths, crosses, distance, lineHits, overlaps, type Footprint } from './layoutGeometry'
 
 export interface Pt {
   x: number
@@ -21,7 +25,7 @@ export interface HabitatLayout {
   halfW: number
   /** Half-extent along z. */
   halfD: number
-  /** Centre of the fence gap (the pen gate) — always on the fence line. */
+  /** Centre of the fence gap, or the edge of the bank at the pond. */
   gate: Pt
   gateWidth: number
   fenceStyle: FenceStyle
@@ -74,6 +78,15 @@ export interface ObstacleCircle {
 
 export const GROUND_HALF = 32
 
+/** The fence line runs near 27m. Leave room just beyond the entrance gate
+ * for the keeper to reach the value box, and keep jobs inside these bounds. */
+export function clampKeeper(p: Pt): Pt {
+  return {
+    x: Math.min(26, Math.max(-26, p.x)),
+    z: Math.min(25.2, Math.max(-26, p.z)),
+  }
+}
+
 export const habitats: readonly HabitatLayout[] = [
   {
     habitatId: 'goat-pen',
@@ -123,17 +136,18 @@ export const habitats: readonly HabitatLayout[] = [
  * The default pond, moved to the keeper’s chosen meadow on purchase.
  * Its obstacle circle keeps the keeper on the bank while ducks paddle.
  */
+const pondRadius = 4.5
 export const duckPondLayout: HabitatLayout = {
   habitatId: 'duck-pond',
   speciesId: 'duck',
   center: { x: -17, z: -15 }, // == landmarks.expansionPlot
   halfW: 3,
   halfD: 3,
-  gate: { x: -14, z: -15 }, // east edge, toward the barn path
+  gate: { x: -17 + pondRadius, z: -15 }, // reachable bank, beyond the ducks' swimming area
   gateWidth: 1.6,
   fenceStyle: 'post-rail',
   troughPos: { x: -15.05, z: -13.45 },
-  viewPoint: { x: -11.8, z: -15 },
+  viewPoint: { x: -17 + pondRadius + 1.2, z: -15 },
 }
 
 /**
@@ -229,16 +243,11 @@ export const landmarks = {
   barn: { x: -4, z: -17 },
   green: { x: 0, z: 6 },
   expansionPlot: { x: -17, z: -15 }, // duck-pond tease: staked rope, sign, dry basin
-  expansionPlotRadius: 4.5,
+  expansionPlotRadius: pondRadius,
   keeperSpawn: { x: 0, z: 14 },
   /** Where Pip is waiting when a new keeper first arrives, beside keeperSpawn. */
   guideSpawn: { x: 1.8, z: 15.5 },
-  /**
-   * Where she settles once the tour is done or skipped — near the barn front
-   * (the visitor dwell point sits at {-3.5,-13.8}, inside the barn's 3.4m
-   * obstacle circle; nudged out to clear it plus body radius) so "I'll be by
-   * the barn" is literally true.
-   */
+  /** Where Pip settles beside the barn once the tour is done or skipped. */
   guideHome: { x: -0.4, z: -13.5 },
 } as const
 
@@ -279,7 +288,8 @@ const officeJunction: Pt = { x: 0, z: 21 }
 const spineMid: Pt = { x: 0, z: 14 }
 const green = landmarks.green
 const goatPath = [green, { x: -4, z: 4.6 }, { x: -6.4, z: 4 }] as const
-const barnPath = [green, { x: -1.5, z: -4 }, { x: -3.5, z: -13.8 }] as const
+export const barnPath = [green, { x: -1.5, z: -4 }, { x: -3.5, z: -12.5 }] as const
+const brookApproach = [barnPath[2], { x: -8.6, z: -13 }] as const
 const coopPath = [barnPath[2], { x: 1, z: -12.6 }, { x: 4.8, z: -12 }] as const
 export const rabbitPath = [green, { x: 4, z: 3.6 }, { x: 7.4, z: 2 }] as const
 export const officePath = [officeJunction, { x: 5, z: 19.6 }, { x: 7.35, z: 18.95 }] as const
@@ -294,7 +304,7 @@ export const pasturePaths = {
 export const pathPolylines: readonly (readonly Pt[])[] = [
   [gateApproach, gateJunction, officeJunction, spineMid, green],
   goatPath, barnPath, coopPath, rabbitPath, officePath, paymentPath, ...Object.values(pasturePaths),
-  [barnPath[2], { x: -8.6, z: -14.4 }, { x: -11.9, z: -15 }],
+  [...brookApproach, duckPondLayout.viewPoint],
 ]
 
 /** Follow each branch out and back using the same vertices as the mesh. */
@@ -456,7 +466,14 @@ export function brooderObstacles(): ObstacleCircle[] {
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1]!, b = line[i]!
       const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.9))
-      for (let k = 0; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n, r: 0.4 })
+      for (let k = 0; k <= n; k++) {
+        const x = a.x + (b.x - a.x) * k / n
+        const z = a.z + (b.z - a.z) * k / n
+        // Use the post itself at the two ends of this narrow gate. The
+        // larger circles along the rails would close the gap to a keeper.
+        const post = Math.hypot(x - brooderLayout.gate.x, z - brooderLayout.gate.z) <= brooderLayout.gateWidth / 2 + .01
+        out.push({ x, z, r: post ? .2 : .4 })
+      }
     }
   }
   out.push({ x: brooderProps.lamp.x, z: brooderProps.lamp.z, r: 0.3 })
@@ -522,7 +539,7 @@ export function staticObstacles(plan: FarmPlan = fullFarm): ObstacleCircle[] {
   for (const t of treePositions) out.push({ x: t.x, z: t.z, r: 0.55 })
   out.push(...penPropObstacles(plan.pens))
   out.push(...entranceObstacles())
-  if (plan.chicks) out.push(...brooderObstacles().map(o => ({ ...o, z: o.z + plan.dz })))
+  if (plan.chicks) out.push(...brooderObstacles().map(o => ({ x: o.x + plan.dx, z: o.z + plan.dz, r: o.r })))
   return out
 }
 
@@ -586,8 +603,8 @@ export function inwardGatePoint(h: HabitatLayout, dist: number): Pt {
   return { x: h.gate.x * 2 - o.x, z: h.gate.z * 2 - o.z }
 }
 
-/** A child picks a meadow. The farm supplies the fence, a gate facing the
- * approach and a connected path. Only these identifiers go into the save. */
+/** The initial home choice stores a meadow name. An explicit centre in
+ * the layout takes precedence after the keeper moves that home. */
 interface Meadow {
   id: string
   x: number
@@ -598,15 +615,15 @@ interface Meadow {
 
 const small = ['sheep', 'donkey', 'guinea-pig']
 const large = [...small, 'rabbit', 'duck']
-export const meadows: readonly Meadow[] = [
+const legacyMeadows: readonly Meadow[] = [
   { id: 'green', x: 13, z: 2, fits: large, approach: [green, rabbitPath[1]] },
-  { id: 'brook', x: -17, z: -15, fits: large, approach: [barnPath[2], { x: -8.6, z: -14.4 }] },
+  { id: 'brook', x: -17, z: -15, fits: large, approach: brookApproach },
   { id: 'oak', x: -9, z: 15.3, fits: small, approach: [spineMid] },
   { id: 'office', x: 9, z: 11.4, fits: small, approach: [spineMid] },
   { id: 'garden', x: -15.8, z: -5.35, fits: ['guinea-pig'], approach: [barnPath[1]] },
-  { id: 'hill', x: 14, z: -24, fits: large, approach: [barnPath[2], { x: 2, z: -16 }, { x: 3, z: -21 }] },
+  { id: 'hill', x: 14, z: -24, fits: large, approach: [barnPath[2], { x: 2, z: -15 }, { x: 3, z: -21 }, { x: 7.6, z: -21 }] },
   { id: 'sunset', x: -19.5, z: 23.5, fits: large, approach: [officeJunction, { x: -6, z: 21 }] },
-  { id: 'sunrise', x: 24, z: 21, fits: large, approach: [officeJunction, { x: 5, z: 22 }, { x: 14, z: 24 }, { x: 18, z: 24 }] },
+  { id: 'sunrise', x: 24, z: 21, fits: large, approach: [officeJunction, { x: 5, z: 22 }, { x: 14, z: 24 }, { x: 17.2, z: 24 }] },
 ]
 
 function moved(h: HabitatLayout, centre: Pt): HabitatLayout {
@@ -619,10 +636,10 @@ function moved(h: HabitatLayout, centre: Pt): HabitatLayout {
 export type HomeSites = Readonly<Record<string, string>>
 
 /** Keep enough large meadows free for both the pond and rabbit run. */
-export function siteChoices(species: string, sites: HomeSites): string[] {
+function legacyChoices(species: string, sites: HomeSites): string[] {
   if (species === 'chick') return ['near', 'far']
   const used = new Set(Object.entries(sites).filter(([key]) => key !== species).map(([, id]) => id))
-  const free = meadows.filter(m => !used.has(m.id))
+  const free = legacyMeadows.filter(m => !used.has(m.id))
   const needed = ['duck', 'rabbit'].filter(key => !sites[key]).length
   const reserve = small.includes(species) && free.filter(m => m.fits.includes('duck')).length <= needed + 1
   const choices = free.filter(m => m.fits.includes(species) && !(reserve && m.fits.includes('duck')))
@@ -631,56 +648,446 @@ export function siteChoices(species: string, sites: HomeSites): string[] {
   return (preferred ? [preferred, ...choices.filter(m => m !== preferred)] : choices).map(m => m.id)
 }
 
-/** One layout per farm. A pre-planner save retains every occupied home. */
-export function planFarm(species: readonly string[], choices: HomeSites = {}) {
-  const occupied = new Set(species)
-  const sites: Record<string, string> = {}
-  const pens: HabitatLayout[] = []
-  const paths: (readonly Pt[])[] = [pathPolylines[0]!, barnPath, officePath, paymentPath]
-  const branches: (readonly Pt[])[] = []
-  const all = [...habitats, duckPondLayout]
-  // Honour explicit choices before assigning a default to a new arrival.
-  for (const h of all) {
-    const key = h.speciesId
-    if (occupied.has(key) && choices[key] && siteChoices(key, sites).includes(choices[key]!)) sites[key] = choices[key]!
+/** New keepers start with the two gates facing one another across the green. */
+export function starterLayout(): FarmLayout {
+  return { version: 1, homes: { goat: { x: -9, z: 4 }, chicken: { x: 7.5, z: 3 } }, paths: [] }
+}
+
+const allHomes = [...habitats, duckPondLayout]
+const henHouse = habitatBySpecies.get('chicken')!
+const fixedPaths = [pathPolylines[0]!, barnPath, officePath, paymentPath]
+const junctions = [officeJunction, spineMid, ...barnPath]
+// The compact hen house uses the old rabbit plot. Keep the old plot where
+// it always was and offer another close to the green for the new arrivals.
+export const meadows: readonly Meadow[] = [
+  ...legacyMeadows, { id: 'orchard', x: 9, z: -7.5, fits: large, approach: [barnPath[1]] },
+]
+const suggestions = new Map(large.map(species => {
+  const original = habitatBySpecies.get(species)!.center
+  const score = (m: Meadow) => m.x === original.x && m.z === original.z ? 0 : distance(m, green)
+  return [species, meadows.filter(m => m.fits.includes(species)).sort((a, b) => score(a) - score(b))]
+}))
+
+/**
+ * Rebuild from the original model, including on successive moves. Gates
+ * face the centre walk. Keep the coop's hatch on its east rail and keep
+ * the goat trough on the opposite side from the fixed climbing platform.
+ */
+export function movedHome(h: HabitatLayout, center: Pt): HabitatLayout {
+  const model = habitatById.get(h.habitatId)!
+  const shift = (p: Pt) => ({ x: center.x + (p.x - model.center.x), z: center.z + (p.z - model.center.z) })
+  const moved = { ...model, center: { x: center.x, z: center.z }, gate: shift(model.gate),
+    troughPos: shift(model.troughPos), viewPoint: shift(model.viewPoint) }
+  if (model === brooderLayout) return moved
+  const direction = model === henHouse || center.x >= 0 ? -1 : 1
+  moved.gate.x = center.x + direction * Math.abs(model.gate.x - model.center.x)
+  if (model.speciesId !== 'goat' && direction !== Math.sign(model.gate.x - model.center.x)) {
+    moved.troughPos.x = center.x - (model.troughPos.x - model.center.x)
   }
-  let pond: HabitatLayout | undefined
-  for (const h of all) {
+  moved.viewPoint = outwardGatePoint(moved, feel.world.muck.shovelFromGateM)
+  return moved
+}
+
+export function besideCoop(coop: HabitatLayout, site: string): HabitatLayout {
+  return movedHome(brooderLayout, {
+    x: brooderLayout.center.x + (coop.center.x - henHouse.center.x),
+    z: brooderLayout.center.z + (coop.center.z - henHouse.center.z) - (site === 'far' ? 2.5 : 0),
+  })
+}
+
+/** Both hatches stay possible until the keeper chooses one. These reserved
+ * footprints are only for editing. They never create invisible fences. */
+function reserveBrooder(homes: HabitatLayout[]): HabitatLayout[] {
+  const coop = homes.find(h => h.speciesId === 'chicken')
+  return !coop || homes.some(h => h.speciesId === 'chick')
+    ? homes : [...homes, besideCoop(coop, 'near'), besideCoop(coop, 'far')]
+}
+
+const trees = treePositions.map(p => ({ ...p, r: .55 }))
+const buildings: Footprint[] = [
+  { ...landmarks.barn, halfW: 3.6, halfD: 3.4 },
+  { ...landmarks.office, halfW: 2.45, halfD: 2.45 },
+  { ...landmarks.gate, halfW: 5.2, halfD: .4 },
+  { ...landmarks.valueBox, r: .6 }, { ...landmarks.eggStall, r: 1 },
+  { ...feel.radio.at, r: feel.radio.obstacleRadiusM },
+]
+const keepFree = [...buildings, { ...landmarks.guideSpawn, r: .65 }, { ...landmarks.guideHome, r: .65 }]
+// The strip extends past each joint by a fifth of its width.
+const pathEdge = Math.hypot(PATH_WIDTH / 2, PATH_WIDTH * .2)
+const fenceClearance = .55 + feel.visitors.pathOffsetM + feel.movement.visitorRadiusM + .02
+
+function ground(h: HabitatLayout): Footprint {
+  return h.speciesId === 'duck' ? { ...h.center, r: pondRadius }
+    : { ...h.center, halfW: h.halfW, halfD: h.halfD }
+}
+
+function itemParts(item: PlacedItem) {
+  return decorationObstacles(item.itemId, item, item.rot)
+}
+
+/** The route graph is independent of the save order and the current camera.
+ * Reserve the entire width of the walking lanes at each fence. */
+function routesTo(homes: HabitatLayout[], items: ObstacleCircle[]) {
+  const avoid = reserveBrooder(homes).map(h => {
+    const o = ground(h)
+    if ('r' in o) return o
+    const extra = fenceClearance - pathEdge
+    return { ...o, halfW: o.halfW + extra, halfD: o.halfD + extra }
+  })
+  const fixed = [...avoid, ...buildings, ...trees]
+  const route = accessPaths(junctions, fixed, pathEdge)
+  const aroundItems = accessPaths(junctions, [...fixed, ...items], pathEdge)
+  const routes = new Map<string, readonly Pt[]>()
+  for (const home of homes) {
+    if (home.speciesId === 'chick') continue
+    const direct = route(home.viewPoint)
+    // Adding a pen may put a long-established bench in the way of its
+    // automatic path. Leave every unaffected branch where it was.
+    const line = direct && items.some(item => lineHits(direct, item, pathEdge)) ? aroundItems(home.viewPoint) : direct
+    if (line) routes.set(home.speciesId, line)
+  }
+  return routes
+}
+
+interface Space {
+  homes: HabitatLayout[]
+  paths: readonly (readonly Pt[])[]
+  items: ObstacleCircle[]
+}
+
+function fixedWalks(layout?: FarmLayout) {
+  return [...fixedPaths, ...(layout?.paths ?? []).map(line => [line.from, line.to])]
+}
+
+function hasHomeEdits(layout?: FarmLayout): boolean {
+  return !!layout && Object.keys(layout.homes).length > 0
+}
+
+function spaceOn(plan: FarmPlan, items = plan.items): Space {
+  const homes = [...plan.byId.values()]
+  // The first edit of an old farm widens the viewing spots. Check the
+  // approaches the edited plan will actually draw, including at older pens.
+  return { homes: reserveBrooder(hasHomeEdits(plan.layout) ? homes : homes.map(h => movedHome(h, h.center))),
+    paths: fixedWalks(plan.layout), items: items.flatMap(itemParts) }
+}
+
+function accessible(p: Pt) {
+  const bounded = clampKeeper(p)
+  return bounded.x === p.x && bounded.z === p.z
+}
+
+function homeProblem(space: Space, h: HabitatLayout): string | null {
+  const shape = ground(h)
+  if (!accessible(h.viewPoint)) return 'layout.blocked.edge'
+  if (keepFree.some(o => overlaps(o, shape, .5))) return 'layout.blocked.building'
+  if (trees.some(o => overlaps(o, shape, .1))) return 'layout.blocked.tree'
+  for (const other of space.homes) {
+    const next = ground(other)
+    if (overlaps(next, shape, 1)) return other.speciesId === 'chick' ? 'layout.blocked.chick' : 'layout.blocked.pen'
+    // Leave room for a shovel, the open gate and a visitor at both homes.
+    if (overlaps(next, { ...h.viewPoint, r: fenceClearance }) ||
+        overlaps(shape, { ...other.viewPoint, r: fenceClearance })) return 'layout.blocked.gate'
+  }
+  const clearance = 'r' in shape ? pathEdge : fenceClearance
+  if (space.paths.some(line => lineHits(line, shape, fixedPaths.includes(line) ? clearance : pathEdge))) return 'layout.blocked.path'
+  if (space.items.some(o => overlaps(o, shape, .6) || distance(o, h.viewPoint) < o.r + pathEdge)) return 'layout.blocked.item'
+  return null
+}
+
+// Keep room for later arrivals without staking out any particular plot.
+// At most five homes remain. Try the species with the fewest choices first,
+// then test the approaches with all their fences up. Two individually
+// accessible homes can close off the only gap to a third.
+function roomForArrivals(space: Space): boolean {
+  const pending = large.filter(key => !space.homes.some(h => h.speciesId === key))
+  if (!pending.length) return true
+  const options = pending.map(key => suggestions.get(key)!
+    .map(m => ({ site: m.id, home: movedHome(habitatBySpecies.get(key)!, m) }))
+    .filter(candidate => !homeProblem(space, candidate.home)))
+  options.sort((a, b) => a.length - b.length)
+  const chosen = new Set<string>()
+  const homes = [...space.homes]
+  function fill(index: number): boolean {
+    if (index === options.length) return !accessProblem(homes, space.items)
+    for (const { site, home } of options[index]!) {
+      if (chosen.has(site)) continue
+      chosen.add(site)
+      homes.push(home)
+      if (fill(index + 1)) return true
+      homes.pop()
+      chosen.delete(site)
+    }
+    return false
+  }
+  return fill(0)
+}
+
+/** The chicks have a keeper entrance but no public path. Before their
+ * arrival, check both possible positions of the brooder independently. */
+function broodReachable(homes: HabitatLayout[], items: ObstacleCircle[]): boolean {
+  for (const h of homes) {
+    if (h.speciesId !== 'chick') continue
+    const pens = homes.filter(o => o === h || o.speciesId !== 'chick').map(ground)
+    const avoid = [...pens, ...buildings, ...trees, ...items]
+    const clearance = .55 + feel.movement.keeperRadiusM
+    if (junctions.some(j => !avoid.some(o => crosses(j, h.viewPoint, o, clearance)))) continue
+    if (!accessPaths(junctions, avoid, clearance)(h.viewPoint)) return false
+  }
+  return true
+}
+
+function accessProblem(homes: HabitatLayout[], items: ObstacleCircle[]): string | null {
+  const routes = routesTo(homes, items)
+  if (homes.some(h => h.speciesId !== 'chick' && !routes.has(h.speciesId))) return 'layout.blocked.gate'
+  return broodReachable(homes, items) ? null : 'layout.blocked.chick'
+}
+
+function movingGroup(plan: FarmPlan, h: HabitatLayout): HabitatLayout[] {
+  if (h.speciesId === 'chicken' && plan.chicks) return [h, besideCoop(h, plan.sites.chick!)]
+  return reserveBrooder([h])
+}
+
+/** An explicit, all-or-nothing edit. Arrange the two starter gates as on a
+ * new farm, with the larger homes above the green and smaller ones below.
+ * Trying the same short list in order makes grouping repeatable, even
+ * after a reload. Test the new footprints together, with the old ones gone. */
+export function groupPens(plan: FarmPlan): FarmLayout | null {
+  const starter = starterLayout().homes
+  const northWest = { x: -9.5, z: -7 }, northEast = { x: 7.5, z: -6.5 }
+  const southWest = { x: -7.5, z: 13 }, southEast = { x: 7.5, z: 11.5 }
+  const spots: Record<string, Pt[]> = {
+    goat: [starter.goat!], chicken: [starter.chicken!],
+    rabbit: [northEast, northWest, { x: 14, z: -9 }],
+    duck: [northWest, northEast, { x: -14, z: -7.5 }],
+    sheep: [southWest, southEast, { x: -8, z: 15.5 }],
+    donkey: [southEast, { x: 10.5, z: 12 }, { x: -8, z: 15.5 }],
+    'guinea-pig': [southWest, southEast, northWest, northEast, { x: -7.5, z: 20 }, { x: 7, z: -17 }],
+  }
+  const keys = Object.keys(spots).filter(key => plan.bySpecies.has(key))
+  const space: Space = { homes: [], paths: fixedWalks(plan.layout), items: plan.items.flatMap(itemParts) }
+  function fit(index: number): boolean {
+    const key = keys[index]
+    if (!key) return !accessProblem(space.homes, space.items) && roomForArrivals(space)
+    for (const center of spots[key]!) {
+      const home = movedHome(plan.bySpecies.get(key)!, center)
+      const group = movingGroup(plan, home)
+      if (group.some(h => homeProblem(space, h))) continue
+      space.homes.push(...group)
+      if (fit(index + 1)) return true
+      space.homes.length -= group.length
+    }
+    return false
+  }
+  if (!fit(0)) return null
+  if (plan.layout && space.homes.every(h => h.speciesId === 'chick' ||
+    distance(h.center, plan.bySpecies.get(h.speciesId)!.center) < .001)) return plan.layout
+  const homes = { ...plan.layout?.homes }
+  for (const h of space.homes) if (h.speciesId !== 'chick') homes[h.speciesId] = h.center
+  return { version: 1, homes, paths: plan.layout?.paths ?? [] }
+}
+
+/** The HUD and the click handler use these same checks. A null result
+ * means the spot is clear. Otherwise the result is a prompt catalogue key. */
+export function moveHomeProblem(plan: FarmPlan, species: string, center: Pt): string | null {
+  const current = plan.bySpecies.get(species)
+  if (!current || species === 'chick' || species === 'cockerel') return 'layout.blocked.pen'
+  // Some older named plots extend beyond the free-placement boundary.
+  // Putting the pen back exactly where it was is always a no-op.
+  if (distance(current.center, center) < .001) return null
+  const space = spaceOn(plan)
+  space.homes = space.homes.filter(h => h.speciesId !== species && !(species === 'chicken' && h.speciesId === 'chick'))
+  const group = movingGroup(plan, movedHome(current, center))
+  for (const h of group) {
+    const shape = ground(h)
+    const w = 'r' in shape ? shape.r : shape.halfW, d = 'r' in shape ? shape.r : shape.halfD
+    if (Math.abs(shape.x) + w > 26.5 || shape.z + d > 25.7 || shape.z - d < -26.5) return 'layout.blocked.edge'
+    const problem = homeProblem(space, h)
+    if (problem) return h.speciesId === 'chick' ? 'layout.blocked.chick' : problem
+  }
+  space.homes.push(...group)
+  return accessProblem(space.homes, space.items) ?? (roomForArrivals(space) ? null : 'layout.blocked.space')
+}
+
+export function pathProblem(plan: FarmPlan, from: Pt, to?: Pt): string | null {
+  if ((plan.layout?.paths.length ?? 0) >= MAX_FARM_PATHS) return 'layout.blocked.limit'
+  const end = to ?? from
+  if (!accessible(from) || !accessible(end)) return 'layout.blocked.edge'
+  if (to && distance(from, to) < .75) return 'layout.blocked.short'
+  const hits = (shape: Footprint) => crosses(from, end, shape, pathEdge)
+  if (buildings.some(hits)) return 'layout.blocked.building'
+  if (trees.some(hits)) return 'layout.blocked.tree'
+  const space = spaceOn(plan)
+  for (const h of space.homes) {
+    if (hits(ground(h))) return h.speciesId === 'chick' ? 'layout.blocked.chick' : 'layout.blocked.pen'
+  }
+  if (space.items.some(hits)) return 'layout.blocked.item'
+  if (!to) return null
+  // A path can join two walks or cross them. A stroke tracing existing
+  // gravel (even across several adjoining sections) adds nothing.
+  const gravel = (p: Pt) => plan.paths.some(line => lineHits(line, { ...p, r: .3 }, 0))
+  if (gravel(from) && gravel(to)) {
+    const count = Math.ceil(distance(from, to) / .5)
+    let covered = true
+    for (let i = 1; i < count && covered; i++) {
+      covered = gravel({ x: from.x + (to.x - from.x) * i / count, z: from.z + (to.z - from.z) * i / count })
+    }
+    if (covered) return 'layout.blocked.same'
+  }
+  space.paths = [...space.paths, [from, to]]
+  return roomForArrivals(space) ? null : 'layout.blocked.space'
+}
+
+export function itemProblem(plan: FarmPlan, item: PlacedItem): string | null {
+  if (!Number.isFinite(item.rot) || !accessible(item)) return 'layout.blocked.edge'
+  const parts = itemParts(item)
+  const others = plan.items.filter(it => it.instanceId !== item.instanceId)
+  const space = spaceOn(plan, others)
+  if (others.some(it => distance(it, item) < feel.placement.minItemSpacingM)) return 'layout.blocked.item'
+  for (const part of parts) {
+    if (!accessible(part)) return 'layout.blocked.edge'
+    const hits = (o: Footprint) => overlaps(part, o, .2)
+    if (keepFree.some(hits)) return 'layout.blocked.building'
+    if (trees.some(hits)) return 'layout.blocked.tree'
+    for (const h of space.homes) {
+      if (overlaps(part, ground(h), .6)) return h.speciesId === 'chick' ? 'layout.blocked.chick' : 'layout.blocked.pen'
+      if (distance(part, h.viewPoint) < part.r + pathEdge) return 'layout.blocked.gate'
+    }
+    if (plan.paths.some(line => lineHits(line, part, pathEdge))) return 'layout.blocked.path'
+    if (space.items.some(hits)) return 'layout.blocked.item'
+  }
+  space.items.push(...parts)
+  if (!broodReachable(space.homes, space.items)) return 'layout.blocked.chick'
+  if (roomForArrivals(space)) return null
+  // Older keepers could decorate every meadow. Let syncWorld move a
+  // displaced item to clear grass even if other meadows are still full.
+  const relocating = others.length !== plan.items.length
+  if (relocating && !hasHomeEdits(plan.layout) && !roomForArrivals(spaceOn(plan))) return null
+  return 'layout.blocked.space'
+}
+
+/** Build only the homes which have a site or an explicit saved position. */
+function occupiedHomes(occupied: Set<string>, sites: HomeSites, layout?: FarmLayout): HabitatLayout[] {
+  const homes: HabitatLayout[] = []
+  for (const h of allHomes) {
     const key = h.speciesId
     if (!occupied.has(key) && !(key === 'chicken' && occupied.has('cockerel'))) continue
-    if (key === 'goat' || key === 'chicken') {
-      pens.push(h)
-      paths.push(key === 'goat' ? goatPath : coopPath)
-      continue
-    }
-    const site = sites[key] ?? siteChoices(key, sites)[0]
-    const meadow = meadows.find(m => m.id === site)
-    if (!meadow) continue
-    sites[key] = meadow.id
-    const pen = moved(h, meadow)
-    if (key === 'duck') {
-      pond = pen
-      pen.viewPoint = outwardGatePoint(pen, 2.2)
-    } else pens.push(pen)
-    const branch = [...meadow.approach, pen.viewPoint]
-    paths.push(branch)
-    branches.push(branch)
+    const meadow = meadows.find(m => m.id === sites[key])
+    const center = layout?.homes[key] ?? meadow ?? (key === 'chicken' || key === 'goat' ? h.center : undefined)
+    if (center) homes.push(layout ? movedHome(h, center) : meadow ? moved(h, meadow) : h)
   }
-  // Both positions share the hen house wall, including the hen's little ramp.
+  return homes
+}
+
+/** A moved home frees its former plot. Check the real footprints, including
+ * player paths and placed items. Keep the familiar names and suggestions. */
+export function siteChoices(species: string, sites: HomeSites, layout?: FarmLayout, items: readonly PlacedItem[] = []): string[] {
+  if ((!layout && !items.length) || species === 'chick') return legacyChoices(species, sites)
+  const model = habitatBySpecies.get(species)
+  if (!model || !large.includes(species)) return []
+  const occupied = new Set(['goat', 'chicken', ...Object.keys(sites), ...Object.keys(layout?.homes ?? {})])
+  occupied.delete(species)
+  const homes = occupiedHomes(occupied, sites, layout ?? { version: 1, homes: {}, paths: [] })
+  if (sites.chick) homes.push(besideCoop(homes.find(h => h.speciesId === 'chicken')!, sites.chick))
+  const space: Space = { homes: reserveBrooder(homes), paths: fixedWalks(layout), items: items.flatMap(itemParts) }
+  const available = (area: Space) => suggestions.get(species)!.filter(m => {
+    const h = movedHome(model, m)
+    if (homeProblem(area, h)) return false
+    const next = [...area.homes, h]
+    return !accessProblem(next, area.items) && roomForArrivals({ ...area, homes: next })
+  })
+  let choices = available(space)
+  if (!choices.length && items.length && !hasHomeEdits(layout)) {
+    // Older farms did not reserve future plots. Keep existing paths and
+    // homes fixed. Prefer a clear plot today, moving an item only if needed.
+    const plots = available({ ...space, items: [] })
+    const clear = plots.filter(m => !homeProblem(space, movedHome(model, m)))
+    choices = clear.length ? clear : plots
+  }
+  return choices.map(m => m.id)
+}
+
+/** One layout per farm. Without a layout, retain the original pen positions
+ * and hand-drawn approaches. A move changes only the saved centre. */
+export function planFarm(species: readonly string[], choices: HomeSites = {}, layout?: FarmLayout, items: readonly PlacedItem[] = []) {
+  const occupied = new Set(species)
+  const sites: Record<string, string> = {}
   const chicks = occupied.has('chick')
   if (chicks) sites.chick = choices.chick === 'far' ? 'far' : 'near'
-  const dz = sites.chick === 'far' ? -2.5 : 0
-  const brooder = dz ? moved(brooderLayout, { x: brooderLayout.center.x, z: brooderLayout.center.z + dz }) : brooderLayout
-  const shift = (p: Pt) => ({ x:p.x, z:p.z + dz })
+  const edited = hasHomeEdits(layout)
+  const parts = items.flatMap(itemParts)
+  const placed = edited ? occupiedHomes(occupied, {}, layout) : []
+  const hens = placed.find(h => h.speciesId === 'chicken')
+  if (chicks && hens) placed.push(besideCoop(hens, sites.chick!))
+  const space = { homes: reserveBrooder(placed), paths: fixedWalks(layout), items: parts }
+  // Honour explicit choices before assigning a default to a new arrival.
+  for (const h of allHomes) {
+    const key = h.speciesId
+    const site = choices[key]
+    if (!occupied.has(key) || !site) continue
+    const meadow = (edited ? meadows : legacyMeadows).find(m => m.id === site && m.fits.includes(key))
+    if (!meadow) continue
+    if (!edited) {
+      // The old suggestion rule kept a spare meadow. Applying it again in
+      // species order could overwrite an already chosen, valid plot.
+      if (Object.values(sites).includes(site)) continue
+      const shape = ground(moved(h, meadow))
+      if (layout?.paths.some(p => crosses(p.from, p.to, shape, pathEdge))) continue
+      sites[key] = site
+      continue
+    }
+    // A reserved site may have been occupied by a move since it was
+    // chosen. A home already moved off its site leaves that plot free.
+    if (!layout?.homes[key]) {
+      const home = movedHome(h, meadow)
+      if (homeProblem(space, home)) continue
+      space.homes.push(home)
+    }
+    sites[key] = site
+  }
+  for (const { speciesId: key } of allHomes) {
+    if (!occupied.has(key) || sites[key] || layout?.homes[key] || key === 'chicken' || key === 'goat') continue
+    const site = siteChoices(key, sites, layout, items)[0]
+    if (site) sites[key] = site
+  }
+  const built = occupiedHomes(occupied, sites, edited ? layout : undefined)
+  const pens = built.filter(h => h.speciesId !== 'duck')
+  const pond = built.find(h => h.speciesId === 'duck')
+  const coop = pens.find(h => h.speciesId === 'chicken')
+  const brooder = besideCoop(coop ?? henHouse, sites.chick ?? 'near')
+  const dx = brooder.center.x - brooderLayout.center.x, dz = brooder.center.z - brooderLayout.center.z
+  const shift = (p: Pt) => ({ x:p.x + dx, z:p.z + dz })
   const hatch = { width: henHatch.width, at: shift(henHatch.at),
     coopSide: shift(henHatch.coopSide), brooderSide: shift(henHatch.brooderSide) }
   const fenced = chicks ? [...pens, brooder] : pens
   const homes = pond ? [...fenced, pond] : fenced
   const bySpecies = new Map(homes.map(h => [h.speciesId, h]))
-  const coop = bySpecies.get('chicken')
   if (coop) bySpecies.set('cockerel', coop)
-  return { sites, pens, fenced, pond, chicks, brooder, dz, hatch, lamp: shift(underLamp), paths, branches,
-    bySpecies, byId: new Map(homes.map(h => [h.habitatId, h])) }
+  const paths: (readonly Pt[])[] = [...fixedPaths]
+  const branches: (readonly Pt[])[] = []
+  const homePaths = edited ? routesTo(homes, parts) : new Map<string, readonly Pt[]>()
+  let detours: ReturnType<typeof routesTo> | undefined
+  for (const h of built) {
+    const key = h.speciesId
+    if (!edited) {
+      const meadow = meadows.find(m => m.id === sites[key])
+      const original = meadow ? [...meadow.approach, h.viewPoint] : key === 'goat' ? goatPath : coopPath
+      // Adding the first player path to an older save should leave every
+      // original approach in place unless the way is actually blocked.
+      if (parts.some(item => lineHits(original, item, pathEdge))) {
+        detours ??= routesTo(homes.map(home => movedHome(home, home.center)), parts)
+        homePaths.set(key, detours.get(key) ?? original)
+      } else homePaths.set(key, original)
+    }
+    const line = homePaths.get(key)
+    if (!line) continue
+    paths.push(line)
+    if (key !== 'chicken' && key !== 'goat') branches.push(line)
+  }
+  for (const path of layout?.paths ?? []) {
+    if (distance(path.from, path.to) > 0) paths.push([path.from, path.to])
+  }
+  return { sites, layout, items, pens, fenced, pond, chicks, brooder, dx, dz, hatch, lamp: shift(underLamp),
+    paths, branches, homePaths, bySpecies, byId: new Map(homes.map(h => [h.habitatId, h])) }
 }
 export type FarmPlan = ReturnType<typeof planFarm>
 export const fullFarm = planFarm([...habitatBySpecies.keys()])

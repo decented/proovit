@@ -15,6 +15,9 @@ import { factTriangleTemplates } from './fact-triangle'
 import { balanceScaleTemplates } from './balance-scale'
 import { packTemplates } from './packs'
 import { brooderTemplates } from './brooder'
+import { remainderTemplates } from './remainders'
+import { derivationTemplates } from './derivation'
+import { picnicTemplates } from './picnic'
 
 export const extensionTemplates: readonly AuthoredTemplate[] = [
   ...muckClearingTemplates,
@@ -26,4 +29,7 @@ export const extensionTemplates: readonly AuthoredTemplate[] = [
   ...balanceScaleTemplates,
   ...packTemplates,
   ...brooderTemplates,
+  ...remainderTemplates,
+  ...picnicTemplates,
+  ...derivationTemplates,
 ]

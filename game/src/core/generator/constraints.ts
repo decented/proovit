@@ -1,123 +1,31 @@
 /**
- * Declarative constraint engine (brief decisions 6 & 7).
- *
- * A template's variable ranges are intersected with the animal/object
- * registry's plausibility ranges and pinned to the live world snapshot, then
- * the template's declarative constraint expressions are solved/checked. The
- * spec §12.1 scenario-validity rules are encoded HERE, once — never
- * re-implemented per template:
- *
- *   1. a correct answer exists            → solvable assignment chain + solver check
- *   2. sufficient information             → every solution/prompt identifier bound
- *   3. quantities fit the objects         → registry-range intersection below
- *   4. no implausible animal-care claims  → per-animal quantity ranges below
- *   5. reading level held                 → controlled prompt-pattern keys (content)
- *   6. solvable by the intended concept   → solution model per unknown slot
- *   7. unknown position rotates           → generator exposure history
- *   8. no accidental count clues          → validator leakage check (+ countVisible tag)
- *
- * Context variables available to template constraint expressions (bound from
- * registries + world + tuning, `$`-prefixed):
- *   $speciesCount            animals of the bound species in the world snapshot
- *   $onScreenMin/$onScreenMax        registry plausibility of on-screen count
- *   $quantityPerAnimalMin/Max        registry plausibility per animal
- *   $feedPerAnimalMin/Max            registry feed range per animal
- *   $troughCapacity                  registry trough capacity
- *   $eggsPerNestMin/Max              registry eggs-per-nest range (0 when n/a)
- *   $unitsPerBag                     wholesaler units per bag for the species' feed
- *   $denomMin/$denomMax              smallest/largest currency denomination
- *   $settlementCapMinor              tuning credible-magnitude cap (minor units)
- *
- * Variable-name conventions with registry semantics (rule 3/4 intersection):
- *   animalCount              ∩ onScreenCountRange
- *   amountEach / perAnimal   ∩ quantityPerAnimalRange
- *   variables named denom*   sampled FROM the currency's denominations
- *
- * Headless, deterministic; RNG injected.
+ * Deterministic constraint engine. A world supplies optional context variables,
+ * plausible ranges by role and, for money, denominations in minor units.
  */
-
-import type { AnimalDef, CurrencyDef, Rng, VariableDef, WholesalerItemDef } from '@core/types'
-import type { WorldSnapshot } from '@core/ports'
-import { learning } from '@tuning/index'
+import type { CurrencyDef, Rng } from '@core/types'
 import { parseFactOperands, type AuthoredTemplate } from './authoring'
 import { evalBool, evalNumber, identifiers, parseExpression } from './expression'
 
 export interface ConstraintContext {
-  /** `$`-prefixed context variables, bound once per (template, species, world). */
+  /** `$`-prefixed context variables, bound once per (template, context). */
   contextVars: Record<string, number>
   /** Intersected sampling range per template variable. */
   ranges: Record<string, { min: number; max: number; step: number }>
-  species: AnimalDef | null
-  currency: CurrencyDef
+  currency?: CurrencyDef
 }
 
-export function speciesCountInWorld(world: WorldSnapshot, speciesId: string): number {
-  return world.animals.filter((a) => a.speciesId === speciesId).length
-}
-
-export function buildConstraintContext(
+export function quantityContext(
   template: AuthoredTemplate,
-  species: AnimalDef | null,
-  world: WorldSnapshot,
-  currency: CurrencyDef,
-  wholesaler?: readonly WholesalerItemDef[],
+  contextVars: Record<string, number> = {},
+  limits: Readonly<Record<string, readonly [number, number]>> = {},
+  currency?: CurrencyDef,
 ): ConstraintContext {
-  const contextVars: Record<string, number> = {
-    $settlementCapMinor: learning.generator.settlementAmountMaxCoreMinor,
-  }
-  const denoms = currency.denominationsMinor
-  if (denoms.length > 0) {
-    contextVars.$denomMin = denoms[0]!
-    contextVars.$denomMax = denoms[denoms.length - 1]!
-  }
-  if (species) {
-    const count = speciesCountInWorld(world, species.speciesId)
-    contextVars.$speciesCount = count
-    contextVars.$onScreenMin = species.plausibility.onScreenCountRange[0]
-    contextVars.$onScreenMax = species.plausibility.onScreenCountRange[1]
-    contextVars.$quantityPerAnimalMin = species.plausibility.quantityPerAnimalRange[0]
-    contextVars.$quantityPerAnimalMax = species.plausibility.quantityPerAnimalRange[1]
-    contextVars.$feedPerAnimalMin = species.care.feedPerAnimalRange[0]
-    contextVars.$feedPerAnimalMax = species.care.feedPerAnimalRange[1]
-    // What one animal eats every day, the same every day (progression slice 1).
-    contextVars.$dailyRation = species.care.dailyRation
-    contextVars.$troughCapacity = species.care.troughCapacity
-    contextVars.$eggsPerNestMin = species.care.eggsPerNestRange?.[0] ?? 0
-    contextVars.$eggsPerNestMax = species.care.eggsPerNestRange?.[1] ?? 0
-    // Herd-scale grounding (N-17): what the WHOLE pen needs or yields —
-    // the quantities a chore's story is actually about.
-    contextVars.$herdFeedMin = count * species.care.feedPerAnimalRange[0]
-    contextVars.$herdFeedMax = count * species.care.feedPerAnimalRange[1]
-    contextVars.$nestYieldMax = count * (species.care.eggsPerNestRange?.[1] ?? 0)
-    contextVars.$herdBagsPerDay = Math.max(
-      1,
-      Math.round(count * species.care.bagsPerDayPerAnimal),
-    )
-    const bedding = species.care.beddingPerAnimalRange ?? [1, 3]
-    contextVars.$beddingPerAnimalMin = bedding[0]
-    contextVars.$beddingPerAnimalMax = bedding[1]
-    contextVars.$herdBeddingMax = count * bedding[1]
-    const bag = wholesaler?.find((w) => w.species === species.speciesId)
-    if (bag) contextVars.$unitsPerBag = bag.unitsPerBag
-  }
-
   const ranges: ConstraintContext['ranges'] = {}
   for (const v of template.variables) {
-    let min = v.min
-    let max = v.max
-    if (species) {
-      if (v.name === 'animalCount') {
-        min = Math.max(min, species.plausibility.onScreenCountRange[0])
-        max = Math.min(max, species.plausibility.onScreenCountRange[1])
-      }
-      if (v.name === 'amountEach' || v.name === 'perAnimal') {
-        min = Math.max(min, species.plausibility.quantityPerAnimalRange[0])
-        max = Math.min(max, species.plausibility.quantityPerAnimalRange[1])
-      }
-    }
-    ranges[v.name] = { min, max, step: v.step ?? 1 }
+    const [lower, upper] = limits[v.name] ?? [v.min, v.max]
+    ranges[v.name] = { min: Math.max(v.min, lower), max: Math.min(v.max, upper), step: v.step ?? 1 }
   }
-  return { contextVars, ranges, species, currency }
+  return { contextVars, ranges, currency }
 }
 
 /**
@@ -158,43 +66,6 @@ export function pinOperandRanges(
     ctx.ranges[name] = { min: fits[role], max: fits[role], step: ctx.ranges[name]!.step }
   }
   return true
-}
-
-/**
- * The single derivation of ScenarioBinding.onScreenCounts — the counts the
- * task ASSUMES are in the scene. Used by the generator when assembling an
- * instance and re-derived by the validator to confirm the instance's declared
- * counts match its own variables (tamper check).
- *
- * HONESTY NOTE (spec §12.1): nothing inspects the rendered DOM/world. Render
- * agreement is achieved by construction — species counts are pinned to the
- * live world via `animalCount == $speciesCount` constraints and views derive
- * their rendered item counts from the same validated `task.variables` this
- * helper reads. World/UI code that wants a single source for "how many of X
- * should be on screen" should call this helper (or read the instance's
- * scenarioBinding.onScreenCounts, which is minted from it).
- */
-export function deriveOnScreenCounts(
-  template: AuthoredTemplate,
-  vars: Record<string, number>,
-  unknownSlot: string,
-  species: AnimalDef | null,
-  world: WorldSnapshot,
-): Record<string, number> {
-  const counts: Record<string, number> = {}
-  const isMoney = template.variables.some((v) => v.kind === 'minor')
-  const itemKind = template.itemKind ?? species?.care.feedItemKind
-  if (species) {
-    counts[species.speciesId] = speciesCountInWorld(world, species.speciesId)
-  }
-  if (itemKind && !isMoney) {
-    const shown = template.countVisible ? vars[unknownSlot] : vars.total ?? vars.capacity
-    if (shown !== undefined) counts[itemKind] = shown
-  }
-  if (isMoney && itemKind === 'coin' && vars.coinCount !== undefined) {
-    counts.coin = vars.coinCount
-  }
-  return counts
 }
 
 interface Assignment {
@@ -279,9 +150,9 @@ export function checkBinding(
     }
     if (!Number.isInteger(value)) failures.push(`${v.name} is not an integer`)
     if (v.kind === 'minor' && value < 0) failures.push(`${v.name} money amount below zero`)
-    if (v.name.startsWith('denom')) {
-      if (!ctx.currency.denominationsMinor.includes(value)) {
-        failures.push(`${v.name}=${value} is not a ${ctx.currency.code} denomination`)
+    if (v.kind === 'minor' && v.name.startsWith('denom')) {
+      if (!ctx.currency?.denominationsMinor.includes(value)) {
+        failures.push(`${v.name}=${value} is not a ${ctx.currency?.code ?? 'known'} denomination`)
       }
     } else if (!inRange(value, range)) {
       failures.push(`${v.name}=${value} outside plausible range [${range.min}, ${range.max}]`)
@@ -324,8 +195,8 @@ export function sampleVariables(
     for (const v of template.variables) {
       if (derived.has(v.name)) continue
       const range = ctx.ranges[v.name]!
-      const value = v.name.startsWith('denom')
-        ? sampleDenomination(range, ctx.currency, rng)
+      const value = v.kind === 'minor' && v.name.startsWith('denom')
+        ? ctx.currency ? sampleDenomination(range, ctx.currency, rng) : null
         : sampleFromRange(range, rng)
       if (value === null) {
         feasible = false
@@ -355,42 +226,4 @@ export function sampleVariables(
     if (checkBinding(template, vars, ctx).ok) return vars
   }
   return null
-}
-
-/**
- * Scenario-consistency rule (spec §12.1 / brief decision 7): the task's
- * DECLARED counts must agree with the world snapshot it will be shown
- * against and with its own variables. This does not (and cannot) inspect
- * the rendered scene — see `deriveOnScreenCounts` for how render agreement
- * is achieved by construction. Returns failures, empty when consistent.
- */
-export function scenarioConsistencyFailures(
-  onScreenCounts: Record<string, number>,
-  vars: Record<string, number>,
-  species: AnimalDef | null,
-  world: WorldSnapshot,
-): string[] {
-  const failures: string[] = []
-  if (species) {
-    const worldCount = speciesCountInWorld(world, species.speciesId)
-    const stated = onScreenCounts[species.speciesId]
-    if (stated === undefined) {
-      failures.push(`no on-screen count declared for ${species.speciesId}`)
-    } else if (stated !== worldCount) {
-      failures.push(
-        `task states ${stated} ${species.speciesId} but the world shows ${worldCount}`,
-      )
-    }
-    if (vars.animalCount !== undefined && vars.animalCount !== worldCount) {
-      failures.push(
-        `animalCount=${vars.animalCount} does not match the world's ${worldCount} ${species.speciesId}`,
-      )
-    }
-  }
-  for (const [kind, count] of Object.entries(onScreenCounts)) {
-    if (!Number.isInteger(count) || count < 0) {
-      failures.push(`implausible on-screen count ${kind}=${count}`)
-    }
-  }
-  return failures
 }

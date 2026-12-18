@@ -29,6 +29,8 @@ export function createPinAdultGate(deps: PinAdultGateDeps): AdultGate {
   let lastIdentity: AdultIdentity | null = null;
 
   async function prove(_reason: 'ai-settings' | 'data' | 'value'): Promise<boolean> {
+    // A cancelled or failed check must not inherit the preceding result.
+    lastIdentity = null;
     injectUiStyles();
     const storedHash = await deps.meta.getParentPinHash();
     const parts = overlay({ titleKey: 'parent.gate.title', audio: deps.audio });
@@ -36,16 +38,14 @@ export function createPinAdultGate(deps: PinAdultGateDeps): AdultGate {
 
     return new Promise<boolean>((resolve) => {
       const finish = (ok: boolean): void => {
+        lastIdentity = ok ? { kind: 'pin', id: null } : null;
         parts.root.remove();
         resolve(ok);
       };
       renderPinGate(parts.body, storedHash, {
         meta: deps.meta,
         audio: deps.audio,
-        onSuccess: () => {
-          lastIdentity = { kind: 'pin', id: null };
-          finish(true);
-        },
+        onSuccess: () => finish(true),
         onCancel: () => finish(false),
         // overlay()'s own header already carries this title (parts.body is
         // the panel body beneath it) — without this the dialog would show

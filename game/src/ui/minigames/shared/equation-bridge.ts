@@ -50,8 +50,12 @@ export function groupingEquation(
   unknownSlot: string,
   groups: number,
   groupSize: number,
+  remainder = 0,
 ): EquationChoice {
   const total = groups * groupSize;
+  if (remainder > 0) {
+    return { equationKey: 'minigame.bridge.divRemainder', equationSlots: { a: total + remainder, b: groupSize, c: groups, r: remainder } };
+  }
   return unknownSlot === 'total'
     ? // The action BUILT the total out of groups — say so: "3 groups of 6
       // makes 18", never "18 ÷ 6 = 3" with an 18 the question never stated.

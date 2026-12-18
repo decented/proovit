@@ -28,6 +28,7 @@ export interface HudDeps {
   audio: AudioPromptService;
   formatMoney: (minor: Minor) => string;
   onPause: () => void;
+  onArrange?: () => void;
   /**
    * The wallet is the way to the shop. Money you cannot spend is a score, and
    * this farm's money is meant to be a choice — so the amount itself opens the
@@ -122,6 +123,13 @@ export interface HudApi {
 export function createHud(deps: HudDeps): HudApi {
   injectUiStyles();
   const el = h('div', 'la-hud la-ui');
+  if (deps.onArrange) {
+    const arrange = button({
+      key: 'layout.open', audio: deps.audio, className: 'la-hud__arrange', onPress: deps.onArrange,
+    });
+    arrange.title = t('layout.title');
+    el.append(arrange);
+  }
 
   // ——— Wallet chip (also the door to the shop) ———
   const wallet = deps.onWalletPress

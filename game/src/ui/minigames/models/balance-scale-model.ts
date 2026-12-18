@@ -3,7 +3,7 @@
  *
  * Two forms sharing one config/state shape:
  *
- *   'compare'    — both pans are loaded and fixed; the child names which
+ *   'compare'    — the child can match off pairs and names which pan
  *                  holds more (or 'equal'). Serves counting.compare / order.
  *   'make-equal' — the left pan starts lighter than the right; the child
  *                  adds bags to the left pan until the beam balances. Serves
@@ -32,15 +32,17 @@ const CHOICE_CODE: Record<CompareChoice, number> = { equal: 0, left: 1, right: 2
 
 export interface BalanceScaleConfig {
   mode: BalanceScaleMode;
-  /** compare: the left pan's fixed load. make-equal: the left pan's starting load. */
+  /** The left pan's starting load. */
   leftCount: number;
-  /** compare: the right pan's fixed load. make-equal: the right pan's target (fixed) load. */
+  /** The right pan's starting load, also the target in make-equal. */
   rightCount: number;
 }
 
 export interface BalanceScaleState {
   /** compare mode only. */
   choice: CompareChoice | null;
+  /** Optional so earlier saves still start with both pans untouched. */
+  paired?: number;
   /** make-equal mode only: bags added to the left pan so far. */
   added: number;
 }
@@ -64,7 +66,7 @@ export class BalanceScaleModel {
     return this.st;
   }
 
-  /** The true relationship between the two fixed loads (compare mode). */
+  /** Matching off pairs never changes this relationship. */
   trueRelation(): CompareChoice {
     if (this.config.leftCount > this.config.rightCount) return 'left';
     if (this.config.leftCount < this.config.rightCount) return 'right';
@@ -77,11 +79,21 @@ export class BalanceScaleModel {
     return { accepted: true };
   }
 
-  /** The left pan's current load in make-equal mode (starting + added). */
   leftLoad(): number {
     return this.config.mode === 'make-equal'
       ? this.config.leftCount + this.st.added
-      : this.config.leftCount;
+      : this.config.leftCount - (this.st.paired ?? 0);
+  }
+
+  rightLoad(): number {
+    return this.config.rightCount - (this.st.paired ?? 0);
+  }
+
+  takePair(): MoveOutcome {
+    if (this.config.mode !== 'compare' || this.leftLoad() < 1 || this.rightLoad() < 1) return { accepted: false };
+    this.history.remember(this.st);
+    this.st = { ...this.st, paired: (this.st.paired ?? 0) + 1 };
+    return { accepted: true };
   }
 
   /**
@@ -116,6 +128,7 @@ export class BalanceScaleModel {
         game: GAME,
         mode: this.config.mode,
         choice: this.st.choice,
+        ...(this.st.paired ? { paired: this.st.paired } : {}),
         leftCount: this.config.leftCount,
         rightCount: this.config.rightCount,
       };

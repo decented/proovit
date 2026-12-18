@@ -1,6 +1,6 @@
 {
   "name": "little-acres",
-  "description": "Little Acres: a gentle 3D farm-park game with an adaptive maths engine inside, the first world of Proovit.",
+  "description": "Proovit includes Little Acres, five illustrated maths worlds and Everyday maths for adults.",
   "private": true,
   "author": "The Proovit contributors",
   "repository": {
@@ -22,11 +22,16 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-sw-manifest.mjs",
     "build:site": "npm run build && node scripts/build-site.mjs",
+    "site:art": "node scripts/world-art.mjs",
+    "build:usb": "npm run build:site && node scripts/stage-offline.mjs",
+    "build:release": "npm run site:art && npm run build:usb && node scripts/print-guides.mjs && python3 scripts/package-release.py",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:pace": "SIM_SEEDS=16 vitest run tests/progression-sim.test.ts",
     "typecheck": "tsc --noEmit",
+    "test:worlds": "npm run build:site && node scripts/playtest-worlds.mjs",
+    "test:boards": "npm run build:site && node scripts/playtest-boards.mjs && node scripts/playtest-boards.mjs --phone",
     "test:play": "npm run build:site && node scripts/playtest.mjs"
   },
   "dependencies": {

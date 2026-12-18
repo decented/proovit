@@ -124,6 +124,21 @@ describe('time panel', () => {
     expect(40 % feel.parentDetail.minuteRoundingStep).toBe(0);
   });
 
+  it('reports short visits and labels farm time separately across worlds', () => {
+    const panel = createTimePanel({ audio: fakeAudio() });
+    panel.render(richPlayHistory(nowUtc), nowUtc, undefined, {
+      profileId: 'local', schemaVersion: 1, worlds: {
+        starbase: { completed: 0, visits: {}, playDays: { '2026-08-04': 23000 } },
+        'railway-island': { completed: 1, visits: {}, playDays: { '2026-08-03': 6 * MIN, '2026-06-03': 60 * MIN } },
+        'dragon-academy': { completed: 1, visits: {}, playDays: { '2026-06-03': 6 * MIN } },
+      },
+    });
+    expect(panel.el.textContent).toContain('Little Acres · about 40 minutes');
+    expect(panel.el.textContent).toContain('Starbase · a short visit');
+    expect(panel.el.textContent).toContain('Railway Island · about 5 minutes');
+    expect(panel.el.textContent).not.toContain('Dragon Academy');
+  });
+
   it('rounds an awkward total to the nearest five rather than reporting it exactly', () => {
     const history: readonly PlaySession[] = [
       { startedUtc: nowUtc - 1 * DAY_MS, endedUtc: nowUtc - 1 * DAY_MS + 23 * MIN, dayNumber: 7 },

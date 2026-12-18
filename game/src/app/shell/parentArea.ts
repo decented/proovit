@@ -35,9 +35,12 @@ import { feel } from '@tuning/index';
 import { h, clear, iconLabel, button, toggleRow, panel } from '@ui/overlays/dom';
 import { injectUiStyles } from '@ui/overlays/styles';
 import { createValueForValue } from './valueForValue';
-import { createPracticeGroup, type PracticeGroup } from './parent/practiceGroup';
+import { createPracticeGroup, type RegisterPort } from './parent/practiceGroup';
 import { createMathsMap, type TablePracticeSetting } from './parent/mathsMap';
 import { renderWeeklyNote } from './parent/weeklyNote';
+import { deviceCheckPanel } from './parent/deviceCheckPanel';
+import type { DeviceCheck } from '../deviceCheck';
+import { t } from '@content/strings';
 import { createTimePanel } from './parent/timePanel';
 import { createPurchasesPanel } from './parent/purchasesPanel';
 import { createProgressPanel } from './parent/progressPanel';
@@ -46,6 +49,9 @@ import { renderPinGate } from './pinPad';
 import type { AdultGate, ShellMetaStore } from './ports';
 
 export interface ParentAreaDeps {
+  files?: import('../backup/snapshot').BackupStore;
+  openFiles?: boolean;
+  deviceCheck?: DeviceCheck;
   saveStore: SaveStore;
   meta: ShellMetaStore;
   audio: AudioPromptService;
@@ -63,13 +69,15 @@ export interface ParentAreaDeps {
    * and wallet total; no new money computation happens in parentArea.
    */
   formatMoney: (amountMinor: Minor) => string;
-  /** From the learner model: LearnerModel.summariseProgress per child. */
-  group?: {read(): Promise<PracticeGroup | null>; write(value: PracticeGroup, keepers: Profile[]): Promise<void>};
+  group?: RegisterPort;
+  openGroup?: boolean;
   tablePractice?: TablePracticeSetting;
   /** Each keeper's playtime after the jobs (N-78), on their own save. */
   playtime?: PlaytimeSettingPort;
   mathsRecords?: (profileId: ProfileId) => AsyncIterable<EvidenceRecord>;
+  journeys?: (id: ProfileId) => Promise<import('../adventures/state').JourneyLog | null>;
   weeklyRecords?: (profileId: ProfileId) => Promise<EvidenceRecord[]>;
+  /** From the learner model: LearnerModel.summariseProgress per child. */
   summariseProgress: (profileId: ProfileId) => Promise<ParentSummary | null>;
   /** The household's value-for-value note (orchestrator owns the live copy). */
   getPledge: () => ValuePledge;
@@ -98,6 +106,7 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
   injectUiStyles();
   const el = h('div', 'la-screen la-ui la-grownups');
 
+  let register: ReturnType<typeof createPracticeGroup> | undefined;
   // ——— Entry, via the AdultGate (spec §6.1). Whatever proves presence —
   // today's PIN pad, tomorrow's credential — lives entirely behind `gate.prove`;
   // this module only ever reacts to true/false. A decline (wrong PIN,
@@ -115,6 +124,7 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
   // PIN itself rather than proving presence, so it calls the shared pad
   // (./pinPad) directly with a null hash to force the set-a-new-PIN path.
   function showChangePin(): void {
+    register?.destroy();
     renderPinGate(
       el,
       null,
@@ -129,10 +139,11 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
   }
 
   // ——— Inside the gate ———
-  async function renderInside(): Promise<void> {
+  let startWithFiles = !!deps.openFiles;
+  async function renderInside(initial = deps.initialProfileId): Promise<void> {
     clear(el);
-    const profiles = await deps.saveStore.listProfiles();
-    let selected: Profile | null = profiles.find(p => p.profileId === deps.initialProfileId) ?? profiles[0] ?? null;
+    const profiles = [...await deps.saveStore.listProfiles()];
+    let selected: Profile | null = profiles.find(p => p.profileId === initial) ?? profiles[0] ?? null;
     // Assigned once the value panels exist, below — the profile list is
     // rendered before them and has to be able to poke them afterwards.
     let refreshValueForValue = (): void => {};
@@ -157,15 +168,7 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
         const name = h('button', 'la-btn la-btn--quiet', profile.displayName);
         name.type = 'button';
         if (profile.profileId === selected?.profileId) name.classList.add('la-card--selected');
-        name.addEventListener('click', () => {
-          selected = profile;
-          renderProfiles();
-          void renderSupport();
-          void renderPlaytime();
-          void renderChildDetail();
-          // The settle-up names the child whose shop choices it describes.
-          refreshValueForValue();
-        });
+        name.addEventListener('click', () => void showKeeper(profile));
         row.appendChild(name);
 
         const actions = h('div', 'la-row');
@@ -209,8 +212,9 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
                 const updated: Profile = { ...profile, displayName };
                 await deps.saveStore.putProfile(updated);
                 const idx = profiles.findIndex((p) => p.profileId === profile.profileId);
-                if (idx >= 0) (profiles as Profile[])[idx] = updated;
-                if (selected?.profileId === profile.profileId) { selected = updated; void renderChildDetail(); }
+                if (idx >= 0) profiles[idx] = updated;
+                if (selected?.profileId === profile.profileId) void showKeeper(updated);
+                register?.refresh();
               }
               renderProfiles();
             })();
@@ -244,12 +248,9 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
               // Cascades: world save, learner state, item states, evidence.
               await deps.saveStore.deleteProfile(profile.profileId);
               const idx = profiles.findIndex((p) => p.profileId === profile.profileId);
-              if (idx >= 0) (profiles as Profile[]).splice(idx, 1);
-              if (selected?.profileId === profile.profileId) selected = profiles[0] ?? null;
-              renderProfiles();
-              void renderSupport();
-              void renderPlaytime();
-              void renderChildDetail();
+              if (idx >= 0) profiles.splice(idx, 1);
+              void showKeeper(selected?.profileId === profile.profileId ? profiles[0] ?? null : selected);
+              register?.refresh();
             })();
           },
         }),
@@ -293,8 +294,6 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
       nowUtc: deps.nowUtc,
     });
     refreshValueForValue = () => valueForValue.refresh();
-    el.appendChild(valueForValue.pocketPane);
-    el.appendChild(valueForValue.settlePane);
 
     // — Session guidance (advice) —
     const sessionPane = panel('la-stack');
@@ -326,7 +325,7 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
         const updated: Profile = { ...child, settings: { ...child.settings, ...patch } };
         void deps.saveStore.putProfile(updated);
         const idx = profiles.findIndex((p) => p.profileId === child.profileId);
-        if (idx >= 0) (profiles as Profile[])[idx] = updated;
+        if (idx >= 0) profiles[idx] = updated;
         selected = updated;
       };
       supportPane.appendChild(
@@ -362,16 +361,15 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
     // (playHistory/purchaseLog live there — C1/C2) and the learner summary,
     // then hands plain data to each panel; the panels themselves do no I/O.
     const timePanel = createTimePanel({ audio: deps.audio });
-    el.appendChild(timePanel.el);
     const purchasesPanel = createPurchasesPanel({ audio: deps.audio, formatMoney: deps.formatMoney });
-    el.appendChild(purchasesPanel.el);
     const progressPanel = createProgressPanel({ audio: deps.audio });
-    el.appendChild(progressPanel.el);
 
     const weeklyPane = panel('la-stack');
-    el.insertBefore(weeklyPane, timePanel.el);
     const mathsPane = h('div');
-    el.insertBefore(mathsPane, timePanel.el);
+    // Keep the selected keeper's examples close to their name, even on
+    // devices where nobody has opened a farm or set up pocket money.
+    profilesPane.after(weeklyPane, mathsPane, progressPanel.el, timePanel.el);
+    el.append(purchasesPanel.el, valueForValue.pocketPane, valueForValue.settlePane);
     let detailVersion = 0;
     async function renderChildDetail(): Promise<void> {
       const version = ++detailVersion;
@@ -387,9 +385,11 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
           map.querySelector('summary')?.focus();
         }
       }
-      const save = child ? await deps.saveStore.loadWorld(child.profileId) : null;
+      const [save, journeys] = child
+        ? await Promise.all([deps.saveStore.loadWorld(child.profileId), deps.journeys?.(child.profileId)])
+        : [null, null];
       if (version !== detailVersion) return;
-      timePanel.render(save?.playHistory, deps.nowUtc(), save?.playAggregates);
+      timePanel.render(save?.playHistory, deps.nowUtc(), save?.playAggregates, journeys);
       purchasesPanel.render(save?.purchaseLog, save?.wallet.balanceMinor ?? 0);
 
       let summary: ParentSummary | null = null;
@@ -423,28 +423,57 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
         }
       }
     }
+    async function showKeeper(keeper: Profile | null, focusNote = false): Promise<void> {
+      selected = keeper;
+      renderProfiles();
+      refreshValueForValue();
+      await Promise.all([renderSupport(), renderPlaytime(), renderChildDetail()]);
+      if (focusNote && selected?.profileId === keeper?.profileId) {
+        const heading = weeklyPane.querySelector('h3') ?? weeklyPane;
+        heading.tabIndex = -1;
+        heading.focus();
+        heading.scrollIntoView?.({block: 'start'});
+      }
+    }
+    if (deps.group && deps.weeklyRecords) {
+      register = createPracticeGroup({
+        ...deps.group,
+        async write(group, keepers) {
+          await deps.group!.write(group, keepers);
+          profiles.push(...keepers);
+          if (!selected && keepers[0]) void showKeeper(keepers[0]);
+          else renderProfiles();
+        },
+        selectedKeeper: () => selected?.profileId,
+        openKeeper(id) {
+          const keeper = profiles.find(p => p.profileId === id);
+          if (keeper) void showKeeper(keeper, true);
+        },
+        records: deps.weeklyRecords, profiles: () => deps.saveStore.listProfiles(), now: deps.nowUtc,
+      });
+      el.insertBefore(register.el, profilesPane);
+      if (deps.openGroup || !profiles.length) {
+        register.el.open = true;
+        register.el.querySelector('summary')?.focus();
+      }
+    }
     await renderChildDetail();
-    if (deps.group && deps.weeklyRecords) el.append(createPracticeGroup({
-      ...deps.group, write:async (group, keepers) => {
-        await deps.group!.write(group, keepers);
-        (profiles as Profile[]).push(...keepers);
-        renderProfiles();
-      }, records:deps.weeklyRecords, profiles:() => deps.saveStore.listProfiles(), now:deps.nowUtc,
-    }));
 
     const guides = panel('la-stack');
-    guides.append(h('h3', undefined, 'Family activity sheets'));
+    guides.append(iconLabel({ key: 'parent.sheets.title', tag: 'h3', audio: deps.audio }));
     for (const [path, title] of [
-      ['first-visits.html', 'First visits and the kitchen-table activity'],
-      ['field-notes.html', 'Optional play and learning observations'],
+      ['first-visits.html', 'parent.sheets.first'],
+      ['field-notes.html', 'parent.sheets.notes'],
     ] as const) {
-      const link = h('a', undefined, title);
+      const link = h('a', undefined, t(title));
       link.href = './family/' + path;
       link.target = '_blank';
       link.rel = 'noopener';
       guides.append(link);
     }
     el.append(guides);
+    const device = deps.deviceCheck && deviceCheckPanel(deps.deviceCheck, deps.audio, deps.saveStore);
+    if (device) el.append(device);
 
     // — AI features (optional, off by default; screen itself is PIN/AdultGate
     // gated a second time — see onOpenAiSettings doc comment) —
@@ -481,11 +510,95 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
 
     // — Why this is free (last on purpose: found, not pushed) —
     el.appendChild(valueForValue.freePane);
+
+    // Navigate within the proven area without a URL, a reload or a second
+    // editor. Each target is the live panel for the currently chosen keeper.
+    const sections = h('nav', 'la-sections');
+    sections.id = 'grownup-sections';
+    sections.setAttribute('aria-label', t('parent.jump.show'));
+    const jump = button({ key: 'parent.jump.show', kind: 'quiet', audio: deps.audio,
+      onPress: () => setOpen(!!sections.hidden) });
+    jump.setAttribute('aria-controls', sections.id);
+    function setOpen(open: boolean) {
+      sections.hidden = !open;
+      jump.setAttribute('aria-expanded', String(open));
+      if (open) {
+        for (const button of sections.querySelectorAll<HTMLButtonElement>('[data-needs-keeper]')) {
+          button.disabled = !selected;
+        }
+        el.scrollTop = 0;
+        sections.querySelector('button')?.focus({ preventScroll: true });
+      }
+    }
+    setOpen(false);
+    header.querySelector('button')?.before(jump);
+    header.after(sections);
+    function link(name: string, pane: HTMLElement) {
+      const shortcut = button({ key: 'parent.jump.' + name, kind: 'quiet', audio: deps.audio, onPress: () => {
+        setOpen(false);
+        const details = pane.matches('details') ? pane : pane.querySelector('details');
+        if (details instanceof HTMLDetailsElement) details.open = true;
+        const heading = pane.querySelector<HTMLElement>('summary,h3,h2') ?? pane;
+        if (heading.tagName !== 'SUMMARY') heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+        pane.scrollIntoView?.({ block: 'start' });
+      } });
+      if (pane === weeklyPane || pane === mathsPane) shortcut.dataset.needsKeeper = '';
+      sections.append(shortcut);
+    }
+    link('keepers', profilesPane);
+    if (register) link('group', register.el);
+    if (deps.weeklyRecords) link('week', weeklyPane);
+    if (deps.mathsRecords) link('maths', mathsPane);
+    link('time', timePanel.el);
+    link('support', supportPane);
+    link('money', purchasesPanel.el);
+    link('sheets', guides);
+    if (device) link('device', device);
+    link('data', dataPane);
+    sections.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      jump.focus();
+    });
+
+    // No file action, including restoring to an empty browser, can run
+    // until the same adult gate has been passed. The code is never spoken.
+    if (deps.files) {
+      const store = deps.files;
+      const open = button({ key: 'parent.files.open', kind: 'secondary', audio: deps.audio,
+        onPress: () => void showFiles() });
+      profilesPane.append(open);
+      async function showFiles() {
+        if (open.disabled) return;
+        open.disabled = true;
+        try {
+          const { keeperFiles } = await import('../backup');
+          if (!open.isConnected) return;
+          const files = keeperFiles({
+            store, selected, profiles, nowUtc: deps.nowUtc, audio: deps.audio,
+            close: id => { el.scrollTop = 0; void renderInside(id ?? selected?.profileId); },
+          });
+          register?.destroy();
+          el.replaceChildren(files);
+          el.scrollTop = 0;
+          files.querySelector('h2')?.focus();
+        } catch {
+          open.disabled = false;
+          profilesPane.append(h('p', '', t('parent.files.error')));
+        }
+      }
+      if (startWithFiles) {
+        startWithFiles = false;
+        await showFiles();
+      }
+    }
   }
 
   return {
     el,
     destroy() {
+      register?.destroy();
       el.remove();
     },
   };

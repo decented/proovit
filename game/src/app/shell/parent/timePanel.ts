@@ -9,6 +9,10 @@
  * new time computation happens here, only rounding for display.
  */
 
+import { localDateIso } from '@core/clock';
+import { visibleMinutes } from '../../adventures/visits';
+import type { JourneyLog } from '../../adventures/state';
+import { placeLabel } from './worldPractice';
 import type { AudioPromptService } from '@core/ports';
 import type { PlayAggregates, PlaySession } from '@core/session/playHistory';
 import { daysPlayedTotal, minutesInLastDays } from '@core/session/playHistory';
@@ -34,6 +38,7 @@ export interface TimePanelApi {
     playHistory: readonly PlaySession[] | undefined,
     nowUtc: number,
     aggregates?: PlayAggregates,
+    journeys?: JourneyLog | null,
   ): void;
 }
 
@@ -44,16 +49,24 @@ export function createTimePanel(deps: TimePanelDeps): TimePanelApi {
     playHistory: readonly PlaySession[] | undefined,
     nowUtc: number,
     aggregates?: PlayAggregates,
+    journeys?: JourneyLog | null,
   ): void {
     clear(el);
-    el.appendChild(iconLabel({ key: 'parent.section.time', tag: 'h3', audio: deps.audio }));
+    const day = localDateIso(nowUtc);
+    const other = Object.entries(journeys?.worlds ?? {}).flatMap(([id, region]) => {
+      const name = placeLabel(id);
+      const played = visibleMinutes(region.playDays, day);
+      return name && played > 0 ? [{ name, played }] : [];
+    });
+    el.appendChild(iconLabel({ key: other.length ? 'parent.section.playTime' : 'parent.section.time', tag: 'h3', audio: deps.audio }));
     const history = playHistory ?? [];
     const weekMinutes = minutesInLastDays(history, feel.parentDetail.weekWindowDays, nowUtc);
     const roundedMinutes = roundToNearest(weekMinutes, feel.parentDetail.minuteRoundingStep);
     el.appendChild(
       iconLabel({
-        key: 'parent.time.thisWeek',
-        slots: { minutes: roundedMinutes },
+        key: !other.length ? 'parent.time.thisWeek' : weekMinutes && !roundedMinutes
+          ? 'parent.time.shortWorld' : 'parent.time.otherWorld',
+        slots: { name: placeLabel('little-acres')!, minutes: roundedMinutes },
         tag: 'p',
         audio: deps.audio,
       }),
@@ -67,6 +80,11 @@ export function createTimePanel(deps: TimePanelDeps): TimePanelApi {
         audio: deps.audio,
       }),
     );
+    for (const { name, played } of other) {
+      const minutes = roundToNearest(played, feel.parentDetail.minuteRoundingStep);
+      el.appendChild(iconLabel({ key: minutes ? 'parent.time.otherWorld' : 'parent.time.shortWorld',
+        slots: { name, minutes }, tag: 'p', audio: deps.audio }));
+    }
   }
 
   return { el, render };

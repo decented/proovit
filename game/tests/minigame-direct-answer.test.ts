@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
+import { observedOutcome, observedQuestion } from '@app/shell/parent/weeklyNote';
+import { fixedClock } from '@core/clock';
+import { assembleEvidence } from '@core/evidence/assemble';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
 import type { MinigameHost } from '@ui/minigames/contract';
 import { retryClue } from '@ui/minigames/shared/retry-clue';
 import { minigameRegistry } from '@ui/minigames';
 import { templates } from '@content/templates';
+import { t } from '@content/strings';
 
 const task = {
   instanceId: 'water-fill:1.0.0:7',
@@ -185,6 +189,141 @@ it('restores the typed number and gives a step on the next miss after a saved fi
   }
 });
 
+it.each(['typed', 'resumed', 'unequal bowls'] as const)(
+  'keeps a first miss (%s) separate from the unaided repair', async route => {
+    vi.useFakeTimers();
+    const host = makeHost();
+    const first = route === 'unequal bowls' ? null : 4;
+    host.answerProgress = { draft: '', misses: 0, firstResponse: null, directUsed: false, hints: [], errors: [] };
+    const onCommit = vi.fn<(result: ActivityResult) => void>();
+    const callbacks = { onCommit, onErrorClassified: vi.fn(), onHintRequested: vi.fn(),
+      onExit: vi.fn(), onDecline: vi.fn() };
+    if (first === null) {
+      // A previous sharing attempt need not have produced a number.
+      Object.assign(host.answerProgress, { misses: 1, errors: ['UNEQUAL_SHARE'] });
+    }
+    const example = first === null
+      ? { ...task, minigameId: 'equal-sharing' as const, unknownSlot: 'amountEach',
+        variables: { total: 6, animalCount: 2, amountEach: 3 } }
+      : task;
+    const module = minigameRegistry.get(example.minigameId)!;
+    let handle = module.mount(example, host, callbacks);
+    const submit = (value: number) => {
+      const form = host.root.querySelector('form')!;
+      form.querySelector('input')!.value = String(value);
+      form.requestSubmit();
+    };
+    try {
+      if (first !== null) submit(first);
+      expect(host.answerProgress).toMatchObject({ misses: 1, firstResponse: first });
+      if (route === 'resumed') {
+        const state = handle.serialize();
+        handle.destroy();
+        host.answerProgress = structuredClone(host.answerProgress);
+        handle = module.mount(example, host, callbacks, state);
+      }
+      await vi.advanceTimersByTimeAsync(650);
+      submit(3);
+      await vi.advanceTimersByTimeAsync(12000);
+      expect(onCommit).toHaveBeenCalledOnce();
+      expect(onCommit.mock.calls[0]![0]).toMatchObject({
+        firstResponse: first, finalResponse: 3, mathematicallyCorrect: true, selfCorrected: true,
+        repaired: true, independentlyCorrect: false, assistLevel: 0, hints: [], usedManipulative: false,
+        latency: { interactionDemand: 'number-entry' },
+      });
+    } finally {
+      handle.destroy();
+      host.root.remove();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it.each(['fact-triangle', 'balance-scale'] as const)(
+  'reports the %s pieces used before a reload when the keeper finishes with a direct answer', async id => {
+    vi.useFakeTimers();
+    const host = makeHost();
+    host.answerProgress = { draft: '', misses: 0, firstResponse: null, directUsed: false, hints: [], errors: [] };
+    const onCommit = vi.fn<(result: ActivityResult) => void>();
+    const callbacks = { onCommit, onErrorClassified: vi.fn(), onHintRequested: vi.fn(), onExit: vi.fn(), onDecline: vi.fn() };
+    const compare = id === 'balance-scale';
+    const instance: ValidatedTaskInstance = compare ? {
+      ...task, minigameId: id, templateId: 'balance-compare-eggs', unknownSlot: 'moreSide',
+      variables: { leftCount: 2, rightCount: 5, moreSide: -3 }, representation: 'animal-manipulative',
+      scenarioBinding: { itemKind: 'egg', onScreenCounts: { egg: 7 } }, canonicalAnswer: -3,
+    } : {
+      ...task, minigameId: id, unknownSlot: 'a', variables: { a: 3, b: 4, product: 12 },
+      canonicalAnswer: 3, canonicalExpression: '12 / 4',
+    };
+    const game = minigameRegistry.get(id)!;
+    let handle = game.mount(instance, host, callbacks);
+    try {
+      const piece = host.root.querySelector<HTMLButtonElement>(compare ? '.bs-add' : '.mg-working button')!;
+      for (let i = 0; i < (compare ? 2 : 3); i++) piece.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+      const state = handle.serialize();
+      handle.destroy();
+      host.answerProgress = structuredClone(host.answerProgress);
+      handle = game.mount(instance, host, callbacks, state);
+      const form = host.root.querySelector('form')!;
+      if (compare) form.querySelectorAll('button')[2]!.click();
+      else {
+        form.querySelector('input')!.value = '3';
+        form.requestSubmit();
+      }
+      await vi.advanceTimersByTimeAsync(12000);
+      expect(onCommit).toHaveBeenCalledOnce();
+      const result = onCommit.mock.calls[0]![0];
+      expect(result.inputModesUsed).toEqual(expect.arrayContaining(['tapToPlace', 'keyboard']));
+      expect(result.latency.interactionDemand).toBe(instance.interactionDemand);
+      const record = assembleEvidence({
+        instance, result, intent: instance.intent, diagnosis: null, stateBefore: [], stateAfter: [],
+        adaptation: { presentationModesOffered: ['text'], presentationModesUsed: ['text'], inputMode: 'keyboard',
+          adaptationReasonsActive: [], accessDiscountApplied: 0, childRelativeLatencyZ: null },
+        session: { profileId: 'p', sessionId: 's', seq: 1, gameDay: 1, dayPhase: 'morning', appVersion: '1', contentVersion: '1' },
+        clock: fixedClock(1_800_000_000_000), scaffoldLevel: 'A', scaffolds: null, scored: true,
+      });
+      expect(record.support.usedManipulative).toBe(true);
+      expect(observedOutcome(record, observedQuestion(record)!.answer)).toBe('pieces');
+    } finally {
+      handle.destroy();
+      host.root.remove();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it('keeps help given just before a reload, even before the next move', async () => {
+  vi.useFakeTimers();
+  const host = makeHost();
+  host.answerProgress = { draft: '', misses: 0, firstResponse: null, directUsed: false, hints: [], errors: [] };
+  const onCommit = vi.fn<(result: ActivityResult) => void>();
+  const callbacks = { onCommit, onErrorClassified: vi.fn(), onHintRequested: vi.fn(),
+    onExit: vi.fn(), onDecline: vi.fn() };
+  const module = minigameRegistry.get('fill-to-capacity')!;
+  let handle = module.mount(task, host, callbacks);
+  try {
+    const hint = [...host.root.querySelectorAll('button')].find(b => b.textContent === 'minigame.shared.hint')!;
+    hint.click();
+    await handle.feedback.demonstrateAll();
+    const state = handle.serialize();
+    handle.destroy();
+    host.answerProgress = structuredClone(host.answerProgress);
+    handle = module.mount(task, host, callbacks, state);
+    const form = host.root.querySelector('form')!;
+    form.querySelector('input')!.value = '3';
+    form.requestSubmit();
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(onCommit.mock.calls[0]![0]).toMatchObject({
+      firstResponse: 3, finalResponse: 3, mathematicallyCorrect: true, selfCorrected: false,
+      workedSolutionShown: true, independentlyCorrect: false, hints: [{ requested: true }],
+    });
+  } finally {
+    handle.destroy();
+    host.root.remove();
+    vi.useRealTimers();
+  }
+});
+
 it('lets a keeper find a missing factor by counting groups and undoing one', () => {
   const host = makeHost();
   const module = minigameRegistry.get('fact-triangle')!;
@@ -340,6 +479,103 @@ it.each(['equal-sharing','group-making'] as const)('restores the visible %s piec
     room.dispose();
     host.root.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it.each(['lever', 'typed'])('keeps the two leftover eggs through resume, %s completion and the equation bridge', async route => {
+  const {createChoreRoom} = await import('@world/stage/roomScene');
+  const {createChoreStage} = await import('@world/stage');
+  vi.useFakeTimers();
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const host: MinigameHost = { ...makeHost(), t };
+  const room = createChoreRoom('pen');
+  room.resize(390, 844);
+  const canvas = document.createElement('canvas');
+  const makeStage = () => createChoreStage({room, canvas, reducedMotion:true});
+  let stage = makeStage();
+  host.stage = stage;
+  const game = minigameRegistry.get('group-making')!;
+  const example: ValidatedTaskInstance = {
+    ...task, templateId:'egg-remainder', minigameId:'group-making', unknownSlot:'remainder',
+    variables:{ total:14, groupSize:3, quotient:4, remainder:2 },
+    canonicalExpression:'14 % 3', canonicalAnswer:2, acceptedEquivalents:['2'],
+    intent:{ ...task.intent, atomId:'div.concept.remainder' },
+    promptTextKey:'tasks.eggs.groups.remainder', promptSlots:{total:14,groupSize:3},
+    scenarioBinding:{ itemKind:'egg', containerKind:'box', onScreenCounts:{egg:14} },
+  };
+  const callbacks = {onCommit:vi.fn(),onErrorClassified:vi.fn(),onHintRequested:vi.fn(),onExit:vi.fn(),onDecline:vi.fn()};
+  let handle = game.mount(example,host,callbacks);
+  const pack = (i: number) => {
+    stage.apply({ kind:'grab', unitId:'u' + i });
+    stage.apply({ kind:'drop', unitId:'u' + i, targetId:'c' + (3 - Math.floor(i / 3)) });
+  };
+  try {
+    pack(0);
+    const saved = handle.serialize();
+    handle.destroy();
+    stage = makeStage();
+    host.stage = stage;
+    handle = game.mount(example, host, callbacks, saved);
+    expect(stage.snapshot().contents.c3).toEqual(['u0']);
+    expect(host.root.querySelector('[data-stage-id="c3"]')?.getAttribute('aria-label')).toBe('box 4, holds 3, has 1');
+    if (route === 'lever') {
+      for (let i = 1; i < 12; i++) pack(i);
+      await handle.feedback.demonstrateStep();
+      expect(stage.snapshot().source).toEqual(['u12', 'u13']);
+      stage.apply({ kind:'pullLever' });
+    } else {
+      const form = host.root.querySelector('form')!;
+      form.querySelector('input')!.value = '2';
+      form.requestSubmit();
+    }
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(stage.snapshot().source).toEqual(['u12', 'u13']);
+    expect(Object.values(stage.snapshot().contents).filter(group => group.length === 3)).toHaveLength(4);
+    expect(host.root.querySelectorAll('.mg-bridge-dot')).toHaveLength(14);
+    expect(host.root.querySelector('.mg-bridge-equation')?.textContent).toBe('14 ÷ 3 = 4 remainder 2');
+    expect(callbacks.onCommit).toHaveBeenCalledTimes(1);
+    expect(callbacks.onCommit.mock.calls[0]![0]).toMatchObject({
+      firstResponse:2, finalResponse:2, mathematicallyCorrect:true,
+    });
+  } finally {
+    handle.destroy();
+    room.dispose();
+    host.root.remove();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it('matches one piece from each pan on a hands-on comparison and restores the reduced loads', () => {
+  const host: MinigameHost = { ...makeHost(), t };
+  const game = minigameRegistry.get('balance-scale')!;
+  const example: ValidatedTaskInstance = {
+    ...task, templateId:'balance-compare-eggs', minigameId:'balance-scale', unknownSlot:'moreSide',
+    variables:{leftCount:2, rightCount:5, moreSide:-3}, representation:'animal-manipulative',
+    scenarioBinding:{itemKind:'egg', onScreenCounts:{egg:7}}, canonicalAnswer:-3,
+  };
+  const callbacks = {onCommit:vi.fn(),onErrorClassified:vi.fn(),onHintRequested:vi.fn(),onExit:vi.fn(),onDecline:vi.fn()};
+  let handle = game.mount(example,host,callbacks);
+  const loads = () => [...host.root.querySelectorAll('.bs-pan')].map(pan => pan.querySelectorAll('.bs-bag').length);
+  try {
+    const pair = host.root.querySelector<HTMLButtonElement>('.bs-add')!;
+    pair.click();
+    expect(loads()).toEqual([1,4]);
+    pair.click();
+    expect(pair.disabled).toBe(true);
+    expect(loads()).toEqual([0,3]);
+    const saved = handle.serialize();
+    handle.destroy();
+    handle = game.mount(example,host,callbacks,saved);
+    expect(loads()).toEqual([0,3]);
+    expect(host.root.querySelector<HTMLButtonElement>('.bs-add')!.disabled).toBe(true);
+    handle.destroy();
+    handle = game.mount({ ...example, representation:'pictorial' },host,callbacks);
+    expect(host.root.querySelector('.bs-add')).toBeNull();
+    expect(loads()).toEqual([2,5]);
+  } finally {
+    handle.destroy();
+    host.root.remove();
   }
 });
 

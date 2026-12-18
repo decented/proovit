@@ -63,7 +63,7 @@ export class MuckSceneSystem implements MuckSceneApi {
     })
 
     const habitat = homes.get(opts.habitatId) ?? [...homes.values()][0]!
-    const spots = scatterMuckPiles({ habitat, count: opts.count, seed: opts.seed, obstacles })
+    const spots = scatterMuckPiles({ habitat, count: opts.count, seed: opts.seed, obstacles, homes: [...homes.values()] })
     for (let i = 0; i < spots.length; i++) {
       const pile = buildMuckPile()
       pile.position.set(spots[i]!.x, 0, spots[i]!.z)

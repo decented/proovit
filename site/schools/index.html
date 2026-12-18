@@ -3,18 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>For schools — Little Acres</title>
-<meta name="description" content="Little Acres for schools: no per-pupil subscription, no accounts, no child data collected. Runs on Chromebooks and tablets, deploys from any static server, a school portal, or a USB stick.">
+<title>For schools · Proovit</title>
+<meta name="description" content="Run a small maths group on one device. Choose from six playable worlds, set practice for the week and print examples linked to England’s maths curriculum.">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="icon" href="../assets/barn.svg">
 <link rel="stylesheet" href="../assets/fonts.css">
 <script defer src="../assets/menu.js"></script>
+<style media="print">
+  @page { margin: 14mm; }
+  nav, footer, .btn, figure, .chore-icon { display: none !important; }
+  body, .page-hero, .section { background: white; }
+  body, body .page-hero .lede, body .section p { font-size: 10.5pt; line-height: 1.34; }
+  .wrap { padding: 0; }
+  .page-hero, .section { padding: 3mm 0; }
+  .page-hero h1 { font-size: 23pt; max-width: none; }
+  .section h2 { font-size: 18pt; margin-bottom: 2mm; }
+  .section h3 { font-size: 14pt; }
+  .page-hero .eyebrow::before { content: 'Proovit · '; }
+  .section .lede, .page-hero .lede { margin: 0 0 2mm; max-width: none; }
+  .callout-meadow { break-before: page; }
+  .card-grid, .split { display: block; margin: 0; }
+  .card, .chore-card, .split > div, .callout, .honesty { break-inside: avoid; }
+  .card, .chore-card, .chore-card + .chore-card, .split > div { border: none; box-shadow: none; background: transparent; padding: 0; margin: 3mm 0; }
+  .callout, .honesty { margin: 3mm 0; padding: 3mm; }
+</style>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Proovit</a>
     <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
     </button>
@@ -32,129 +50,122 @@
 
 <header class="page-hero">
   <div class="wrap">
-    <p class="eyebrow">For schools</p>
-    <h1>Little Acres in the classroom</h1>
-    <p class="lede">About one in four children leaves primary school below the expected standard in maths (<a href="https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-2-attainment-national-headlines/2024-25">DfE key stage 2 statistics</a>), and the tools built to help charge by the pupil, by the year. Little Acres is free for every school, for ever &mdash; open source, offline-capable, and built SEN-first. This page covers the three things schools actually need to know: cost, data, and deployment.</p>
+    <p class="eyebrow">For schools and co-ops</p>
+    <h1>Maths practice on a shared device</h1>
+    <p class="lede">Give each pupil a keeper, choose a common focus and let them take turns. Six worlds offer untimed number practice. The game is free and open source, with no pupil accounts or per-seat fees.</p>
+    <p><a class="btn btn-primary" href="../play/">Open Proovit</a> <a class="btn btn-quiet" href="field-notes/">Printable session sheets</a></p>
   </div>
 </header>
 
 <main>
-
   <section class="section">
     <div class="wrap">
-      <p class="eyebrow">The short version</p>
-      <h2>Three answers before you ask</h2>
-      <div class="card-grid">
-        <div class="card">
-          <span class="chip chip-live">Cost</span>
-          <h3>&pound;0, with no catch to find</h3>
-          <p>No per-pupil licence, no school tier, no renewal, no &ldquo;free for teachers, paid for classes&rdquo;. MIT-licensed open source: the same complete game for every school, funded by voluntary value-for-value support and never by fees. If it saves you a subscription, that money can go where you need it.</p>
-        </div>
-        <div class="card">
-          <span class="chip chip-live">Data</span>
-          <h3>No child data is collected. None.</h3>
-          <p>No accounts, no sign-ups, no email addresses, no analytics, no cloud. Everything stays in the browser on the device it happens on and is never transmitted to us. There is no data processor relationship with Proovit to paper, because we process nothing. Two things can send words off the device, neither of them to us. The game has optional AI extras, off by default and switched on only by a grown-up adding their own key; if they are on, game lines to be read aloud, or hint text and a one-word mastery tier, go to that provider, so for a school the simple answer is to leave them off (<a href="../safety/#ai-extras">details</a>). And spoken labels use the device's own voice: if a device has no built-in English voice, the browser may use its maker's online voice service, which then receives the words being read. Turning off <em>Read things out loud</em> in Settings avoids it (<a href="../safety/#voice">details</a>).</p>
-        </div>
-        <div class="card">
-          <span class="chip chip-live">Deployment</span>
-          <h3>It's a static web page</h3>
-          <p>Open the game over HTTPS on a Chromebook or tablet. After it finishes loading, try reopening the game offline in the same browser profile. Schools can also serve the static files on their own HTTPS site.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section band-paper-deep">
-    <div class="wrap">
-      <div class="split">
-        <div>
-          <p class="eyebrow">The pedagogy</p>
-          <h2>What's actually inside</h2>
-          <p>Beneath a calm farm world sits a serious engine, built from the research literature and unusually open about it:</p>
-          <ul class="tick-list" style="margin-top:1rem;">
-            <li><strong>Mastery sequencing:</strong> a prerequisite graph gates every fact behind the concepts beneath it &mdash; an approach the Education Endowment Foundation's <a href="https://educationendowmentfoundation.org.uk/education-evidence/teaching-learning-toolkit/mastery-learning">toolkit</a> rates as effective.</li>
-            <li><strong>Spaced retrieval:</strong> a scheduler returns each fact just before it fades, building durable fluency across the tables to 12&nbsp;&times;&nbsp;12 without a single timed test.</li>
-            <li><strong>Misconception diagnosis:</strong> common error patterns are recognised and answered with the right representation, not a red cross.</li>
-            <li><strong>CPA throughout:</strong> concrete manipulatives (arrays, tens frames, number tracks, balance scales) fade to abstract forms as each idea becomes secure.</li>
-            <li><strong>No anxiety machinery:</strong> no timers, no leaderboards, no streaks, no public scores &mdash; the pressure features the incumbents lean on are banned here in code.</li>
-          </ul>
-        </div>
-        <figure>
-          <img class="shot" src="../assets/shots/sharing.webp" alt="Four scoops in a bowl that holds ten. How many more will fit?" loading="lazy" width="1280" height="800">
-          <figcaption>A bowl holds ten scoops. Four are already in it. How many more will fit?</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section class="section">
-    <div class="wrap">
-      <p class="eyebrow">Inclusion</p>
-      <h2>SEN-first is the design, not a mode</h2>
-      <p class="lede measure">Little Acres was designed from the start for the children other tools quietly fail, and the floor is non-negotiable in every screen:</p>
-      <div class="split">
-        <ul class="tick-list">
-          <li>Audio on every label and prompt &mdash; press and hold to hear anything; readers are never assumed</li>
-          <li>Large touch targets (48px minimum), uncluttered trays, one thing at a time</li>
-          <li>Adjustable text size, easier-reading mode, reduced motion, no flashing ever</li>
-          <li>Full keyboard operability and switch-friendly tap-to-place as alternatives to dragging</li>
-        </ul>
-        <ul class="tick-list">
-          <li>No visible timers &mdash; processing speed is never confused with understanding</li>
-          <li>Slower answers are never penalised by the learner model; access difficulty is treated as its own explanation, not as maths failure</li>
-          <li>Support never looks like a special version &mdash; no child is visibly singled out</li>
-          <li>Anonymous by architecture: no names, no photos, and nothing for us to safeguard off-device</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="section band-paper-deep">
-    <div class="wrap">
-      <p class="eyebrow">Practicalities</p>
-      <h2>Running it in a classroom</h2>
+      <p class="eyebrow">Set up once on each device</p>
+      <h2>Start a small group</h2>
       <div class="chore-card">
         <div class="chore-icon" aria-hidden="true">1</div>
-        <div><h3>Point devices at the page</h3><p>Use the hosted address, or ask your IT support to drop the static bundle onto the school portal or an internal server &mdash; it's an ordinary folder of files with no server-side component. On a Chromebook it installs as an app in two clicks and then works without connectivity.</p></div>
+        <div>
+          <h3>Check the classroom browser</h3>
+          <p>Open the game over HTTPS. On a first visit, select <strong>Set up a group</strong> and set an adult PIN. Otherwise open <strong>Grown-ups</strong> and expand <strong>Co-op and school group on this device</strong>. The 3D farm needs WebGL 2.</p>
+        </div>
       </div>
       <div class="chore-card">
         <div class="chore-icon" aria-hidden="true">2</div>
-        <div><h3>One keeper per child, per device</h3><p>Children create a keeper with any name &mdash; first names, initials or farm aliases all work, and the name never leaves the device. Profiles keep each child's farm and learning model separate. The practical consequence: a child should use the same device each time, since progress lives on the device.</p></div>
+        <div>
+          <h3>Use one keeper per pupil</h3>
+          <p>Name the group. Tick existing keepers or enter new aliases, one per line. Keepers are visible on the shared screen. Create another class with <strong>New group</strong>. Confirm any moves between groups. Each pupil keeps their work.</p>
+        </div>
       </div>
       <div class="chore-card">
         <div class="chore-icon" aria-hidden="true">3</div>
-        <div><h3>Ten to fifteen minutes is a session</h3><p>One farm day fits a registration slot, an intervention window or an early-finisher moment. The game saves continuously, so ending a session mid-day loses nothing.</p></div>
-      </div>
-      <div class="honesty">
-        <p><strong>Shared-device group practice.</strong> In Grown-ups, open “Co-op and school group on this device”. Tick existing keepers or enter new aliases one per line, choose a number-bond set or times table and save. The first suitable job each farm morning uses this focus for seven days. Print the group note for individual examples and a next teaching step. Each device holds its own group. <a href="field-notes/">Pilot instructions and printable observations</a>.</p><p>For an individual pupil, open “Maths coverage” in Grown-ups. Filter the farm activities by England year reference or print a times table with separate multiplication and division observations. Groups and reports stay on the device. Each printed practice map includes links to the relevant England maths objectives. Physical classroom devices and delayed learning still need a partner trial.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="section band-meadow">
-    <div class="wrap" style="text-align:center;">
-      <h2>Judge it the fast way</h2>
-      <p class="lede" style="margin-left:auto; margin-right:auto; max-width:40rem;">Open it on a school Chromebook, play one farm day yourself, and read the safety page with your DPO hat on. Twenty minutes, total, and no forms &mdash; because there's nothing to sign up for.</p>
-      <div style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap; margin-top:1.5rem;">
-        <a class="btn btn-primary" href="../play/">Open Little Acres</a>
-        <a class="btn btn-quiet" href="../safety/" style="border-color:#fdf9ef; color:#fdf9ef;">Read safety &amp; privacy</a>
+        <div>
+          <h3>Choose the week’s practice</h3>
+          <p>Under <strong>Seven-day practice focus</strong>, pick making ten, equal groups of four, number bonds or a times table. Choose <strong>Save group and focus</strong>. A suitable job can use that choice once a day across the six worlds.</p>
+        </div>
       </div>
     </div>
   </section>
 
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <p class="eyebrow">At the table</p>
+      <h2>Ask the same question in a new place</h2>
+      <p class="lede measure">Use <strong>Choose a group</strong> if it appears. Select the pupil’s keeper, then <strong>Choose a world</strong> to open the map. Try one job and ask the pupil to explain their strategy.</p>
+      <div class="split">
+        <figure>
+          <img class="shot" src="../assets/shots/sharing.webp" alt="A feed bowl holds ten scoops. Four are already in it." loading="lazy" width="1280" height="800">
+          <figcaption>“How many more will fit? How did you work that out?”</figcaption>
+        </figure>
+        <ul class="tick-list">
+          <li><strong>Little Acres and Starbase.</strong> Compare filling a feed bowl with fuelling a rocket. Which number shows what we have? Which shows the target?</li>
+          <li><strong>Dragon Academy and Monster Hotel.</strong> Share plums between baskets or pancakes between tables. Ask how the pupil would check that each share is equal.</li>
+          <li><strong>Railway Island and Dinosaur Expedition.</strong> Compare groups of passengers with trays of museum casts. Use counters to show six groups of four. Now give the pupil 24 counters. How many groups of four can they make?</li>
+        </ul>
+      </div>
+      <aside class="callout callout-meadow">
+        <h3>Try an optional farm picnic</h3>
+        <p>After the first morning’s jobs or from day two, choose <strong>Plan a farm picnic</strong> on the care board or in Pause. Pupils can select plates of fruit or type how many pieces make half, one quarter or three quarters of a collection.</p>
+      </aside>
+      <p>When handing over, save the job and return to the keeper screen. Check the next pupil has selected their own alias.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Planning the next session</p>
+      <h2>Print a group note or curriculum guide</h2>
+      <div class="split">
+        <div>
+          <h3>For the group</h3>
+          <p>Go back to the group in <strong>Grown-ups</strong>. Look for first attempts, pieces, in-game help and missing examples. Select a name to see that keeper’s week, or choose <strong>Print group note</strong> for the class. Use <strong>Edit group and focus</strong> to change or renew the week’s practice. For a move to another browser, see <a href="../guide/#backups">Moving a keeper</a> in the User guide.</p>
+        </div>
+        <div>
+          <h3>For one pupil</h3>
+          <p>Select a keeper and expand <strong>Maths coverage</strong>. Choose a number-bond set or a table from 2 to 12. Filter <strong>Curriculum reference</strong> by England Year 1 to 4 or keep all years, then select <strong>Print this maths map</strong> for examples and links to the relevant objectives.</p>
+        </div>
+      </div>
+      <aside class="honesty">
+        <p>The guide maps selected number work, including place value, arithmetic, money and fractions. A year label identifies a curriculum statement. Local play alone cannot establish whole-year attainment, lasting recall or readiness for the Year 4 multiplication tables check.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep">
+    <div class="wrap">
+      <p class="eyebrow">Before pupils play</p>
+      <h2>Check access and privacy</h2>
+      <div class="card-grid">
+        <div class="card">
+          <h3>Try the controls</h3>
+          <p>Adjust text size, easier reading and reduced motion in Settings. Check that pupils can choose a job, use pieces, ask for help and leave with their usual controls.</p>
+        </div>
+        <div class="card">
+          <h3>Keep reports local</h3>
+          <p>Use the same device and browser profile. Ask IT if signing out clears site data and saves. Groups stay on this device. Keep the PIN and printouts private. <a href="../safety/">Read the safety and privacy guide</a>.</p>
+        </div>
+        <div class="card">
+          <h3>Review spoken text</h3>
+          <p>Leave <a href="../safety/#ai-extras">optional AI extras</a> off. A browser without a local English voice may send spoken text to a <a href="../safety/#voice">voice service</a>. Turn off <strong>Read things out loud</strong> in Settings to avoid it.</p>
+        </div>
+      </div>
+      <p class="callout callout-straw">In <strong>Grown-ups → Check this device</strong>, select <strong>Check offline files</strong> while online. Save a job and reopen offline. Try your usual controls with the <a href="field-notes/#device">device check</a> in the <a href="field-notes/">optional notes</a>. Desktop checks alone can’t confirm classroom performance. No trial or feedback is required.</p>
+
+    </div>
+  </section>
 </main>
 
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
-      <p>The first world of Proovit, an open-source maths project by decented.</p>
+      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Proovit</a>
+      <p>Free, open-source maths games by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
       <ul>
         <li><a href="../guide/">User guide</a></li>
         <li><a href="../worlds/">The six worlds</a></li>
+        <li><a href="../play/?practice=everyday">Everyday maths</a></li>
         <li><a href="../safety/">Safety &amp; privacy</a></li>
       </ul>
     </div>
@@ -166,7 +177,7 @@
         <li><a href="../schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
+    <p class="fine">Made by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

@@ -16,11 +16,8 @@ export interface InputCallbacks {
   onZoom(distanceDelta: number): void
 }
 
-const TAP_MAX_MOVE_PX = 9
-const TAP_MAX_MS = 450 // TODO(feel): tap feel threshold (not a gameplay timer)
-
 interface PointerTrack {
-  id: number
+  canTap: boolean
   startX: number
   startY: number
   x: number
@@ -31,7 +28,6 @@ interface PointerTrack {
 export class InputSystem {
   private enabled = true
   private readonly pointers = new Map<number, PointerTrack>()
-  private pinchStartDist: number | null = null
   private readonly keys = new Set<string>()
   private readonly raycaster = new THREE.Raycaster()
   private readonly abort = new AbortController()
@@ -66,16 +62,11 @@ export class InputSystem {
   private clearHeldInput(): void {
     this.keys.clear()
     this.pointers.clear()
-    this.pinchStartDist = null
   }
 
   setEnabled(on: boolean): void {
     this.enabled = on
-    if (!on) {
-      this.pointers.clear()
-      this.pinchStartDist = null
-      this.keys.clear()
-    }
+    if (!on) this.clearHeldInput()
   }
 
   /** Current WASD/arrow steering vector (x → east, z → south), unnormalised. */
@@ -97,42 +88,44 @@ export class InputSystem {
     } catch {
       // Synthetic or already-released pointers can't be captured — fine.
     }
+    // A finger used as the stationary end of a pinch must not send the
+    // keeper walking when the other finger is lifted or cancelled.
+    for (const track of this.pointers.values()) track.canTap = false
     this.pointers.set(e.pointerId, {
-      id: e.pointerId,
+      canTap: this.pointers.size === 0,
       startX: e.clientX,
       startY: e.clientY,
       x: e.clientX,
       y: e.clientY,
       startAt: performance.now(),
     })
-    if (this.pointers.size === 2) {
-      const [a, b] = [...this.pointers.values()]
-      this.pinchStartDist = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-    }
   }
 
   private onPointerMove(e: PointerEvent): void {
     const track = this.pointers.get(e.pointerId)
     if (!track) return
+    if (Math.hypot(e.clientX - track.startX, e.clientY - track.startY) > feel.movement.tapMaxMovePx) {
+      track.canTap = false
+    }
+    if (this.pointers.size === 2) {
+      for (const other of this.pointers.values()) {
+        if (other === track) continue
+        const before = Math.hypot(track.x - other.x, track.y - other.y)
+        const after = Math.hypot(e.clientX - other.x, e.clientY - other.y)
+        this.callbacks.onZoom((before - after) * feel.camera.pinchZoomSpeed)
+      }
+    }
     track.x = e.clientX
     track.y = e.clientY
-    if (this.pointers.size === 2 && this.pinchStartDist !== null) {
-      const [a, b] = [...this.pointers.values()]
-      const d = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-      const delta = this.pinchStartDist - d
-      this.callbacks.onZoom(delta * feel.camera.pinchZoomSpeed)
-      this.pinchStartDist = d
-    }
   }
 
   private onPointerUp(e: PointerEvent): void {
     const track = this.pointers.get(e.pointerId)
     this.pointers.delete(e.pointerId)
-    if (this.pointers.size < 2) this.pinchStartDist = null
-    if (!track || !this.enabled) return
+    if (!track?.canTap || !this.enabled) return
     const moved = Math.hypot(e.clientX - track.startX, e.clientY - track.startY)
     const heldMs = performance.now() - track.startAt
-    const isTap = moved <= TAP_MAX_MOVE_PX && heldMs <= TAP_MAX_MS && this.pointers.size === 0
+    const isTap = moved <= feel.movement.tapMaxMovePx && heldMs <= feel.movement.tapMaxMs
     if (!isTap) return
 
     const rect = this.canvas.getBoundingClientRect()
@@ -146,7 +139,6 @@ export class InputSystem {
 
   private onPointerCancel(e: PointerEvent): void {
     this.pointers.delete(e.pointerId)
-    if (this.pointers.size < 2) this.pinchStartDist = null
   }
 
   private onWheel(e: WheelEvent): void {

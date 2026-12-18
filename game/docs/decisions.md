@@ -2461,3 +2461,162 @@ Each programme was rendered offline for 20 s with the same seed, at music volume
 The code is in `app/audio/programmes.ts` (composers), `music.ts` (voices and player), `director.ts` (crossfade, speech dip, silence) and `musicPlan.ts` (the rules, pure). It is pinned by `tests/radio-music-programmes.test.ts`, `tests/radio-music-wiring.test.ts` and `tests/radio-station-and-prop.test.ts`.
 
 **Left open:** nobody has heard any of this yet, so every level and tempo is a first guess in `feel.music.programmes` for playtesters to judge by ear. Style guide §4 still says the music fades out in chores and needs its words brought up to date.
+
+## N-85. A repair finishes the job and keeps the first attempt
+
+18 December 2026. N-81 left corrected work counting towards first-try milestones. A keeper could retry until the answer was right, then be credited for answering straight away. This mattered to the next task, to when a table was shown and to the family note.
+
+The shell keeps the first committed response through a retry and a resumed job. Uneven shares can have no single numerical answer. That first response stays null, distinct from zero. Two arrangements can also have the same total, so the explicit correction flag matters even when the values agree.
+
+Moving pieces and then typing the answer after a reload used to lose the evidence that the keeper used the pieces. A saved job now keeps the placement controls used separately from direct answer entry. Building three groups of four, reloading and entering three gives the same family example as doing it in one visit. An older arrangement alone cannot tell us which controls the keeper used.
+
+`core/evidence/independence.ts` checks completion, both responses, help, reveals and random search. Pieces are a valid way to answer independently. A repair without help keeps the existing 0.85 weight in the learning record and the learner. The job remains complete. The repair cannot by itself count as a first try, move the child past a representation, show delayed recall or set their usual independent response time. The family examples distinguish a retry from help and from a first try with pieces.
+
+New evidence records carry `lm-1.1.0` and `content-3`. The new fields on saved summaries are optional. Old summaries did not keep enough information to reconstruct every first attempt, so their existing credit stays in place. No evidence or learner history is rewritten. See `tests/evidence.test.ts`, `tests/stage-engine.test.ts` and `tests/minigame-direct-answer.test.ts`.
+
+## N-86. Count the quantity named in the question
+
+18 December 2026. With twelve eggs arranged as four rows of three, the hands-on answer is four for “how many rows?”, three for “how many in each row?” and twelve for “how many altogether?”. The array, its spoken equation, the recorded response and the example on the maths map now agree. A turned rectangle reports what was built, a ragged one can have no single row length and a saved tray keeps its pieces. See `tests/array-answer.test.ts`.
+
+A remainder needs a load that will not fill another container. The four packing contexts have their own questions, such as fourteen eggs packed in threes with two left. The clue, pieces and equation use the full containers and the loose pieces. A comparison needs two quantities. The keeper can match pairs on the scales, undo them, and name the side with more or say they are equal. The family example names that choice. The generator and the check on resume withhold comparison or remainder credit from an old plain count or exact division.
+
+The first-day audit (`tests/home-fact-audit.test.ts`) uses the selectable practice sets and the actual two-pen save. It solves each seeded expression independently, submits the answer in the mounted activity, requires one outcome and compares the displayed prompt, record and maths map. That gives 206 facts across seven cards, including both pens for feed, water and mucking out. There are four chore types. The separate generator coverage test uses a grown herd. Neither test measures what a child knows.
+
+## N-87. Record the price on the shelf and the change actually due
+
+18 December 2026. Previously a shop or pond receipt could be attached to a sampled money question with different amounts. `core/economy/purchaseTask.ts` validates a question built from the actual price and, for change, the amount handed over. A failed validation leaves the purchase available without credit. There is still at most one recorded question per purchase.
+
+Making £3.95 with coins can show that the keeper made the amount. Entering the visible £3.95 so the game lays out the coins is a demonstration and earns no credit. Handing over £10 moves the question to the £6.05 change alone. The keypad uses the units displayed to the keeper, the record keeps minor units, and the family note uses the wallet’s formatted amount. The grown-up’s optional display conversion stays separate. Historical combined receipts remain in the local store and are omitted from examples because their questions are unreliable.
+
+`tests/purchase-task.test.ts` and `tests/shop-fitting-room.test.ts` cover each currency definition, retries, help and old saves. Chromium checks exercised a shop purchase and the £25 pond with the farm’s GBP wallet.
+
+## N-88. Preview the entrance and use it on the farm
+
+18 December 2026. Suitable spots stay on existing paths. The plan uses the same layout as the finished home. It shows the footprint, points to the gate or bank, names Pip’s suggested spot and states the price or that no coins are needed. An existing plan is retained. A companion shares its pen. The two brooder spots stay beside the coop and the nursery remains private to the keeper.
+
+The keeper can walk to the entrance, through a pen gate and back out. Clearance checks include the trees, barn and brooder posts. The shovel and scattered piles stay in reach. Each party visits one branch of the paths using the day seed and party number. This gives even a short visit a chance to reach a distant meadow. A home opened during an unfinished morning adds its own jobs once. Once the gate is ready, the new jobs wait for the next morning.
+
+`tests/home-entrances.test.ts` walks the routes and checks scatter and visitor clearance. The five possible pond sites were checked with IndexedDB close and reopen. A Chromium keeper paid £10, £10 and £5 for Top field, reloaded, found all four duck jobs and walked to the chosen bank to begin feeding. Existing farms keep their sites.
+
+Starting inside a pen exposed two more failures. A keeper could stop inside the donkey fence on the way to the office, or circle between a rabbit run and another pen. When choosing a stopping point, only the destination’s own fence can constrain its side. The route can leave other pens through their gates. Both journeys now have regression tests.
+
+## N-89. A later egg order can be collected during a visit
+
+18 December 2026. In a packaged offline day a second order could wait until the whole farm emptied. A party leader on the way to the counter now reserves the order. Once the day’s visitors have arrived, one adult can come in just for the eggs while other people are still looking round. The gate must be open. The customer returns to the gate without adding to the day’s turnout, gifts or litter.
+
+`src/world/world-behaviour.test.ts` checks two orders, a closed gate, normal and reduced motion and the number of contributions. The packaged `--stall` journey also reloads between orders, counts the value box and reopens the saved day. The existing sign survives and the wallet receives the day’s takings once.
+
+## N-90. Measure the active farm on the device that plays it
+
+18 December 2026. G-4 needs a real device, the build it loaded, the graphics actually in use and the part of the day where movement stalled. An adult can request one visit in Grown-ups. Until then no measurement callback is attached. `app/deviceCheck.ts` keeps at most six rows in memory, one per scene and tier. Each has a count, total, longest interval and number lasting at least 100 ms. The report shows mean gaps, including long ones. This threshold is a way to count interruptions, never a pass mark. There is no child display, keeper identifier, input log, upload or save. The next visit ends on leaving the farm. Cancel, clear or reload discards the request or figures.
+
+The renderer ignores pauses, static overlays and hidden tabs. It reports raw gaps to the check, caps movement at 100 ms and counts up to one second of each gap towards the six-second automatic probe. That stops a single shader stall filling the window and still lets a very slow device drop promptly. A learned drop survives rebuilding the farm or returning from an explicit choice to automatic graphics. A pinch, cancelled pointer or drag back to the start can no longer turn into a tap on release.
+
+`src/world/active-frames.test.ts`, `src/world/input.test.ts` and `tests/device-check.test.ts` cover those boundaries. The build script puts the offline cache version in the page. The public and packaged [field sheets](../../site/schools/field-notes/index.html) use the same source. Each prints separately or with the set. Device observations, family visits, off-screen follow-up and group use have separate sheets. A browser run can exercise those controls. Only physical play and voluntary observations can answer G-4, G-5 and G-18.
+
+## N-91. A farm update leaves its neighbours alone
+
+18 December 2026. A local test hosted another offline app and another Little Acres installation beside the farm. Activation deleted both caches. The worker now scopes its cache name to the installation path and build and reads just that cache. An old unscoped farm cache is retired only if it contains this installation’s root and all entries are inside its scope.
+
+A second test served the launch page with one hour of freshness. The next worker installed successfully but stored the old page, which could refer to scripts absent from the new offline bundle. On installation we now refresh the launch page, guide, forms, icons and manifest. Hashed assets can reuse the browser cache. The build identifier also covers the worker source.
+
+The `--update` playthrough stages a second version on the loopback server. It checks that the worker waits for the game tab to close and that the same keeper, jobs and wallet open offline with the new page. This test changes no deployed site or real farm.
+
+## N-92. A sale takes only the review it actually asks
+
+18 December 2026. A Chromium keeper sold a single egg for 10p and reached the order form without a calculation. Two queued reviews had disappeared. The stall had requested a multiplication before checking the basket, then the order form requested another while skipping its question.
+
+A sale now draws a matching review at completion. Three eggs at 10p can serve 3 × 10. A larger quantity or price outside the registered tables uses repeated addition. Selling one egg consumes no review. Opening the order form after a sale retains the one-question limit. The grown-up’s examples show sales, value-box totals and money differences in wallet units. A count of objects remains a count. Older examples keep their original labels.
+
+## N-93. Keep maths within reach of today’s jobs
+
+18 December 2026. The review plan could spend a place on something the farm could never ask today. A particular chore could also take an item it could not present. New items, reviews, probes and follow-ups now use the same availability check. The day keeps its history for prerequisites and table decisions. A water job leaves a question it cannot ask in its place for the next suitable job. A sale can take its own matching review.
+
+A lone animal can offer counting. For a sharing question, the generator can use baskets in the same chore. If a valid share would repeat the previous answer, the generator tries another suitable story and keeps the original as a fallback. Limits on the live herd and the difficulty of its numbers stay in force.
+
+A keeper can decline every optional probe. Once two easy families have first tries, an eligible harder family can take one of the usual new-fact places. A scored attempt in either direction ends that priority even on a miss. A prerequisite that is due and still being learnt can come forward within the existing review allowance. The rule that ends a session on a likely success previously moved these jobs past the last available chore. It now leaves warm-ups and those prerequisites in place.
+
+The test uses the same per-chore filter and first-try rule as play. The pacing limits, number of new facts, shares for different jobs and mastery requirements are unchanged. See `tests/new-item-posable.test.ts`, `tests/scheduler.test.ts`, `tests/table-ladder.test.ts` and `tests/progression-sim.test.ts`.
+
+Both 64-seed runs in the [reproduction instructions](../README.md#run-it) passed. Each seed runs for 120 farm days under each of two answer policies. The first declines probes and answers about 90% of the ordinary questions correctly. The second gets about 60% right and uses help for the rest. The columns below give farm days at the median and 90th percentile. The last column records the longest gap between any two successive opening steps.
+
+| Simulated answers | Seeds | First new fact in the tens | Tens shown | Last step opened | Longest gap |
+|---|---|---|---|---|---|
+| 90% right | 0–63 | 10 / 17 | 16 / 21 | 43 / 59 | 35 |
+| 90% right | 64–127 | 10 / 16 | 14 / 20 | 43 / 57 | 40 |
+| 60% right, then help | 0–63 | 10 / 11 | 14 / 17 | 51 / 59 | 27 |
+| 60% right, then help | 64–127 | 10 / 11 | 13 / 16 | 50 / 61 | 30 |
+
+For seeds 0–63 on the previous build (`419134a`), the last step opened at median day 64.5 under the first policy. One history did not reach it by day 120. Under the second policy the median was 51 and the longest gap 22. The latter gap increased to 27 days on the same seeds. Changing the order of questions changes where simulated errors land. These runs test the timetable. A table opening is an opportunity to practise, and the family trial measures what a child can do afterwards.
+
+## N-94. Start with the chosen graphics and keep a failed start recoverable
+
+18 December 2026. On a 1,024 × 768 viewport at 2.5 device pixels per CSS pixel, a browser that had already chosen Simple requested a 2,048 × 1,536 canvas twice. The renderer now uses the chosen tier before it first sets the drawing buffer. It sets the size and scale together, skips unchanged sizes and watches changes of display even while the pixel ratio is capped. The same test requested 1,024 × 768 once. The screen controls retain their original size.
+
+With WebGL 2 blocked, three starts left six input listeners active and the keeper had no explanation. Input and music now start after the world mounts. A graphics error returns to the selected keeper with an explanation and the option to try Play again. A requested device check is still available. Retrying three times with WebGL 2 absent and again with the context refused left no extra input listeners. The Chromium `--hybrid` playthrough also recovers a sibling’s saved clue and edited answer offline.
+
+## N-95. Check the offline files before disconnecting
+
+18 December 2026. When a test server dropped just the field sheet, the farm still played online. The browser had no complete offline installation. In **Grown-ups → Check this device**, **Check offline files** asks the worker serving the tab whether its own cache contains the launch address and every file in the build. A missing file is reported even if another application has cached a copy. A missing worker, a timeout or a different build leaves the check unconfirmed. The request stays in the browser.
+
+The first-install check succeeded after the server was restored and the game reopened. The `--stall --update` test removes one sheet in an isolated browser, verifies the warning, restores it and verifies the complete copy. This is a check of file presence. Actual offline relaunch and a comparison of the saved keeper, jobs and wallet remain part of the device trial.
+
+The extracted site for build `3b1523e9548a` also ran under `/proovit/` on a loopback server. After a failed first download and a successful retry, all 87 entries were under `/proovit/play/`. With the server stopped and the browser set offline, the same keeper saw all seven cards, started a question and opened the paper activity.
+
+## N-96. Continue engineering independently of participant research
+
+18 December 2026. A household quota or a particular device is no longer a prerequisite for another world. Use the [engineering checks](roadmap-verification.md) for delivery. The original optional study remains available for anyone who can run it. Simulated histories test the scheduler. They cannot establish child preference, learning, voluntary return or sustained comfort. Desktop viewports give no measurements of a Chromebook or Android tablet.
+
+## N-97. Identify the calculation before binding it to an activity
+
+The [maths generator](../src/core/generator/constructs.ts) names the relationship, quantities, unknown and meaning of division. Its [algebra](../src/core/generator/algebra.ts) and [task builder](../src/core/generator/builder.ts) serve the existing [farm adapter](../src/core/generator/farmAdapter.ts) and the illustrated worlds. Keep prompts, actions and consequences with each world. Sharing twelve things among four people and making packs of four remain different questions even when the numerical answer is three.
+
+A before-and-after check covered the 126 original farm templates, all their fallbacks and seeds 0–14. All 2,152 generated instances and validation results matched once the four new identity fields were excluded. The [generator tests](../tests/constructs.test.ts) cover live facts, retired facts, inverse roles, operand order, conflicting constraints and replay.
+
+The farm now also offers a picnic with halves, quarters and three quarters. Eight strategy exercises ask for a step in a method. A correct total alone cannot establish use of that method. The [shop](../tests/purchase-task.test.ts) records the price on the shelf and the change actually due.
+
+## N-98. A visit, an independent attempt and a new action are different observations
+
+Starbase, Dragon Academy, Railway Island, Dinosaur Expedition and Monster Hotel each own their controls, scenery and local consequences. The [shared session](../src/app/adventures/session.ts) persists a question, moves, first response and help. It regenerates the question before a saved draft can resume. A completed turn commits learning evidence and the corresponding world change together. Leaving the activity unfinished keeps the work available. The farm remains a separate save with its own day, wallet and animals.
+
+The [transfer check](../src/core/evidence/transfer.ts) compares the actual calculations and physical actions. A change of illustration, a typed repetition or an invitation by itself supplies no evidence of a new action. A different action can occur immediately. The [assessment](../src/app/assess.ts) also checks the delay when the question opens and again on completing it. Intervening help or a worked solution shortens that gap. Declining an invitation leaves the earlier work intact. See the [replay cases](../tests/transfer-integrity.test.ts).
+
+A learning day can advance on a date with work even if the keeper has never visited the farm. Time away adds no extra turns. A pending group task counts towards that date's offer across worlds. An old task can resume as individual practice after its assignment ends. The other worlds keep a rolling week of visible play time.
+
+## N-99. A group has one local custodian and individual records
+
+A teacher can create several groups under a browser PIN. Keepers have aliases, and each keeper belongs to at most one group at a time. A move records when membership started. A seven-day assignment and the next group's printout cannot appropriate earlier work. Individual notes retain the examples across moves. The [register](../src/app/persistence/practiceRegister.ts) checks membership and revision when saving.
+
+The [curriculum references](../src/app/shell/parent/curriculumMapping.ts) use local labels for parts of England's programme. A reference distinguishes direct practice from related work. The published year may differ from the order in which the game offers a topic. Reports describe actual observations. Neither a statutory attainment decision nor a multiplication tables check result follows from these examples.
+
+## N-100. Give a family one keeper at a time
+
+The [file format](../src/app/backup/file.ts) uses a fresh 128-bit AES-GCM key for each export. The file carries a versioned eight-byte header authenticated as additional data, a random 12-byte IV, ciphertext and a 128-bit tag. The separate recovery code represents the key in 32 hexadecimal digits. The reader limits a file to 48 MiB, checks its version and authenticates before interpreting any JSON. Implementation references include MDN on [key generation](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/generateKey), [random values](https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues) and [AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
+
+Anyone with both parts can read the dated copy. There is no lost-code recovery or remote revocation. The [snapshot](../src/app/backup/snapshot.ts) includes one keeper's work and preferences. It excludes other keepers, the class register, household PIN, payment settings, AI credentials and shared adult desk. **View progress** reads the file as of its creation date and leaves the local keepers alone. Restoring creates a new identifier in one transaction. Copies can diverge. A local PIN confirms access to controls only. See the [custody decisions](../../research/teacher-custodied-profiles.md) for the unresolved sign-in and sync design.
+
+## N-101. Keep adult practice separate
+
+**Everyday maths** starts without a keeper. [Six topics](../src/content/everyday.ts) use fictional documents and the shared assessment path. A saved example retains the first response, original timing, help and current entry. A worked solution is unscored. The shared browser desk uses its own storage, appearance settings and clear action. Other users of this browser can see unfinished examples. No real financial information is needed.
+
+## N-102. Keep the other destinations usable without farm graphics
+
+The welcome screen loads independently of the renderer, detailed models and farm activities. Each illustrated world and Everyday maths can start without a WebGL context. The farm builds vegetation once at the selected graphics tier and releases old ground textures. An opening pause still appears in the device check. See [local measurements](roadmap-verification.md).
+
+**Grown-ups → Check this device** can read storage availability before a farm exists. The panel reports a rounded share of the site's estimated allowance when available. An adult can request persistent storage. A grant can still be followed by manual deletion. Keep a separate backup.
+
+## N-103. Distribute the same checked build in each format
+
+The [portable staging script](../scripts/stage-offline.mjs) checks the worker manifest and build stamp before copying public files. The launcher serves them only on the loopback address. Its address stays fixed so the same browser can find its saves when the folder moves. Moving the folder to a different computer carries the game alone.
+
+The [release command](../scripts/package-release.py) checks the staged inventory, local page links and archive contents. It packages the site, launcher and [A4 and Letter guides](../scripts/print-guides.mjs) separately and writes checksums for the three ZIPs. Each printed page names the game build. Distribution is a local build step. Publishing is separate.
+
+## N-104. Arrange the farm from above
+
+18 December 2026. A keeper can open **Layout** from the first morning. The existing scene switches to an overhead camera, with controls for pens, items and paths. Moving things is free. The shed starts with a flower pot and a signpost. The shop still opens after the morning jobs, and cancelling placement keeps a purchase in the shed.
+
+The goat pen and hen house start on opposite sides of the same short stretch of path. An older keeper keeps the original sites until they choose a move. **Group pens** tries to gather all the homes around the green, leaving items and drawn paths where they are. If the homes cannot fit together, the farm stays as it was.
+
+The [ground plan](../src/world/layout.ts) keeps the hen house and brooder together, checks space for later arrivals and redraws approaches to gates. Players can join, move and remove the sections they draw. Visitors can use connected shortcuts. Their existing payments and orders survive an edit.
+
+The [draft](../src/ui/overlays/farmEdits.ts) stays out of autosaves. **Done** and **Save and visit shop** commit the current layout. **Cancel** restores the previous farm. Save files can now carry home centres and path endpoints alongside the original meadow choices and inventory. See the [browser playthrough](../scripts/playtest-layout.mjs) and [guide](../../site/guide/index.html#wardrobe).

@@ -20,6 +20,7 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, equalGroups } from '@core/generator/algebra'
 import { PACKS, type PackDef } from '../packs'
 
 const MAX_PACKS = 12
@@ -46,7 +47,7 @@ function packTemplate(p: PackDef): AuthoredTemplate {
     scenarioTags: [p.chore],
     minigameId: 'pack-shelf',
     representationModes: ['pictorial', 'animal-manipulative', 'neutral-manipulative'],
-    unknownSlots: ['total'],
+    ...ask(equalGroups('packs', 'perPack'), 'total'),
     variables: [
       { name: 'packs', kind: 'integer', min: 2, max: MAX_PACKS },
       { name: 'perPack', kind: 'integer', min: small, max: big },
@@ -67,7 +68,6 @@ function packTemplate(p: PackDef): AuthoredTemplate {
     ...(p.speciesPool
       ? { speciesPool: p.speciesPool, fallbackSpecies: [p.speciesPool[0]!, p.speciesPool[0]!] }
       : {}),
-    solution: { total: 'packs * perPack' },
     familyId: p.templateId,
     baseDifficultyBand: 1,
     ...(p.itemKind ? { itemKind: p.itemKind } : {}),

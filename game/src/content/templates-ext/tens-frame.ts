@@ -13,10 +13,10 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, missingPart } from '@core/generator/algebra'
 
 const atomSelectors = [
   'bonds.*',
-  'strategy.bonds.*',
   'addsub.missing.*',
   'counting.compose.*',
   'counting.cardinality.*',
@@ -42,7 +42,6 @@ const constraints = [
   'have < capacity',
   'capacity == 5 || capacity == 10 || capacity == 20 || have == 10',
 ]
-const solution = { missing: 'capacity - have' }
 
 export const tensFrameTemplates: readonly AuthoredTemplate[] = [
   // -------------------------------------------------------------------------
@@ -56,7 +55,7 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['egg-collection'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -73,7 +72,6 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
       { capacity: 20, have: 13, missing: 7 },
     ],
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'tens-frame-egg-box',
     baseDifficultyBand: 1,
     itemKind: 'egg',
@@ -90,7 +88,7 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['feeding'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -107,7 +105,6 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
       { capacity: 20, have: 11, missing: 9 },
     ],
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'tens-frame-feed-tray',
     baseDifficultyBand: 1,
     itemKind: 'scoop',
@@ -124,7 +121,7 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['water'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -141,7 +138,6 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
       { capacity: 20, have: 16, missing: 4 },
     ],
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'tens-frame-bottle-crate',
     baseDifficultyBand: 1,
     itemKind: 'jug',
@@ -158,7 +154,7 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['mucking-out'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -175,7 +171,6 @@ export const tensFrameTemplates: readonly AuthoredTemplate[] = [
       { capacity: 20, have: 9, missing: 11 },
     ],
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'tens-frame-straw-rack',
     baseDifficultyBand: 1,
     itemKind: 'straw-bundle',

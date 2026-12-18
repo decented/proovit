@@ -23,6 +23,7 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, tens } from '@core/generator/algebra'
 
 const representationModes: AuthoredTemplate['representationModes'] = [
   'neutral-manipulative',
@@ -46,11 +47,6 @@ const packVariables: AuthoredTemplate['variables'] = [
   { name: 'total', kind: 'integer', min: 10, max: 99 },
 ]
 const packConstraints = ['total == trays * 10 + loose']
-const packSolution = {
-  trays: '(total - loose) / 10',
-  loose: 'total - trays * 10',
-  total: 'trays * 10 + loose',
-}
 const packFallbacks: readonly Record<string, number>[] = [
   { trays: 3, loose: 4, total: 34 },
   { trays: 5, loose: 0, total: 50 },
@@ -67,7 +63,6 @@ const teensVariables: AuthoredTemplate['variables'] = [
   { name: 'total', kind: 'integer', min: 10, max: 19 },
 ]
 const teensConstraints = ['total == trays * 10 + loose']
-const teensSolution = { loose: 'total - trays * 10', total: 'trays * 10 + loose' }
 const teensFallbacks: readonly Record<string, number>[] = [
   { trays: 1, loose: 4, total: 14 },
   { trays: 1, loose: 7, total: 17 },
@@ -90,7 +85,6 @@ const compareConstraints = [
   'bTotal == bTrays * 10 + bLoose',
   'aTotal > bTotal',
 ]
-const compareSolution = { aTotal: 'aTrays * 10 + aLoose' }
 // N-81: the far crate is the fuller one as often as the near one. The words
 // name the near crate first either way; only the asked total moves.
 const compareFarConstraints = [
@@ -98,7 +92,6 @@ const compareFarConstraints = [
   'bTotal == bTrays * 10 + bLoose',
   'bTotal > aTotal',
 ]
-const compareFarSolution = { bTotal: 'bTrays * 10 + bLoose' }
 const compareFarFallbacks: readonly Record<string, number>[] = [
   { aTrays: 2, aLoose: 9, aTotal: 29, bTrays: 3, bLoose: 4, bTotal: 34 },
   { aTrays: 4, aLoose: 8, aTotal: 48, bTrays: 5, bLoose: 0, bTotal: 50 },
@@ -176,7 +169,7 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     scenarioTags: [c.choreTag],
     minigameId: 'tray-tens',
     representationModes,
-    unknownSlots: ['trays', 'loose', 'total'],
+    ...ask(tens('trays', 'loose'), 'trays', 'loose', 'total'),
     variables: packVariables,
     constraints: packConstraints,
     promptPatterns: {
@@ -189,7 +182,6 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     intrinsicIntegrationNote: c.packNote,
     difficultyFeatures: ['place-value', 'partition'],
     curatedFallbacks: packFallbacks,
-    solution: packSolution,
     familyId: `tray-tens-${c.slug}-pack`,
     baseDifficultyBand: 1,
     itemKind: c.itemKind,
@@ -203,7 +195,7 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     scenarioTags: [c.choreTag],
     minigameId: 'tray-tens',
     representationModes,
-    unknownSlots: ['loose', 'total'],
+    ...ask(tens('trays', 'loose'), 'loose', 'total'),
     variables: teensVariables,
     constraints: teensConstraints,
     promptPatterns: {
@@ -215,7 +207,6 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     intrinsicIntegrationNote: c.teensNote,
     difficultyFeatures: ['place-value', 'teens'],
     curatedFallbacks: teensFallbacks,
-    solution: teensSolution,
     familyId: `tray-tens-${c.slug}-teens`,
     baseDifficultyBand: 1,
     itemKind: c.itemKind,
@@ -229,7 +220,7 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     scenarioTags: [c.choreTag],
     minigameId: 'tray-tens',
     representationModes,
-    unknownSlots: ['aTotal'],
+    ...ask(tens('aTrays', 'aLoose', 'aTotal'), 'aTotal'),
     variables: compareVariables,
     constraints: compareConstraints,
     promptPatterns: {
@@ -240,7 +231,6 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
     intrinsicIntegrationNote: c.compareNote,
     difficultyFeatures: ['place-value', 'comparison'],
     curatedFallbacks: compareFallbacks,
-    solution: compareSolution,
     familyId: `tray-tens-${c.slug}-compare`,
     baseDifficultyBand: 2,
     itemKind: c.itemKind,
@@ -249,13 +239,12 @@ export const trayTensTemplates: readonly AuthoredTemplate[] = CHORES.flatMap((c)
   const compareFar: AuthoredTemplate = {
     ...compare,
     templateId: `tray-tens-${c.slug}-compare-far`,
-    unknownSlots: ['bTotal'],
+    ...ask(tens('bTrays', 'bLoose', 'bTotal'), 'bTotal'),
     constraints: compareFarConstraints,
     promptPatterns: {
       bTotal: { textKey: `tasks.trayTens.${compareFamily}.bigger`, iconId: c.iconId },
     },
     curatedFallbacks: compareFarFallbacks,
-    solution: compareFarSolution,
   }
 
   return [pack, teens, compare, compareFar]

@@ -18,13 +18,12 @@
  * Headless: no DOM, no Date, no Math.random — RNG comes in on the request.
  */
 
-import { conceptDivision, divisionKind, isOneEachDivision, matchesRequestedFact } from './deliveredFact'
+import { conceptDivision, deliveredFact, divisionKind, matchesRequestedFact } from './deliveredFact'
 import type {
   AnimalDef,
   CurrencyDef,
   ProfileId,
   Rng,
-  ScenarioBinding,
   TaskInstance,
   TaskIntent,
   ValidatedTaskInstance,
@@ -32,27 +31,20 @@ import type {
 } from '@core/types'
 import type { TaskGenerator, TaskRequest, WorldSnapshot } from '@core/ports'
 import { hash32, createRng } from '@core/rng'
-import { isRetiredAtom } from '@core/curriculum/tableLadder'
+import { isOneTimesFact, isRetiredAtom } from '@core/curriculum/tableLadder'
 import { learning } from '@tuning/index'
 import {
   fallbackResolveString,
-  moneySlotText,
   parseFactOperands,
   templateServesAtom,
   type AuthoredTemplate,
   type DefectEntry,
   type GeneratorRegistries,
 } from './authoring'
-import {
-  buildConstraintContext,
-  deriveOnScreenCounts,
-  pinOperandRanges,
-  sampleVariables,
-  speciesCountInWorld,
-} from './constraints'
+import { pinOperandRanges, sampleVariables } from './constraints'
+import { assembleTask } from './builder'
+import { buildConstraintContext, eligibleSpecies, farmScene } from './farmAdapter'
 import { answerRepeatPenalty, sanitiseRecentAnswers } from './answerVariety'
-import { substitute } from './expression'
-import { enumerateAccepted, errorModelCandidates } from './solver'
 import { mintValidated, validateInstance, type ValidatorDeps } from './validator'
 
 interface HistoryEntry {
@@ -77,10 +69,19 @@ const POSE_TRIAL_SEEDS = 12
 const FAMILY_OVER_SHARE_PENALTY = 10
 const CONTEXT_STREAK_PENALTY = 5
 const SLOT_REPEAT_PENALTY = 3
-/** N-81: one each or one group is counting, not a division concept. */
-const ONE_EACH_PENALTY = 50
 const RECENT_FAMILY_PENALTY = 1
 const SCENARIO_MISMATCH_PENALTY = 8
+
+/** A single hen can turn a requested equal-groups review into 1 × 2.
+ * Keep that counting job as a last resort, giving genuine groups in the
+ * same chore a chance first. Existing saves still use the normal counting
+ * attribution when the child finishes a one-animal job. */
+function servesRequest(task: TaskInstance, atomId: string): boolean {
+  if (!matchesRequestedFact(task, atomId)) return false
+  if (!atomId.startsWith('mult.concept.')) return true
+  const fact = deliveredFact(task, atomId)
+  return !fact || !isOneTimesFact(fact)
+}
 
 /** The top number of a counting skill (`counting.cardinality.to5` → 5,
  *  `counting.compose.within10` → 10), or null for any other atom. */
@@ -106,10 +107,11 @@ function divisionSlotFor(template: AuthoredTemplate, atomId: string): string | n
   }) ?? null
 }
 
-/** N-63: the concept jobs kept small for a new keeper (not remainders, whose
+/** N-63: the concept and strategy jobs kept small for a new keeper (not remainders, whose
  *  whole is not a multiple by design). */
 export function smallGroupsApply(atomId: string): boolean {
-  return /^(mult|div)\.concept\./.test(atomId) && atomId !== 'div.concept.remainder'
+  return atomId === 'strategy.skip-count' || atomId === 'strategy.mult.distribute'
+    || (/^(mult|div)\.concept\./.test(atomId) && atomId !== 'div.concept.remainder')
 }
 
 /**
@@ -185,6 +187,8 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     const gen = learning.generator
 
     let alternate: { template: AuthoredTemplate; task: ValidatedTaskInstance } | undefined
+    let repeated: typeof alternate
+    const previous = conceptDivision(req.intent.atomId) ? sanitiseRecentAnswers(req.recentAnswers).at(-1) : undefined
     const limit = parseFactOperands(req.intent.atomId)
       ? Math.max(candidates.length, gen.maxRuntimeRegenAttempts) : gen.maxRuntimeRegenAttempts
     for (let attempt = 0; attempt < limit; attempt++) {
@@ -200,11 +204,18 @@ export class DeterministicTaskGenerator implements TaskGenerator {
         ? { ok: false, checks: [{ name: 'forced-test-rejection', pass: false }] }
         : this.validate(inst, effReq.world)
       if (result.ok) {
-        if (!matchesRequestedFact(inst, req.intent.atomId)) {
+        if (!servesRequest(inst, req.intent.atomId)) {
           alternate ??= { template, task: mintValidated(inst, result) }
           continue
         }
         if (small && !fitsSmallGroups(inst)) continue
+        // The herd and the small-group limit can leave a single answer.
+        // Try the next story in this chore before repeating it. Keep the
+        // genuine share in hand in case nothing else works.
+        if (previous === inst.canonicalAnswer && candidates.length > 1) {
+          repeated ??= { template, task: mintValidated(inst, result) }
+          continue
+        }
         this.recordHistory(req.profileId, template, inst)
         return mintValidated(inst, result)
       }
@@ -214,6 +225,11 @@ export class DeterministicTaskGenerator implements TaskGenerator {
         'validation-reject',
         result.checks.filter((c) => !c.pass).map((c) => c.name),
       )
+    }
+
+    if (repeated) {
+      this.recordHistory(req.profileId, repeated.template, repeated.task)
+      return repeated.task
     }
 
     // Curated fallback (brief decision 4): pre-validated bindings, silently.
@@ -226,7 +242,7 @@ export class DeterministicTaskGenerator implements TaskGenerator {
         if (small && !fitsSmallGroups(inst)) continue
         const result = this.validate(inst, effReq.world)
         if (result.ok) {
-          if (!matchesRequestedFact(inst, req.intent.atomId)) {
+          if (!servesRequest(inst, req.intent.atomId)) {
             alternate ??= { template, task: mintValidated(inst, result) }
             continue
           }
@@ -265,7 +281,7 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     for (const template of this.templates.values()) {
       if (template.status !== 'live' || !allow(template) || !templateServesAtom(template, atomId)) continue
       if (!this.placeAllows(template, world)) continue
-      if (template.speciesPool && this.eligibleSpecies(template, world).length === 0) continue
+      if (template.speciesPool && eligibleSpecies(this.animals, template, world).length === 0) continue
       const intent = {
         cueItemId: `${atomId}#probe`, atomId, familyId: `fam.${atomId}`, promptForm: 'story',
         targetRepresentation: template.representationModes[0] ?? 'pictorial', stage: 'M1',
@@ -274,7 +290,7 @@ export class DeterministicTaskGenerator implements TaskGenerator {
         contextNovelty: 'practised', isBridgeItem: false, isDelayedCheck: false,
       } as TaskIntent
       const serves = (inst: TaskInstance | null): boolean =>
-        inst !== null && this.validate(inst, world).ok && matchesRequestedFact(inst, atomId)
+        inst !== null && this.validate(inst, world).ok && servesRequest(inst, atomId)
       for (let seed = 1; seed <= POSE_TRIAL_SEEDS; seed++) {
         if (serves(this.buildFromSeed(template, seed, intent, world))) return true
       }
@@ -333,7 +349,7 @@ export class DeterministicTaskGenerator implements TaskGenerator {
       } else if (['settlement', 'purchase', 'wholesaler'].includes(t.minigameId)) {
         return false
       }
-      if (t.speciesPool && this.eligibleSpecies(t, req.world).length === 0) return false
+      if (t.speciesPool && eligibleSpecies(this.animals, t, req.world).length === 0) return false
       if (!this.placeAllows(t, req.world)) return false
       return true
     })
@@ -348,7 +364,9 @@ export class DeterministicTaskGenerator implements TaskGenerator {
       }
     }
     const fact = parseFactOperands(intent.atomId)
-    if (req.scenarioTag && fact) {
+    const division = conceptDivision(intent.atomId)
+    const multiplication = intent.atomId.startsWith('mult.concept.')
+    if (req.scenarioTag && (fact || division || multiplication)) {
       const themed = matched.filter(t => t.scenarioTags.includes(req.scenarioTag!))
       if (themed.length) matched = themed
     }
@@ -357,10 +375,16 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     )
     pool = !fact && preferred.length > 0 ? preferred : matched
 
+    // When no animal model exists, keep a hands-on request hands-on
+    // using the tray, rack or beds. The builder uses the template's first
+    // representation when the exact target is unavailable.
+    const preferPieces = multiplication && preferred.length === 0 && intent.targetRepresentation === 'animal-manipulative'
+
     const entries = this.history.get(req.profileId)?.entries ?? []
     const windowEntries = entries.slice(-learning.generator.familyShareWindow)
     const scored = pool.map((t) => {
-      let penalty = fact && !preferred.includes(t) ? 4 : 0
+      const mismatch = preferPieces ? t.representationModes[0] !== 'neutral-manipulative' : fact && !preferred.includes(t)
+      let penalty = mismatch ? 4 : 0
       if (req.scenarioTag && !t.scenarioTags.includes(req.scenarioTag)) {
         penalty += SCENARIO_MISMATCH_PENALTY
       }
@@ -384,6 +408,12 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     const ordered = first
       ? [first, ...bestGroup.filter((t) => t !== first), ...rest]
       : rest
+    // A lone animal cannot offer a real share. Try a hands-on basket
+    // job in the same chore before settling for counting (N-60, N-81).
+    if (division && intent.targetRepresentation === 'animal-manipulative') {
+      return [...ordered, ...matched.filter(t =>
+        !ordered.includes(t) && t.representationModes.includes('neutral-manipulative'))]
+    }
     return ordered
   }
 
@@ -428,14 +458,9 @@ export class DeterministicTaskGenerator implements TaskGenerator {
         // A seed that cannot be built, or misses the requested fact, must not
         // win on a missing penalty (review of N-57). Nor one too big for a
         // keeper still on the tens (N-63).
-        if (!preview || !matchesRequestedFact(preview, req.intent.atomId)) continue
+        if (!preview || !servesRequest(preview, req.intent.atomId)) continue
         if (req.smallGroups && !fitsSmallGroups(preview)) continue
         score += answerRepeatPenalty(preview.canonicalAnswer, recentAnswers)
-        // N-81: a sharing or grouping job asks how many each or how many
-        // groups, so "one each" (n ÷ n) or "one group" (n ÷ 1) is passed
-        // over while another seed will do. Such a job is counting (N-60);
-        // when nothing else can be posed here it still comes.
-        if (division && isOneEachDivision(preview)) score += ONE_EACH_PENALTY
       }
       if (score < bestScore) {
         bestScore = score
@@ -458,22 +483,6 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     return at === null || !this.ownPlaces.has(at)
   }
 
-  private eligibleSpecies(template: AuthoredTemplate, world: WorldSnapshot): AnimalDef[] {
-    if (!template.speciesPool) return []
-    const present = new Set(world.animals.map((a) => a.speciesId))
-    const pool = template.speciesPool
-      .filter((id) => present.has(id))
-      .map((id) => this.animals.get(id))
-      .filter((a): a is AnimalDef => a !== undefined)
-    // A chore happens AT a pen: when the request says where the child is
-    // standing, the fiction must be about the animals housed there. Strict on
-    // purpose — a template whose species all live elsewhere is filtered out of
-    // the candidate pool entirely; generate() reopens to the whole farm only
-    // when no template at all can host the location.
-    if (!world.locationId) return pool
-    return pool.filter((a) => a.habitat === world.locationId)
-  }
-
   /** The (species, unknownSlot) derivation — a pure function of the triple
    *  and the world, replicated by chooseSeed's preview. */
   private deriveChoices(
@@ -482,7 +491,7 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     world: WorldSnapshot,
   ): { rng: Rng; species: AnimalDef | null; unknownSlot: string } {
     const rng = createRng(hash32(`${template.templateId}:${template.templateVersion}:${seed}`))
-    const eligible = this.eligibleSpecies(template, world)
+    const eligible = eligibleSpecies(this.animals, template, world)
     const species = eligible.length > 0 ? rng.pick(eligible) : null
     const unknownSlot = rng.pick(template.unknownSlots)
     return { rng, species, unknownSlot }
@@ -557,200 +566,8 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     currency: CurrencyDef,
     rng: Rng,
   ): TaskInstance | null {
-    const solution = template.solution[unknownSlot]
-    if (!solution) return null
-    const answer = vars[unknownSlot]
-    if (answer === undefined) return null
-    let canonicalExpression: string
-    try {
-      canonicalExpression = substitute(solution, vars)
-    } catch {
-      return null
-    }
-    const isMoney = template.variables.some((v) => v.kind === 'minor')
-    const itemKind = template.itemKind ?? species?.care.feedItemKind
-
-    // Prompt slots: every bound variable EXCEPT the unknown (leakage rule),
-    // plus resolved species/item names, plus currency-formatted money slots.
-    const promptSlots: Record<string, string | number> = {}
-    for (const v of template.variables) {
-      if (v.name === unknownSlot) continue
-      const value = vars[v.name]
-      if (value !== undefined) promptSlots[v.name] = value
-    }
-    if (species) {
-      // {animals} agrees with the herd, like {items} below: one goat, two goats.
-      const herdSize = vars.animalCount ?? speciesCountInWorld(world, species.speciesId)
-      const one = herdSize === 1
-      // How many there are, for prompts that name the herd without it being part of the sum.
-      promptSlots.herdSize = herdSize
-      promptSlots.animals = one
-        ? this.resolve(`animal.species.${species.speciesId}`).toLowerCase()
-        : this.resolve(`animal.species.${species.speciesId}.plural`)
-      // Chooses the `.one` wording. A slot of its own, so that a question saved
-      // before this existed keeps the sentence it was asked in.
-      if (one) promptSlots.herd = 'one'
-      promptSlots.animal = this.resolve(`animal.species.${species.speciesId}`)
-    }
-    if (itemKind) {
-      // {items} agrees with the count that precedes it in the prompt text
-      // ("gets 1 handful", "Here are 6 handfuls") — derived from the raw
-      // pattern so wording and grammar stay in the string catalogue.
-      const patternKey = template.promptPatterns[unknownSlot]?.textKey
-      const rawPattern = patternKey ? this.resolve(patternKey) : ''
-      const agreeVar = /\{(\w+)\}\s*\{items\}/.exec(rawPattern)?.[1]
-      const agreeCount = agreeVar ? vars[agreeVar] : undefined
-      promptSlots.items = this.resolve(
-        agreeCount === 1 ? `tasks.item.${itemKind}` : `tasks.item.${itemKind}.plural`,
-      )
-      promptSlots.item = this.resolve(`tasks.item.${itemKind}`)
-    }
-    for (const slot of template.moneySlots ?? []) {
-      if (slot === unknownSlot) continue
-      const value = vars[slot]
-      // A coin by its face ("50p coins"), an amount in full ("£1.50") (N-82).
-      if (value !== undefined) promptSlots[slot] = moneySlotText(template, slot, value, currency)
-    }
-    // N-82: an amount asked under a prompt that shows the major unit (£) is
-    // answered in that currency, as at the shop and the till. A count of
-    // coins stays a count, and a prompt of pence alone keeps "How many pence?".
-    const unknownIsAmount = template.variables.some((v) => v.name === unknownSlot && v.kind === 'minor')
-    const showsMajor = currency.decimalDisplay && (template.moneySlots ?? []).some((slot) =>
-      slot !== unknownSlot && String(promptSlots[slot] ?? '').includes(currency.symbol))
-    const answerInCurrency = unknownIsAmount && showsMajor
-
-    // Single source for scene counts (validator re-derives the same values).
-    const onScreenCounts = deriveOnScreenCounts(template, vars, unknownSlot, species, world)
-
-    const scenarioBinding: ScenarioBinding = {
-      ...(species
-        ? {
-            animalSpecies: species.speciesId,
-            animalCount: vars.animalCount ?? speciesCountInWorld(world, species.speciesId),
-            animalNames: world.animals
-              .filter((a) => a.speciesId === species.speciesId)
-              .map((a) => a.name),
-          }
-        : {}),
-      ...(itemKind ? { itemKind } : {}),
-      ...(template.containerKind ? { containerKind: template.containerKind } : {}),
-      ...(world.locationId || species?.habitat
-        ? { locationId: world.locationId ?? species?.habitat }
-        : {}),
-      onScreenCounts,
-    }
-
-    // Distractors only where the template shows options, only from named
-    // error models (brief decision 8) — never random near-misses.
-    let distractors: { value: number; errorModel: string }[] | undefined
-    if (template.distractorModels && template.distractorModels.length > 0) {
-      distractors = this.pickDistractors(template, canonicalExpression, answer)
-      // TODO(feel): the UI decides where the key sits among the shuffled options
-      // (randomise per presentation; never a fixed position — brief D14).
-      if (distractors && distractors.length > 1) {
-        // Deterministic Fisher–Yates presentation shuffle — the scored answer
-        // never depends on option order (brief decision 8).
-        for (let i = distractors.length - 1; i > 0; i--) {
-          const j = rng.int(0, i)
-          const tmp = distractors[i]!
-          distractors[i] = distractors[j]!
-          distractors[j] = tmp
-        }
-      }
-    }
-
-    const magnitude = Math.max(
-      0,
-      ...template.variables.map((v) => {
-        const value = vars[v.name] ?? 0
-        return v.kind === 'minor' ? value / currency.minorPerMajor : value
-      }),
-    )
-    const difficultyBand = Math.max(
-      0,
-      Math.min(
-        4,
-        template.baseDifficultyBand +
-          (unknownSlot !== template.unknownSlots[0] ? 1 : 0) +
-          (magnitude >= 20 ? 1 : 0),
-      ),
-    )
-
-    const pattern = template.promptPatterns[unknownSlot]
-    if (!pattern) return null
-
-    const hashInput = JSON.stringify({
-      templateId: template.templateId,
-      templateVersion: template.templateVersion,
-      seed,
-      unknownSlot,
-      species: species?.speciesId ?? null,
-      vars,
-      canonicalExpression,
-      answer,
-    })
-
-    const inst: TaskInstance = {
-      instanceId: `${template.templateId}:${template.templateVersion}:${seed}`,
-      templateId: template.templateId,
-      templateVersion: template.templateVersion,
-      generatorBuild: this.generatorBuild,
-      seed,
-      intent, // TaskIntent passthrough — cueItemId/promptForm unchanged
-      locale: 'en-GB',
-      variables: vars,
-      canonicalExpression,
-      canonicalAnswer: answer,
-      acceptedEquivalents: enumerateAccepted(canonicalExpression, isMoney ? currency : undefined),
-      ...(distractors && distractors.length > 0 ? { distractors } : {}),
-      representation: template.representationModes.includes(intent.targetRepresentation)
-        ? intent.targetRepresentation
-        : template.representationModes[0]!,
-      // Symbolic caption appears ALONGSIDE the manipulative from the R0
-      // bridge stage onward (manipulatives brief D2/D3); never at M0/M1.
-      symbolicAlongside: intent.stage === 'R0' || intent.stage === 'R1',
-      unknownSlot,
-      promptTextKey: pattern.textKey,
-      promptSlots,
-      scenarioBinding,
-      minigameId: template.minigameId,
-      ...(template.divisionSemantics ? { divisionSemantics: template.divisionSemantics } : {}),
-      demands: template.demands,
-      interactionDemand: template.interactionDemand,
-      difficultyBand,
-      predictedDifficulty: {
-        value: difficultyBand / 4,
-        se: learning.generator.provisionalDifficultySE,
-        provisional: true,
-      },
-      contextFamily: template.familyId,
-      countVisible: template.countVisible === true,
-      ...(answerInCurrency ? { answerInCurrency: true as const } : {}),
-      contentHash: (hash32(hashInput) >>> 0).toString(16).padStart(8, '0'),
-    }
-    return inst
-  }
-
-  private pickDistractors(
-    template: AuthoredTemplate,
-    canonicalExpression: string,
-    answer: number,
-  ): { value: number; errorModel: string }[] | undefined {
-    const gap = learning.generator.numericDistractorMinGap
-    const needed = learning.generator.optionCount - 1
-    const chosen: { value: number; errorModel: string }[] = []
-    const taken = [answer]
-    for (const model of template.distractorModels ?? []) {
-      if (chosen.length >= needed) break
-      for (const candidate of errorModelCandidates(model, canonicalExpression, answer)) {
-        if (taken.every((t) => Math.abs(candidate - t) >= gap)) {
-          chosen.push({ value: candidate, errorModel: model })
-          taken.push(candidate)
-          break
-        }
-      }
-    }
-    return chosen.length === needed ? chosen : undefined
+    const scene = farmScene(template, vars, unknownSlot, species, world, currency, this.resolve)
+    return assembleTask(template, seed, intent, unknownSlot, vars, this.generatorBuild, rng, scene)
   }
 
   private recordHistory(

@@ -118,6 +118,8 @@ function firstAttempt(o: OutcomeOpts): ItemState {
     },
     selection: { purpose: 'new', schedulerReason: 'probe', reasonCodes: ['PROBE'] },
     response: {
+      firstResponse: o.correct ? 1 : 2,
+      finalResponse: o.correct ? 1 : 2,
       correct: o.correct,
       scored: true,
       selfCorrected: false,
@@ -129,6 +131,7 @@ function firstAttempt(o: OutcomeOpts): ItemState {
       hints: o.hinted ? [{ stage: 2, atMs: 100, requested: true, kind: 'structural' }] : [],
       assistLevel: o.hinted ? 2 : 0,
       workedSolutionShown: false,
+      representationRevealCount: 0,
     },
     interaction: {
       latency: {

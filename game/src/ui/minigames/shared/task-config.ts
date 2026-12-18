@@ -70,7 +70,7 @@ export function groupingSetup(task: ValidatedTaskInstance): GroupingSetup {
   const v = task.variables;
   const groupSize = pick(v, ['groupSize', 'perGroup', 'each']) ?? 3;
   const leftover = pick(v, ['remainder', 'leftOver']) ?? 0;
-  let groups = pick(v, ['groups', 'groupCount', 'crates']);
+  let groups = pick(v, ['groups', 'groupCount', 'crates', 'quotient']);
   let total = pick(v, ['total', 'dividend']);
   if (groups === null) {
     groups =
@@ -94,6 +94,7 @@ export interface ArraySetup {
   rows: number;
   cols: number;
   total: number;
+  asked: 'rows' | 'cols' | 'total';
   /** N-81: the words name the rows ("3 rows", "3 in each row"), so the
    *  array must be built that way round, not turned. */
   orientationFixed: boolean;
@@ -111,8 +112,9 @@ export function arraySetup(task: ValidatedTaskInstance): ArraySetup {
   if (total === null) {
     total = task.unknownSlot === 'total' ? task.canonicalAnswer : rows * cols;
   }
-  const orientationFixed = typeof v.rows === 'number' && typeof v.cols === 'number';
-  return { rows, cols, total, orientationFixed };
+  const asked = task.unknownSlot === 'rows' || task.unknownSlot === 'cols' ? task.unknownSlot : 'total';
+  const orientationFixed = asked !== 'total' || (typeof v.rows === 'number' && typeof v.cols === 'number');
+  return { rows, cols, total, asked, orientationFixed };
 }
 
 export interface FillSetup {

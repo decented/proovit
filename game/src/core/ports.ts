@@ -53,7 +53,7 @@ export interface Scheduler {
   /** Pure state update; caller persists atomically alongside the evidence append. */
   applyOutcome(state: ItemState, record: EvidenceRecord): ItemState;
   buildSessionPlan(profileId: ProfileId, minutes: number, nowUtc: number): SessionPlan;
-  nextTaskIntent(plan: SessionPlan, day: GameDayState): TaskIntent | null;
+  nextTaskIntent(plan: SessionPlan, day: GameDayState, match?: (atomId: AtomId) => boolean): TaskIntent | null;
   /** Scoped pull for embedded moments (G-14): the first matching plan slot,
    *  without consuming anything the ordinary walk is still owed. */
   nextTaskIntentWhere(
@@ -253,6 +253,16 @@ export interface EvidenceStore {
   deleteForProfile(profileId: ProfileId): Promise<void>;
 }
 
+/** A local reading, never included in a keeper's saved progress. An
+ * unsupported or blocked persistence check is distinct from a refusal. */
+export interface StorageHealth {
+  local: 'available' | 'readOnly' | 'unavailable';
+  persistent: boolean | null;
+  canRequest: boolean;
+  estimateBytes: number | null;
+  quotaBytes: number | null;
+}
+
 export interface SaveStore {
   listProfiles(): Promise<readonly Profile[]>;
   putProfile(profile: Profile): Promise<void>;
@@ -264,7 +274,7 @@ export interface SaveStore {
   loadItemStates(profileId: ProfileId): Promise<readonly ItemState[]>;
   /** Atomic append(evidence) + put(itemState) in one transaction. */
   commitOutcome(record: EvidenceRecord, state: ItemState | null): Promise<void>;
-  storageHealth(): Promise<{ persistent: boolean; estimateBytes: number | null }>;
+  storageHealth(): Promise<StorageHealth>;
   requestPersistence(): Promise<boolean>;
 }
 

@@ -16,6 +16,7 @@
 
 import type { EvidenceRecord, ItemState, OutcomeSummary, SchedulerMasteryState } from '@core/types';
 import { DAY_MS, dateStamp } from '@core/clock';
+import { isIndependentOutcome, isIndependentSuccess } from '@core/evidence/independence';
 import { deterministicJitter } from '@core/rng';
 import {
   evidenceTuning,
@@ -34,6 +35,28 @@ export const RECENT_OUTCOMES_WINDOW = schedulerTuning.recentOutcomesWindow;
 
 export function clamp(x: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, x));
+}
+
+/** Seeing a worked answer or completing guided practice shortens the next
+ * recall gap, without moving the scored review, due date or stability.
+ * Older saves also distinguish successful assisted work from a decline. */
+function lastExposureAt(state: ItemState): number | null {
+  let last = state.lastScoredReviewAt;
+  if (state.lastTeachingAt != null && Number.isFinite(state.lastTeachingAt)) {
+    return Math.max(last ?? 0, state.lastTeachingAt);
+  }
+  for (let i = state.recentOutcomes.length - 1; i >= 0; i--) {
+    const outcome = state.recentOutcomes[i]!;
+    if (outcome.scored) break;
+    if (outcome.correct && outcome.hinted && Number.isFinite(outcome.atUtc)) last = Math.max(last ?? 0, outcome.atUtc);
+  }
+  return last;
+}
+
+/** Take this snapshot when the question opens and recheck it at commit. */
+export function recallIntervalSeconds(state: ItemState | undefined, now: number): number | null {
+  const at = state && lastExposureAt(state);
+  return at == null ? null : Math.max(0, (now - at) / 1000);
 }
 
 // ---------------------------------------------------------------------------
@@ -156,15 +179,11 @@ export function activeRtMs(record: EvidenceRecord): number {
 }
 
 /**
- * Eligibility (D6): correct, unhinted, uninterrupted, completed, scored.
+ * Eligibility (D6): uninterrupted, independent first tries only.
  * Returns ln(rt) or null.
  */
 export function eligibleLnRt(record: EvidenceRecord): number | null {
-  if (!record.response.scored) return null;
-  if (!record.response.correct) return null;
-  if (record.support.hints.length > 0 || record.support.assistLevel > 0) return null;
-  if (record.interaction.latency.interrupted) return null;
-  if (record.response.completionState !== 'completed') return null;
+  if (!isIndependentSuccess(record) || record.interaction.latency.interrupted) return null;
   const rt = activeRtMs(record);
   if (!Number.isFinite(rt) || rt <= 0) return null;
   return Math.log(rt);
@@ -258,7 +277,7 @@ export function initItemState(
 interface ScoredEvent {
   atUtc: number;
   correct: boolean;
-  hinted: boolean;
+  independent: boolean;
   gapMs: number | null; // time since the previous scored outcome (null for the first in window)
 }
 
@@ -270,8 +289,8 @@ function scoredEvents(outcomes: readonly OutcomeSummary[]): ScoredEvent[] {
     events.push({
       atUtc: o.atUtc,
       correct: o.correct,
-      hinted: o.hinted,
-      gapMs: prev == null ? null : o.atUtc - prev,
+      independent: isIndependentOutcome(o),
+      gapMs: prev == null ? null : Math.min(o.atUtc - prev, o.recallGapMs ?? Infinity),
     });
     prev = o.atUtc;
   }
@@ -316,7 +335,7 @@ export function computeMasteryState(
   const recentFailures = lastFive.filter((e) => !e.correct).length;
 
   const longGapSuccess = events.some(
-    (e) => e.correct && e.gapMs != null && e.gapMs >= cfg.durableLongGapDays * DAY_MS,
+    (e) => e.independent && e.gapMs != null && e.gapMs >= cfg.durableLongGapDays * DAY_MS,
   );
 
   const consolidating =
@@ -391,11 +410,16 @@ export function applyOutcome(
   const now = record.timestamp;
   const hinted = isHinted(record);
   const correct = record.response.correct;
+  const independent = isIndependentSuccess(record);
 
   // ---- Teaching interaction (scored: false): never a retention event (D10.1) ----
   if (!record.response.scored) {
+    // A teaching-mode label alone need not mean any help was shown.
+    // Count actual assistance even if the guided answer was incorrect.
+    const assisted = hinted || record.support.representationRevealCount > 0;
     const next: ItemState = {
       ...state,
+      ...(record.response.completionState === 'completed' && assisted ? { lastTeachingAt: now } : {}),
       masteryState: state.masteryState === 'unseen' ? 'encoding' : state.masteryState,
       recentOutcomes: pushOutcome(state.recentOutcomes, {
         atUtc: now,
@@ -412,7 +436,20 @@ export function applyOutcome(
   }
 
   // ---- Scored review ----
-  const R = predictRecall(state, now, cfg);
+  // A saved question can be answered days after it was first seen. A pause
+  // must not manufacture a delayed review or a durable long-gap success.
+  // Older records have no interval limit and keep their original treatment.
+  const delayedMs = evCfg.delayedRecallMinIntervalS * 1000;
+  const last = state.lastScoredReviewAt;
+  const elapsed = last == null ? 0 : Math.max(0, now - last);
+  const exposure = lastExposureAt(state);
+  const available = exposure == null ? 0 : Math.max(0, now - exposure);
+  const planned = record.selection.previousIntervalSeconds;
+  const gap = Math.min(elapsed, available, planned == null ? Infinity : Math.max(0, planned * 1000));
+  const crossed = (ms: number) => gap < ms && elapsed >= ms;
+  const capped = gap < elapsed && (available < elapsed || record.interaction.latency.interrupted ||
+    crossed(delayedMs) || crossed(cfg.durableLongGapDays * DAY_MS));
+  const R = predictRecall(state, capped && last != null ? last + gap : now, cfg);
   const z = options.rtZ ?? null;
   const zPos = correct && z != null ? Math.max(0, z) : 0;
   const rtFactor = correct ? rtFactorFor(z, cfg) : 1;
@@ -440,10 +477,7 @@ export function applyOutcome(
   let masteryState: SchedulerMasteryState = inEncoding ? 'encoding' : state.masteryState;
 
   if (inEncoding) {
-    if (correct && !hinted) {
-      const priorUnhinted = state.recentOutcomes.filter(
-        (o) => o.scored && o.correct && !o.hinted,
-      ).length;
+    if (independent) {
       // D10 placement credit: while the model is still discovering, an
       // unaided success at ordinary speed is evidence the child already had
       // this — so it enters with an estimated stability rather than climbing
@@ -451,21 +485,20 @@ export function applyOutcome(
       // are all excluded: they read as working it out, not recalling it.
       const fluent =
         options.discovering === true &&
-        !record.response.selfCorrected &&
         z != null &&
         z <= cfg.discoveryFluentRtZMax;
       if (fluent) {
         sNew = Math.max(sNew, cfg.discoveryFluentStabilityDays);
         masteryState = 'learning';
-      } else if (priorUnhinted >= 1) {
-        // Second separated unhinted success → encoded; first delayed review next day.
+      } else if (state.recentOutcomes.some(isIndependentOutcome)) {
+        // Second independent success → encoded; first delayed review next day.
         sNew = Math.max(sNew, cfg.initialStabilityEncodedDays);
         masteryState = 'learning';
       } else {
         sNew = Math.max(sNew, cfg.initialStabilityFirstSuccessDays);
       }
     }
-    // Hinted successes and failures during encoding leave S at its start value.
+    // Hinted or repaired successes and failures during encoding leave S alone.
   } else if (correct && record.support.workedSolutionShown) {
     // The answer was fully shown before the success: copying, not retrieval
     // (research telemetry rule — "avoid counting copying as retention").
@@ -497,10 +530,9 @@ export function applyOutcome(
   }
 
   // Delayed unhinted success dates (distinct) — mastery evidence.
-  const delayedMs = evCfg.delayedRecallMinIntervalS * 1000;
-  const delayed = state.lastScoredReviewAt != null && now - state.lastScoredReviewAt >= delayedMs;
+  const delayed = last != null && gap >= delayedMs;
   let unhintedSuccessDates = state.unhintedSuccessDates;
-  if (correct && !hinted && delayed) {
+  if (independent && delayed) {
     const stamp = dateStamp(now);
     if (!unhintedSuccessDates.includes(stamp)) {
       unhintedSuccessDates = [...unhintedSuccessDates, stamp];
@@ -511,6 +543,8 @@ export function applyOutcome(
     atUtc: now,
     correct,
     hinted,
+    independent,
+    ...(capped ? { recallGapMs: gap } : {}),
     scored: true,
   });
 

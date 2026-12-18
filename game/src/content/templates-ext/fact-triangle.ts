@@ -16,6 +16,7 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, equalGroups } from '@core/generator/algebra'
 
 const FACT_TRIANGLE_ID = 'fact-triangle' satisfies AuthoredTemplate['minigameId']
 
@@ -37,11 +38,11 @@ const multTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   templateId: `fact-triangle-mult-${f.slug}`,
   templateVersion: '1.0.0',
   status: 'live',
-  atomSelectors: ['mult.fact.*', 'mult.concept.commutativity', 'strategy.skip-count'],
+  atomSelectors: ['mult.fact.*', 'mult.concept.commutativity'],
   scenarioTags: [f.chore],
   minigameId: FACT_TRIANGLE_ID,
   representationModes: ['diagram', 'symbolic'],
-  unknownSlots: ['product', 'a', 'b'],
+  ...ask(equalGroups('a', 'b', 'product'), 'product', 'a', 'b'),
   variables: [
     { name: 'a', kind: 'integer', min: 2, max: 12 },
     { name: 'b', kind: 'integer', min: 2, max: 12 },
@@ -65,7 +66,6 @@ const multTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     { a: 6, b: 7, product: 42 },
     { a: 4, b: 8, product: 32 },
   ],
-  solution: { product: 'a * b', a: 'product / b', b: 'product / a' },
   familyId: `fact-triangle-mult-${f.slug}`,
   baseDifficultyBand: 2,
   itemKind: f.itemKind,
@@ -81,7 +81,7 @@ const divTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
   scenarioTags: [f.chore],
   minigameId: FACT_TRIANGLE_ID,
   representationModes: ['diagram', 'symbolic'],
-  unknownSlots: ['a'],
+  ...ask(equalGroups('a', 'b', 'product'), 'a'),
   variables: [
     { name: 'a', kind: 'integer', min: 2, max: 12 },
     { name: 'b', kind: 'integer', min: 2, max: 12 },
@@ -100,7 +100,6 @@ const divTemplates: AuthoredTemplate[] = CHORE_FICTIONS.map((f) => ({
     { a: 6, b: 7, product: 42 },
     { a: 8, b: 4, product: 32 },
   ],
-  solution: { a: 'product / b' },
   familyId: `fact-triangle-div-${f.slug}`,
   baseDifficultyBand: 2,
   itemKind: f.itemKind,

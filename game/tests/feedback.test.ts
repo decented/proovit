@@ -197,6 +197,15 @@ describe('safe expression evaluator', () => {
     expect(env.expected).toBe(4);
     expect(env.semantics).toBe('sharing');
   });
+
+  it('distinguishes a first attempt with no single value from a genuine zero', () => {
+    const repair = { firstResponse: null, finalResponse: 4, selfCorrected: true };
+    const env = buildEnv(makeResult(repair), makeInstance());
+    expect(env).not.toHaveProperty('first');
+    expect(env.answer).toBe(4);
+    expect(buildEnv(makeResult({ ...repair, firstResponse: 0 }), makeInstance()).first).toBe(0);
+    expect(buildEnv(makeResult({ finalResponse: null }), makeInstance())).not.toHaveProperty('answer');
+  });
 });
 
 // ---------------------------------------------------------------------------

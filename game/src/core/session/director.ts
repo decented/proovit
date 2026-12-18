@@ -24,6 +24,7 @@
  */
 
 import type {
+  AnimalDef,
   ChoiceOffer,
   ChoreId,
   ChoreState,
@@ -39,6 +40,7 @@ import type {
 import { readyForVisitors, unswept } from './paths';
 import type { SessionDirector } from '@core/ports';
 import { hash32 } from '@core/rng';
+import { isIndependentSuccess } from '@core/evidence/independence';
 import { learning } from '@tuning/index';
 import { tickConsequencesAfterActivity } from '../economy/consequences';
 
@@ -92,6 +94,20 @@ export function buildChores(
     }
   }
   return chores;
+}
+
+/** An occupied home has the same jobs whether it opened today or earlier. */
+export function choresForResidents(dayNumber: number, residents: readonly AnimalDef[]): ChoreState[] {
+  const habitats = residents.map(def => def.habitat);
+  const layers = residents.filter(def => def.care.producesEggs).map(def => def.habitat);
+  const ownJobs = Object.fromEntries(residents.flatMap(def => def.care.jobs ? [[def.habitat, def.care.jobs]] : []));
+  return buildChores(dayNumber, habitats, layers, ownJobs);
+}
+
+/** Keep work already done. Once the gates are ready, new jobs wait until tomorrow. */
+export function addHomeChores(day: GameDayState, def: AnimalDef): GameDayState {
+  if (day.phase !== 'morning' || readyForVisitors(day) || day.chores.some(c => c.habitat === def.habitat)) return day;
+  return { ...day, chores: [...day.chores, ...choresForResidents(day.dayNumber, [def])] };
 }
 
 export interface SessionDirectorDeps {
@@ -526,7 +542,7 @@ export function updateMotivation(
   const helpRequests = m.helpRequests + requestedHints;
 
   const declined = record.response.completionState === 'declined';
-  const clean = record.response.correct && record.support.hints.length === 0;
+  const clean = isIndependentSuccess(record);
   const recentActivityKinds = [
     ...m.recentActivityKinds,
     declined ? 'declined' : clean ? 'clean-success' : 'worked',

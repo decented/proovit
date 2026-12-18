@@ -25,6 +25,7 @@ import type {
   TransferDistance,
   ValidatedTaskInstance,
 } from '@core/types';
+import { physicalAction } from './transfer';
 import { learning, modelVersion } from '@tuning/index';
 
 export interface SessionContext {
@@ -33,13 +34,15 @@ export interface SessionContext {
   /** Monotonic per profile — the caller owns the counter. */
   seq: number;
   gameDay: number;
-  dayPhase: DayPhase;
+  dayPhase: DayPhase | 'adventure' | 'everyday';
   appVersion: string;
   contentVersion: string;
 }
 
 export interface AssembleInput {
   instance: ValidatedTaskInstance;
+  /** Formatted amount for a resumed task generated before labels were stored. */
+  answerLabel?: string;
   result: ActivityResult;
   intent: TaskIntent;
   /** Null when the diagnosis engine did not run (e.g. clean success). */
@@ -60,13 +63,17 @@ export interface AssembleInput {
 /** contextNovelty → transfer distance, when the scheduler gave no override. */
 function deriveTransferDistance(intent: TaskIntent): TransferDistance {
   if (intent.isBridgeItem) return 'bridge';
+  // New numbers on first contact cannot demonstrate transfer from a
+  // previous question. The selection label still describes what was asked.
+  if (intent.purpose === 'new' || intent.selectionReasonCodes.includes('STRETCH_PROBE')) return 'none';
   switch (intent.contextNovelty) {
     case 'practised':
       return 'none';
     case 'new-values':
       return 'near';
     case 'new-surface':
-      return 'cross-context';
+      // Another story or a fresh coat of paint is insufficient (D9).
+      return 'none';
     case 'new-representation':
       return 'spatial';
     case 'new-structure':
@@ -175,6 +182,7 @@ export function deriveModelDeltaSummary(
 /** Assembles exactly ONE record for one completed learning interaction. */
 export function assembleEvidence(input: AssembleInput): EvidenceRecord {
   const { instance, result, intent, diagnosis, session } = input;
+  const answerLabel = instance.answerLabel ?? input.answerLabel;
   const ev = learning.evidence;
 
   const prevS = intent.previousIntervalSeconds;
@@ -183,6 +191,35 @@ export function assembleEvidence(input: AssembleInput): EvidenceRecord {
   const lowEvidentialWeight = prevS !== null && prevS <= ev.immediateRepeatWindowS;
 
   const errorClass = deriveErrorClass(result, diagnosis);
+
+  const worldId = instance.worldId ?? 'little-acres';
+  const mechanicId = instance.mechanicId ?? instance.minigameId;
+  const source = instance.probeSource;
+  const linked = source && source.seq < session.seq && source.seq >= 0 && source.worldId !== worldId
+    && source.equivalenceKey === instance.equivalenceKey && instance.constructId ? source : undefined;
+  // A typed answer in a second story is just practice. The child must use
+  // the destination action for this to exercise a different representation.
+  const actionChanged = linked && result.usedManipulative &&
+    physicalAction(linked.mechanicId, instance.constructId!) !== physicalAction(mechanicId, instance.constructId!);
+  const contextChange = actionChanged
+    ? (linked.representation === instance.representation ? 'changed-action' : 'changed-representation')
+    : source || intent.contextNovelty === 'new-surface' ? 'surface-variant' : undefined;
+  // Some farm activities request scoring before their help ladder has
+  // played out. Apply the same final rule to every activity: a full
+  // demonstration or teaching turn cannot become a scored retrieval.
+  const scored = input.scored && result.completionState === 'completed' &&
+    !result.workedSolutionShown && result.assistLevel < 6 && !intent.selectionReasonCodes.includes('TEACHING_MODE');
+  const unaided = scored &&
+    result.mathematicallyCorrect && result.finalResponse === instance.canonicalAnswer &&
+    result.firstResponse === result.finalResponse && result.firstResponse !== null &&
+    !result.selfCorrected && !result.assistLevel && !result.hints.length && !result.randomSearch &&
+    !result.representationRevealCount;
+  const distance = source
+    ? actionChanged && unaided ? 'cross-context' : 'none'
+    // A scheduler request for another representation does not show that an
+    // adventure actually changed the representation. Only matched probes do.
+    : instance.minigameId === 'world-mission' || input.transferDistance === 'cross-context'
+      ? 'none' : input.transferDistance ?? deriveTransferDistance(intent);
 
   const contextTags: string[] = [instance.contextFamily];
   if (instance.scenarioBinding.animalSpecies) {
@@ -204,6 +241,12 @@ export function assembleEvidence(input: AssembleInput): EvidenceRecord {
     dayPhase: session.dayPhase,
 
     task: {
+      worldId,
+      mechanicId,
+      ...(instance.constructId ? { constructId: instance.constructId } : {}),
+      ...(instance.equivalenceKey ? { equivalenceKey: instance.equivalenceKey } : {}),
+      ...(linked ? { probeSource: linked } : {}),
+      ...(contextChange ? { contextChange } : {}),
       instanceId: instance.instanceId,
       templateId: instance.templateId,
       templateVersion: instance.templateVersion,
@@ -220,12 +263,15 @@ export function assembleEvidence(input: AssembleInput): EvidenceRecord {
       contextFamily: instance.contextFamily,
       numericalParams: { ...instance.variables },
       question: { key: instance.promptTextKey, slots: { ...instance.promptSlots },
-        answer: instance.canonicalAnswer, expression: instance.canonicalExpression },
+        answer: instance.canonicalAnswer, expression: instance.canonicalExpression,
+        ...(answerLabel ? { answerLabel } : {}) },
       difficultyBand: instance.difficultyBand,
       languageDemand: deriveLanguageDemand(instance),
-      interactionDemand: instance.interactionDemand,
+      // The answer route can differ from the offered activity, for example
+      // typing a number instead of arranging a set of pieces.
+      interactionDemand: result.latency.interactionDemand,
       demands: { ...instance.demands },
-      transferDistance: input.transferDistance ?? deriveTransferDistance(intent),
+      transferDistance: distance,
       unknownSlot: instance.unknownSlot,
       ...(instance.divisionSemantics ? { divisionSemantics: instance.divisionSemantics } : {}),
       scenarioTag:
@@ -261,10 +307,7 @@ export function assembleEvidence(input: AssembleInput): EvidenceRecord {
       matchedErrorRules: diagnosis ? [...diagnosis.matchedErrorRules] : [],
       errorClass,
       strategyObservations: [...result.strategyObservations],
-      // A TEACHING_MODE intent can never be scored (D10.5: "log this as
-      // teaching, not scored retrieval") — enforced here at the single
-      // assembly point so no call site can accidentally score copying.
-      scored: input.scored && !intent.selectionReasonCodes.includes('TEACHING_MODE'),
+      scored,
       postErrorRetest: intent.purpose === 'postErrorRetest',
       completionState: result.completionState,
     },

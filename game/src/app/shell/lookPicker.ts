@@ -1,8 +1,9 @@
 /**
  * The keeper's look picker (N-79): rows of large swatches and hair pictures,
  * free and always. It is used twice: as the first section of the wardrobe and
- * as the optional step on the front door when a new keeper is made. It owns no
- * preview; the caller shows the keeper and is told after every tap.
+ * as the optional step on the front door when a new keeper is made. Swatches and
+ * an SVG face work immediately. Opening the picker brings in the 3D preview
+ * and thumbnails without putting them on the welcome screen’s loading path.
  *
  * Every choice is a real button (48 px, keyboard reachable, a visible ring) with
  * a plain name for screen readers, and the chosen one carries a tick as well as
@@ -23,20 +24,29 @@ import {
 } from '@core/keeperLook';
 import { t } from '@content/strings/index';
 import { feel } from '@tuning/index';
-import { h, svgIcon } from '@ui/overlays/dom';
+import { button, h, svgIcon } from '@ui/overlays/dom';
 import { injectUiStyles } from '@ui/overlays/styles';
-import { hairThumbnail } from '@world/itemThumbnails';
+import type { hairThumbnail, itemThumbnail } from '@world/itemThumbnails';
+import type { KeeperPreviewApi } from '@world/keeperPreview';
+import { avatarChip } from './avatar';
 
 export interface LookPickerDeps {
   /** What was chosen before (the profile's look; undefined = the usual keeper). */
   look: KeeperLook | undefined;
   audio: AudioPromptService;
+  preview?: {
+    host: HTMLElement;
+    reducedMotion: boolean;
+    sizePx: number;
+    onReady?(preview: KeeperPreviewApi, thumbnail: typeof itemThumbnail): void;
+  };
   /** After every tap: the tidy look to keep (undefined when it is the usual keeper again). */
   onChange: (look: KeeperLook | undefined) => void;
 }
 
 export interface LookPickerApi {
   el: HTMLElement;
+  destroy(): void;
 }
 
 const STYLE_ID = 'look-picker-styles';
@@ -127,13 +137,60 @@ export function createLookPicker(deps: LookPickerDeps): LookPickerApi {
 
   /** Per part: every button by id, so a tap changes the marks without rebuilding (and losing the keyboard's place). */
   const buttons = new Map<LookPart, Map<string, HTMLButtonElement>>();
-  const hairPictures = new Map<string, HTMLImageElement>();
+  const hairPictures = new Map<string, HTMLElement>();
+  let picture: typeof hairThumbnail | undefined;
+  let preview: KeeperPreviewApi | undefined;
+  let disposed = false;
+  let watcher: MutationObserver | undefined;
+
+  // Reserve the turntable's space and keep an interactive fallback when
+  // graphics are blocked, or the optional chunks are still on their way.
+  const pane = deps.preview;
+  const face = h('div', 'la-keeper-preview la-door__lookface');
+  if (pane) {
+    face.style.cssText = `width:${pane.sizePx}px;height:${pane.sizePx}px;display:grid;place-items:center`;
+    face.append(avatarChip(0, 48, deps.look));
+    pane.host.prepend(face);
+  }
 
   function paintHairPictures(): void {
-    for (const [id, img] of hairPictures) {
-      const url = hairThumbnail(id, chosen);
-      if (url) img.src = url;
+    if (!picture) return;
+    for (const [id, holder] of hairPictures) {
+      const url = picture(id, chosen);
+      if (!url) continue;
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = url;
+      holder.replaceChildren(img);
     }
+  }
+
+  async function loadPictures(): Promise<void> {
+    const [{ createKeeperPreview }, thumbnails] = await Promise.all([
+      import('@world/keeperPreview'), import('@world/itemThumbnails'),
+    ]);
+    // Back, Done or another screen may have already retired this picker.
+    // Do not allocate even a thumbnail renderer for an abandoned view.
+    if (disposed || !root.isConnected) return;
+    if (pane) {
+      const { reducedMotion, sizePx } = pane;
+      preview = createKeeperPreview({ reducedMotion, sizePx, look: chosen });
+      face.replaceWith(preview.el);
+      // A screen swap can also remove a live wardrobe without a Back tap.
+      watcher = new MutationObserver(() => { if (!root.isConnected) destroy(); });
+      watcher.observe(document.documentElement, { childList: true, subtree: true });
+      if (reducedMotion) {
+        const turns = h('div', 'la-row');
+        turns.append(
+          button({ key: 'shell.wardrobe.turnLeft', kind: 'quiet', audio: deps.audio, onPress: () => preview?.turnBy(Math.PI / 4) }),
+          button({ key: 'shell.wardrobe.turnRight', kind: 'quiet', audio: deps.audio, onPress: () => preview?.turnBy(-Math.PI / 4) }),
+        );
+        preview.el.after(turns);
+      }
+      pane.onReady?.(preview, thumbnails.itemThumbnail);
+    }
+    picture = thumbnails.hairThumbnail;
+    paintHairPictures();
   }
 
   function choose(part: LookPart, id: string): void {
@@ -141,7 +198,10 @@ export function createLookPicker(deps: LookPickerDeps): LookPickerApi {
     chosen = { ...chosen, [part]: id };
     for (const [optId, btn] of buttons.get(part) ?? []) btn.setAttribute('aria-pressed', String(optId === id));
     if (part === 'skin' || part === 'hairColour') paintHairPictures();
-    deps.onChange(tidyKeeperLook(chosen));
+    const look = tidyKeeperLook(chosen);
+    if (preview) preview.setLook(look);
+    else if (pane) face.replaceChildren(avatarChip(0, 48, look));
+    deps.onChange(look);
   }
 
   for (const part of GROUPS) {
@@ -163,14 +223,7 @@ export function createLookPicker(deps: LookPickerDeps): LookPickerApi {
       btn.setAttribute('aria-pressed', String(chosen[part] === id));
       if (part === 'hairStyle') {
         const pic = h('span', 'la-look__pic');
-        const img = document.createElement('img');
-        img.alt = '';
-        const url = hairThumbnail(id, chosen);
-        if (url) {
-          img.src = url;
-          pic.appendChild(img);
-          hairPictures.set(id, img);
-        }
+        hairPictures.set(id, pic);
         btn.appendChild(pic);
         btn.appendChild(h('span', 'la-look__cap', name));
         const tick = h('span', 'la-look__tick');
@@ -199,5 +252,16 @@ export function createLookPicker(deps: LookPickerDeps): LookPickerApi {
     group.append(label, row);
     root.appendChild(group);
   }
-  return { el: root };
+  void loadPictures().catch(() => {
+    // A missing graphics context or optional asset never prevents a choice.
+  });
+
+  function destroy(): void {
+    disposed = true;
+    watcher?.disconnect();
+    preview?.destroy();
+    preview = undefined;
+  }
+
+  return { el: root, destroy };
 }

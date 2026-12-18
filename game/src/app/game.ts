@@ -27,7 +27,6 @@ import type {
   ResumePoint,
   ScaffoldProfile,
   SessionMotivationState,
-  StageTrialSnapshot,
   StringKey,
   TaskInstance,
   TaskIntent,
@@ -40,19 +39,22 @@ import type { WorldSnapshot } from '@core/ports';
 import { realClock } from '@core/clock';
 import { createRng, hash32 } from '@core/rng';
 import { createCurriculumGraph } from '@core/curriculum/graph';
-import { countingAtomForOneTimes, factOpen, familyStates, isOneTimesFact, isRetiredAtom, noteFirstTry } from '@core/curriculum/tableLadder';
+import { factOpen, isRetiredAtom } from '@core/curriculum/tableLadder';
 import { migrateArrivals, noteCareMorning, welcomeArrivals, type ArrivalPlan } from '@core/economy/arrivals';
 import { herdForcedAboveLevel } from '@core/generator/herdGuard';
 import { arrivalQueue, companionCycle } from '@content/arrivals';
-import { decideStage, previousStage, scaffoldProfileFor } from '@core/curriculum/stageEngine';
+import { scaffoldProfileFor } from '@core/curriculum/stageEngine';
 import { createScheduler, type SpacedScheduler } from '@core/scheduler/scheduler';
-import { initItemState } from '@core/scheduler/stability';
-import { rememberAnswer, sanitiseRecentAnswers } from '@core/generator/answerVariety';
+import { recallIntervalSeconds } from '@core/scheduler/stability';
+import { assessActivity } from './assess';
+import { createPicnic, picnicAction } from './picnic';
+import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
 import { createDiagnosisEngine } from '@core/feedback/diagnosis';
 import { createFeedbackPlanner } from '@core/feedback/planner';
 import {
-  buildChores,
+  addHomeChores,
+  choresForResidents,
   createSessionDirector,
   createMotivationState,
   healDayState,
@@ -83,7 +85,7 @@ import {
   type EveningClock,
   type EveningPhase,
 } from '@core/session/evening';
-import { assembleEvidence, type SessionContext } from '@core/evidence/assemble';
+import type { SessionContext } from '@core/evidence/assemble';
 import { startGateVisit, latchGateVisit, visitTimeLeft } from '@core/economy/gateVisit';
 import { createWallet, credit, purchase } from '@core/economy/wallet';
 import {
@@ -106,7 +108,7 @@ import {
   eggPriceMinorFor,
   emptyBasket,
 } from '@core/economy/produce';
-import { buildProduceSaleTask } from '@core/economy/produceTask';
+import { buildProduceSaleTask, type ProduceSaleTaskDeps } from '@core/economy/produceTask';
 import {
   buildSettlement,
   completeSettlement,
@@ -134,14 +136,19 @@ import {
 } from '@core/economy/care';
 import { applyExpansionPurchase, expansionOfferState } from '@core/economy/expansion';
 import { buildSettlementSlotTask } from '@core/economy/settlementTask';
+import { buildPurchaseTask, purchaseAtom, purchasePrompts, type PurchaseQuestion } from '@core/economy/purchaseTask';
 import { mintValidated } from '@core/generator/validator';
 import { choosePracticeFact, isPracticeSet, nextPracticeFact, practiceFacts, type PracticeSet } from '@core/scheduler/tablePractice';
 import { parseFactOperands, templateServesAtom } from '@core/generator/authoring';
 import { collectedOrders, stockedStallNote, stallOrderFact } from '@content/eggStall';
 import type { EggStallProject } from '@core/types';
-import { activeFocus, type PracticeGroup } from './shell/parent/practiceGroup';
+import { activeFocus } from '@core/scheduler/groupFocus';
+import { currentGroupTurn, learningDayFor, practiceToday } from '@core/scheduler/practiceDay';
+import { pendingGroupFocus } from './adventures/state';
+import { placeLabel } from '@content/worldNames';
+import { playtimeKey, readPracticeGroup, readPracticeRegister, writePracticeRegister } from './persistence/practiceRegister';
 import { weekStart } from './shell/parent/weeklyNote';
-import { deliveredFact, matchesRequestedFact } from '@core/generator/deliveredFact';
+import { matchesRequestedFact } from '@core/generator/deliveredFact';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
 
 import { atoms, clusterOrder, multAtomId, probeAnchorAtomIds, tableSteps } from '@content/atoms';
@@ -169,8 +176,6 @@ import { IdbEvidenceStore } from '@app/persistence/evidenceStore';
 import {
   getMeta,
   tablePracticeKey,
-  STORES,
-  transactionDone,
   putMeta,
   getAiConfig,
   setAiConfig,
@@ -199,11 +204,13 @@ import { createTtsCache } from '@app/ai/ttsCache';
 import { createAiAudioPrompt, type AiAudioPromptService } from '@app/ai/aiAudioPrompt';
 import { createPinAdultGate } from '@app/shell/pinAdultGate';
 import { registerServiceWorker } from '@app/pwa/swRegistration';
+import { DeviceCheck } from '@app/deviceCheck';
 import { canOfferInstall, captureInstallPrompt, offerInstall } from '@app/pwa/install';
 import { onFullscreenChange, isFullscreen } from '@app/pwa/fullscreen';
 import { createOnboardingRunner, type OnboardingRunnerApi } from '@app/onboardingRunner';
 
-import { createWorld, type LittleAcresWorld } from '@world/index';
+import type { LittleAcresWorld } from '@world/index';
+import { GraphicsUnavailable } from '@world/graphicsUnavailable';
 import { resolveQualityPolicy } from '@world/qualityPolicy';
 import type { AnimalView, InteractableId } from '@world/contract';
 
@@ -215,34 +222,33 @@ import {
   iconLabel as uiIconLabel,
   overlay as uiOverlay,
 } from '@ui/overlays/dom';
-import { createCoinTray, type CoinTrayState } from '@ui/overlays/coinTray';
+import { createCoinTray } from '@ui/overlays/coinTray';
 import { createHud, type HudApi } from '@ui/hud';
 import { createEveningWash } from '@ui/eveningWash';
 import { createCareBoard } from '@ui/overlays/careBoard';
 import { createSettlementOverlay } from '@ui/overlays/settlement';
-import { createShopOverlay } from '@ui/overlays/shop';
+import { countUp, visitorTurn, withVisitorTurn } from '@core/session/shopChange';
 import { createWholesalerOverlay } from '@ui/overlays/wholesaler';
 import { createPathSweep } from '@ui/overlays/pathSweep';
 import { createVisitorTurns } from '@ui/overlays/visitorTurns';
 import { createPetting } from '@ui/overlays/petting';
 import { buildStarterHutch, isPlayerNamed, nameAnimal, namingCareDays, recordCareDay } from '@core/economy/animalGrowth';
-import { holdingBenches, landmarks, planFarm, siteChoices, insideHabitat, pathObstacles, type HeldSpecies } from '@world/layout';
-import { pettingPortrait } from '@world/pettingPortrait';
+import { holdingBenches, landmarks, planFarm, siteChoices, starterLayout, insideHabitat, pathObstacles, type FarmPlan, type HeldSpecies } from '@world/layout';
 import { nextMorningNumber } from '@app/farmDay';
 import { carryLitter, dropScrap, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
 import { carryValueBox, dayDate, decideDayOnLoad, valueBoxMinor } from '@core/session/calendarDay';
 import { createPacking } from '@ui/overlays/packing';
 import { createHomePlan } from '@ui/overlays/homePlan';
+import { groundChanged } from '@ui/overlays/farmEdits';
 import { createAnimalHomes } from '@ui/overlays/animalHomes';
 import { createPauseMenu } from '@ui/overlays/pauseMenu';
 import { createDayComplete } from '@ui/overlays/dayComplete';
 import { createGoodnight } from '@ui/overlays/goodnight';
 import { createRadio, type RadioApi } from '@ui/overlays/radio';
-import { createCoinAnswer } from '@ui/overlays/coinAnswer';
+import { createPaymentAnswer } from '@ui/overlays/coinAnswer';
 import { createGateWelcome } from '@ui/overlays/gateWelcome';
 import { createFarmStall } from '@ui/overlays/farmStall';
 import { createGuideBubble } from '@ui/overlays/guideBubble';
-import { minigameRegistry } from '@ui/minigames/index';
 import type { FarmMuckAccess, MinigameHandle, MinigameHost } from '@ui/minigames/contract';
 
 import {
@@ -267,7 +273,7 @@ const SESSION_MINUTES =
   feel.dayPhases.gatesOpenTargetMinutes +
   feel.dayPhases.settlementTargetMinutes +
   feel.dayPhases.spendSaveTargetMinutes;
-const CONTENT_VERSION = 'content-2';
+const CONTENT_VERSION = 'content-3';
 /** Who arrives next and how long each waits (progression slice 1). */
 const ARRIVALS: ArrivalPlan = { queue: arrivalQueue, companions: companionCycle };
 
@@ -311,6 +317,7 @@ export function newWorldSave(profileId: ProfileId): WorldSave {
     );
   return {
     schemaVersion: 1,
+    farmLayout: starterLayout(),
     arrivals: { lastArrivalAfterVisits: 0 },
     careMornings: { count: 0, lastDate: null },
     profileId,
@@ -442,7 +449,7 @@ let poseProbe: DeterministicTaskGenerator | null = null;
  * The world is a generous one (every species, one animal each) so the answer
  * is "can this place ever pose it", not "is today's farm big enough".
  */
-function placeCanPose(atomId: AtomId, place: string): boolean {
+export function placeCanPose(atomId: AtomId, place: string): boolean {
   const key = `${atomId}|${place}`;
   let hit = placeCanPoseCache.get(key);
   if (hit === undefined) {
@@ -487,7 +494,28 @@ export function choreCanPose(atomId: AtomId, choreIds: readonly ChoreId[]): bool
  * evidence keeps minor units either way.
  */
 export function moneyAnswerCurrency(instance: TaskInstance, currency: CurrencyDef): CurrencyDef | undefined {
-  return instance.answerInCurrency ? currency : undefined;
+  // The visitor tray also needs the wallet's actual coins in whole-unit
+  // currencies, even when there is no decimal input to request.
+  return instance.answerInCurrency || instance.templateId === 'derive-count-up' ? currency : undefined;
+}
+
+/** A fixed basket sets the question. A review is taken only if it is answered. */
+export function prepareProduceSale(
+  deps: Omit<ProduceSaleTaskDeps, 'intent'>,
+  preview: (atom: AtomId) => TaskIntent,
+  takeReview: (match: (atom: AtomId) => boolean, fallback: AtomId) => TaskIntent,
+) {
+  const fact = multAtomId(deps.quantity, deps.priceMinor);
+  const atom = !isRetiredAtom(fact) && atoms.some(a => a.id === fact)
+    ? fact : 'mult.concept.repeated-addition';
+  const intent = preview(atom);
+  const task = buildProduceSaleTask({ ...deps, intent });
+  if (!task) return null;
+  let claimed: TaskIntent | undefined;
+  return {
+    task,
+    complete: () => claimed ??= takeReview(id => id === atom, atom),
+  };
 }
 
 /** Every care chore, for a plan built before the day's chores are known. */
@@ -675,6 +703,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
   injectGlobalStyles();
   injectUiStyles();
   void registerServiceWorker();
+  const deviceCheck = new DeviceCheck();
   captureInstallPrompt();
 
   const clock = realClock();
@@ -810,9 +839,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
   readOnlyNotice.hidden = !saveStore.isReadOnly;
   root.appendChild(readOnlyNotice);
 
-  function show(el: HTMLElement): void {
-    screen.textContent = '';
-    screen.appendChild(el);
+  // Removing the DOM alone leaves document listeners and preview resources
+  // attached to the preceding keeper's settings or picker.
+  let disposeScreen: (() => void) | undefined;
+  function show(el: HTMLElement, dispose?: () => void): void {
+    disposeScreen?.();
+    disposeScreen = dispose;
+    screen.replaceChildren(el);
   }
 
   // --- per-profile session -------------------------------------------------
@@ -827,6 +860,15 @@ export async function startGame(root: HTMLElement): Promise<void> {
     if (saveStore.isReadOnly) return;
     if (sessionOpen) return;
     sessionOpen = true;
+    // These entry points share the farm models. Load them together
+    // behind the gate card, before creating any session resources.
+    const [{ createWorld }, { pettingPortrait }, { minigameRegistry }, { createShopOverlay }, { createFarmEditor }] = await Promise.all([
+      import('@world/index'),
+      import('@world/pettingPortrait'),
+      import('@ui/minigames/index'),
+      import('@ui/overlays/shop'),
+      import('@ui/overlays/farmEditor'),
+    ]);
     const prefsStore = new PreferencesStore(profile.settings, async (prefs) => {
       await saveStore.putProfile({ ...profile, settings: prefs });
     });
@@ -848,13 +890,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
     prefsStore.subscribe((p) => inputAdapter.setPreference(p.inputMode));
     const notePointer = (ev: PointerEvent) => inputAdapter.notePointerType(ev.pointerType);
     const noteKeyboard = () => inputAdapter.noteKeyboardUse();
-    window.addEventListener('pointerdown', notePointer, true);
-    window.addEventListener('keydown', noteKeyboard, true);
 
     const cues = new WebAudioCues();
-    cues.attachUnlock(window);
     cues.setPreferences(prefsStore.get());
-    cues.startMusic();
     // What the music plays is worked out in one place (audio/musicPlan.ts,
     // N-84) from what holds the screen, the jobs, the radio and the evening.
     // A chore or maths game whose shell shows the music switch holds 'task'
@@ -1100,7 +1138,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     const world: LittleAcresWorld = createWorld();
     const residents = () => [...new Set(save.animals.map(a => a.speciesId))];
-    let farm = planFarm(residents(), save.homeSites);
+    let farm = planFarm(residents(), save.homeSites, save.farmLayout, save.inventory.placedItems);
     world.setFarmPlan(farm);
     world.soundHook = (patch) => cue.animal(patch);
     world.setReducedMotion(prefsStore.get().reducedMotion);
@@ -1110,7 +1148,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     // this device last proved it belongs, set BEFORE mount so a slow
     // Chromebook never renders a heavyweight first frame. When the probe
     // drops us in auto mode, remember it in device meta.
-    const learnedLow = (await meta.getLearnedQualityTier()) === 'low';
+    let learnedLow = (await meta.getLearnedQualityTier()) === 'low';
     const applyQuality = (pref: AccessibilityPreferences['visualQuality']): void => {
       const policy = resolveQualityPolicy(pref, learnedLow);
       world.setQualityPolicy(policy.tier, policy.probing);
@@ -1125,6 +1163,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     });
     world.events.onQualityTierChanged = (tier) => {
       if (tier === 'low' && prefsStore.get().visualQuality === 'auto') {
+        learnedLow = true;
         void meta.setLearnedQualityTier('low');
       }
     };
@@ -1170,7 +1209,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
     let goodnight: { el: HTMLElement; destroy(): void } | null = null;
 
     const practiceTable = await getMeta<PracticeSet>(saveStore.database, tablePracticeKey(profile.profileId));
-    const practiceGroup = await getMeta<PracticeGroup>(saveStore.database, 'practiceGroup');
+    const practiceGroup = await readPracticeGroup(saveStore.database, profile.profileId);
+    const parkedJourneys = practiceGroup ? await saveStore.loadJourneys(profile.profileId) : null;
     const sessionId = `s-${profile.profileId.slice(0, 6)}-${clock.nowUtcMs().toString(36)}`;
 
     function sessionCtx(): SessionContext {
@@ -1178,7 +1218,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         profileId: profile.profileId,
         sessionId,
         seq,
-        gameDay: day.dayNumber,
+        gameDay: learningDayFor(learner, clock.localDate(), day.dayNumber),
         dayPhase: day.phase,
         appVersion: APP_VERSION,
         contentVersion: CONTENT_VERSION,
@@ -1190,7 +1230,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       return day.phase === 'morning' ? readyForVisitors(day) : jobsAllDone(day.chores);
     }
 
-    function syncWorld(): void {
+    function syncWorld(preview?: FarmPlan): void {
       // Care and trust are farm-wide for watering. The chore record tells
       // us which physical trough the keeper actually topped up.
       const wateredSpecies = new Set(animalRegistry
@@ -1200,7 +1240,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // Each pen's mood follows its jobs (N-53), kept in the save's own mood
       // field and worked out afresh from today's jobs, so a reload is right.
       const penMoods = withPenMoods(save.animals, day.phase, day.chores, habitatOfSpecies);
-      if (penMoods !== save.animals) save = { ...save, animals: penMoods };
+      if (!preview && penMoods !== save.animals) save = { ...save, animals: penMoods };
       const views: AnimalView[] = save.animals.map((a) => ({
         animalId: a.animalId,
         speciesId: a.speciesId,
@@ -1211,33 +1251,35 @@ export async function startGame(root: HTMLElement): Promise<void> {
         fedToday: a.fedToday,
         troughFilled: wateredSpecies.has(a.speciesId),
       }));
-      const layoutChanged = residents().some(key => !farm.bySpecies.has(key));
+      const layoutChanged = !preview && residents().some(key => !farm.bySpecies.has(key));
       if (layoutChanged) {
-        farm = planFarm(residents(), { ...farm.sites, ...save.homeSites });
+        farm = planFarm(residents(), { ...farm.sites, ...save.homeSites }, save.farmLayout, save.inventory.placedItems);
         save = { ...save, homeSites: { ...save.homeSites, ...farm.sites } };
         currentInteractable = null;
         world.setFarmPlan(farm);
       }
       world.setEggStall(save.eggStall);
+      world.setPicnic(save.picnic);
       world.setExpansionBuilt(save.unlockedSpecies.includes('duck'));
-      world.setDayPhase(day.phase);
+      world.setDayPhase(day.phase, day.chores.some(c =>
+        c.choreId === 'egg-collection' && c.habitat === 'chicken-coop' && c.status === 'done'));
       world.setPathLitter(unswept(day));
       world.setAnimals(views);
       world.setCleanliness(save.habitatCleanliness);
       world.setDecorations(save.inventory.placedDecorations);
-      world.setPlacedItems(save.inventory.placedItems ?? []);
+      world.setPlacedItems(preview?.items ?? save.inventory.placedItems ?? []);
       // The egg stall moved (N-47). Anything put down where it now stands is
       // carried to a free spot, once, before the stall can be built over it.
       // A new path or home can cover a decoration. Keep it and find clear grass.
       const paths = layoutChanged && save.inventory.placedItems?.length ? pathObstacles(undefined, feel.placement.pathClearanceM, farm.paths) : [];
-      const inTheWay = (save.inventory.placedItems ?? []).filter(it =>
+      const inTheWay = preview ? [] : (save.inventory.placedItems ?? []).filter(it =>
         Math.hypot(it.x - landmarks.eggStall.x, it.z - landmarks.eggStall.z) < 1.4 ||
         (layoutChanged && [...farm.byId.values()].some(h => insideHabitat(h, it, h.speciesId === 'duck' ? -2 : -feel.placement.obstacleClearanceM))) ||
         paths.some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r));
       if (inTheWay.length > 0) {
         let placedItems = save.inventory.placedItems ?? [];
         for (const it of inTheWay) {
-          const spot = world.findFreeSpot();
+          const spot = world.findFreeSpot(it.itemId, it.rot, it.instanceId);
           if (!spot) continue;
           placedItems = placedItems.map((p) => (p.instanceId === it.instanceId ? { ...p, x: spot.x, z: spot.z } : p));
           world.setPlacedItems(placedItems);
@@ -1246,7 +1288,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
       world.setKeeperLook(profile.keeperLook);
       world.setKeeperOutfit(outfitFromInventory(save.inventory));
-      onboardingRunner.onPhase(day.phase);
+      if (!preview) {
+        if (save.inventory.placedItems && farm.items !== save.inventory.placedItems) {
+          farm = { ...farm, items: save.inventory.placedItems };
+        }
+        onboardingRunner.onPhase(day.phase);
+      }
       // The keeper's gate latch. Absent on a save written before the gate was
       // theirs to work reads as open, which is what those days did.
       world.setGateOpen(day.gateOpen !== false);
@@ -1260,6 +1307,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       } else {
         world.setVisitors(0, 0, day.visitorSeed);
       }
+      if (preview) { world.setRadioVisible(radioShown()); return; }
       hud?.setWallet(save.wallet.balanceMinor);
       hud?.setStars(save.reputationStars);
       hud?.setDayPhase(day.phase, day.gateOpen !== false);
@@ -1418,10 +1466,11 @@ export async function startGame(root: HTMLElement): Promise<void> {
       result: ActivityResult,
       intent: TaskIntent,
       scored: boolean,
+      worldCheckpoint?: WorldSave,
     ): Promise<{ record: EvidenceRecord; dx: DiagnosisResult | null; plan: FeedbackPlan | null }> {
       outcomesInFlight++;
       try {
-        return await writeActivity(instance, result, intent, scored);
+        return await writeActivity(instance, result, intent, scored, worldCheckpoint);
       } finally {
         outcomesInFlight--;
       }
@@ -1432,190 +1481,28 @@ export async function startGame(root: HTMLElement): Promise<void> {
       result: ActivityResult,
       intent: TaskIntent,
       scored: boolean,
+      worldCheckpoint?: WorldSave,
     ): Promise<{ record: EvidenceRecord; dx: DiagnosisResult | null; plan: FeedbackPlan | null }> {
-      // Diagnosis runs on every outcome: wrong answers feed the hypothesis
-      // posterior; correct ones carry counterexample markers (learner model
-      // misconception recovery) and the repaired flag for D9 follow-ups.
-      let noFactCredit = false;
-      // N-57: the answer the child just met joins the variety memory (saved
-      // with the learner state below, on both paths).
-      learner = { ...learner, recentAnswers: rememberAnswer(learner.recentAnswers, instance.canonicalAnswer) };
-      // A one-animal job (1 × n, n ÷ 1) is counting, not multiplying or
-      // dividing (progression slice 1): its evidence goes to counting a set
-      // of that size, and 1× facts never gain a record of their own.
-      const delivered = deliveredFact(instance, intent.atomId);
-      if (delivered && isOneTimesFact(delivered) && /^(mult|div)\./.test(intent.atomId)) {
-        const counting = countingAtomForOneTimes(delivered);
-        if (counting) {
-          const teaching = intent.selectionReasonCodes.includes('TEACHING_MODE');
-          intent = adhocIntent(counting, 'choreRequired');
-          intent.selectionReasonCodes = ['ONE_ANIMAL_COUNTING', ...(teaching ? ['TEACHING_MODE'] : [])];
-          instance = { ...instance, intent };
-        } else {
-          noFactCredit = true;
-        }
-      } else if (!matchesRequestedFact(instance, intent.atomId)) {
-        const actual = deliveredFact(instance, intent.atomId);
-        if (actual && atoms.some(a => a.id === actual)) {
-          const teaching = intent.selectionReasonCodes.includes('TEACHING_MODE');
-          intent = adhocIntent(actual, 'choreRequired');
-          intent.selectionReasonCodes = ['DELIVERED_FACT', ...(teaching ? ['TEACHING_MODE'] : [])];
-          instance = { ...instance, intent };
-        } else {
-          noFactCredit = true;
-        }
-      }
-      const dx = diagnosis.diagnose(result, instance, learner);
-      const atomState = learner.atoms[intent.atomId];
-      const stageBefore = atomState?.stage ?? intent.stage;
-      const prevItem =
-        itemStates.get(intent.cueItemId) ??
-        initItemState({
-          profileId: profile.profileId,
-          cueItemId: intent.cueItemId,
-          familyId: intent.familyId,
-          atomId: intent.atomId,
-          difficultyDefault: atoms.find((a) => a.id === intent.atomId)?.difficultyDefault ?? 0.3,
-        });
-
-      const snapshot = (item: ItemState | null, stage: TaskIntent['stage']) => [
-        {
-          atomId: intent.atomId,
-          cueItemId: intent.cueItemId,
-          stabilityDays: item?.stabilityDays ?? null,
-          difficulty: item?.difficulty ?? null,
-          masteryState: item?.masteryState ?? null,
-          channelMeans: {},
-          stage,
-          supportLevel: result.assistLevel,
-        },
-      ];
-
-      const record = assembleEvidence({
-        instance,
-        result,
-        intent,
-        diagnosis: dx,
-        stateBefore: snapshot(prevItem, stageBefore),
-        stateAfter: snapshot(prevItem, stageBefore), // updated below once applyOutcome runs
-        adaptation: {
-          presentationModesOffered: ['text', 'speech', 'icon'],
-          presentationModesUsed: result.inputModesUsed,
-          inputMode: result.inputModesUsed.length > 1 ? 'mixed' : (result.inputModesUsed[0] ?? 'drag'),
-          // Closed-set reasons from the resolved access route (D16), never
-          // re-derived ad hoc from a single preference.
-          adaptationReasonsActive: accessRouteFor(instance).adaptationReasonsActive,
-          accessDiscountApplied: 0,
-          childRelativeLatencyZ: null,
-        },
-        session: sessionCtx(),
-        clock,
-        scaffoldLevel: learnerModel.scaffoldFor(intent.atomId, learner),
-        scaffolds: null,
-        scored,
+      const assessed = assessActivity({
+        instance, result, intent, scored, clock, session: sessionCtx(), learner, learnerModel,
+        diagnosis, scheduler, itemStates, adhocIntent,
+        adaptationReasonsActive: accessRouteFor(instance).adaptationReasonsActive,
+        // An old task may have an entry unit but no formatted answer label.
+        answerLabel: !instance.answerLabel && instance.answerInCurrency
+          ? walletCurrency.format(instance.canonicalAnswer) : undefined,
       });
-
-      if (noFactCredit) {
-        record.task.atomIds = [];
-        record.response.scored = false;
-        record.response.evidenceCredit = 0;
-        record.selection.reasonCodes = [...record.selection.reasonCodes, 'UNVERIFIED_FACT'];
-        record.stateBefore = [];
-        record.stateAfter = [];
-        await saveStore.commitOutcome(record, null);
-        seq += 1;
-        await saveStore.saveLearner(learner);
-        day = director.onActivityResolved(day, record);
-        motivation = updateMotivation(motivation, record);
-        return { record, dx: null, plan: null };
-      }
-      const familyBefore = familyStates(intent.atomId, [...itemStates.values()]);
-      const nextItem = scheduler.applyOutcome(prevItem, record);
-
-      // ---- StageEngine: concreteness fading advances/regresses per trial ----
-      let stageAfter = stageBefore;
-      let stageTrials = atomState?.stageTrials ?? [];
-      if (record.response.scored && result.completionState === 'completed') {
-        const trial: StageTrialSnapshot = {
-          stage: stageBefore,
-          correct: result.mathematicallyCorrect,
-          assistLevel: result.assistLevel,
-          workedSolutionShown: result.workedSolutionShown,
-          randomSearch: result.randomSearch,
-          misconceptionCode: record.response.errorType ?? dx.topMisconceptionId ?? null,
-          activeResponseMs: result.latency.interrupted
-            ? null
-            : result.latency.decisionMs + result.latency.executionMs,
-          // The equation bridge runs on every correct manipulative commit at
-          // M0–R0 (commit-flow contract): those trials ARE bridge items.
-          isBridgeItem:
-            intent.isBridgeItem ||
-            (result.usedManipulative &&
-              (stageBefore === 'M0' || stageBefore === 'M1' || stageBefore === 'R0')),
-          contextFamily: instance.contextFamily,
-          transferDistance: record.task.transferDistance,
-          sessionId,
-        };
-        stageTrials = [...stageTrials, trial].slice(-learning.manipulatives.stageTrialHistoryCap);
-        const ownMedianMs = learner.latencyBaselines[instance.interactionDemand]?.ewmaMs ?? null;
-        const decision = decideStage(stageBefore, stageTrials, ownMedianMs);
-        if (decision.kind === 'advance') {
-          stageAfter = decision.to;
-          stageTrials = []; // a fresh window at the new stage
-          // pendingDelayedCheck: the advancement is confirmed by a delayed
-          // transfer task (manipulatives D7) via the scheduler's queue.
-          scheduler.requestFollowUp({ kind: 'delayedTransfer', atomId: intent.atomId });
-        } else if (
-          decision.kind === 'restore' &&
-          decision.supports.includes('stageRegression')
-        ) {
-          const prev = previousStage(stageBefore);
-          if (prev) {
-            stageAfter = prev;
-            stageTrials = [];
-          }
-        }
-      }
-
-      const finished: EvidenceRecord = {
-        ...record,
-        stateAfter: snapshot(nextItem, stageAfter),
-      };
-      await saveStore.commitOutcome(finished, nextItem);
-      // Only after the commit lands: a failed write must leave no seq hole
-      // and no in-memory item state that disk never saw.
+      const { record: finished, dx, nextItem } = assessed;
+      await saveStore.commitOutcome(finished, nextItem, { learner: assessed.learner, world: worldCheckpoint });
       seq += 1;
-      itemStates.set(intent.cueItemId, nextItem);
-      learner = learnerModel.processEvidence(finished, learner);
-      {
-        // The learner model adopts the snapshot stage; the trial window is
-        // orchestrator-owned and persisted alongside it.
-        const la = learner.atoms[intent.atomId];
-        if (la) {
-          learner = {
-            ...learner,
-            atoms: {
-              ...learner.atoms,
-              [intent.atomId]: { ...la, stage: stageAfter, stageTrials },
-            },
-          };
-        }
-      }
-      // "Answered straight off": a times-table family right, without help,
-      // the first time it was met — evidence a table is known for now.
-      learner = noteFirstTry(
-        learner,
-        intent.atomId,
-        familyBefore,
-        finished.response.scored && result.mathematicallyCorrect && result.completionState === 'completed' &&
-          result.assistLevel === 0 && !result.workedSolutionShown && finished.support.hints.length === 0,
-      );
-      await saveStore.saveLearner(learner);
-
+      if (worldCheckpoint) save = { ...save, picnic: worldCheckpoint.picnic };
+      learner = assessed.learner;
+      intent = assessed.intent;
+      instance = assessed.instance;
+      if (nextItem) itemStates.set(intent.cueItemId, nextItem);
+      if (assessed.delayedFollowUp) scheduler.requestFollowUp({ kind: 'delayedTransfer', atomId: intent.atomId });
       day = director.onActivityResolved(day, finished);
-      // Motivation model (D10): transient, pattern-based, reset each day.
-      // Feeds the closure offers at phase boundaries — never a trait.
       motivation = updateMotivation(motivation, finished);
+      if (!dx) return { record: finished, dx, plan: null };
 
       const tier: MasteryTier = learnerModel.masteryTier(
         skillTagFor(intent.atomId),
@@ -1677,9 +1564,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         schedulerReason: `embedded ${purpose} moment`,
         selectionReasonCodes: [purpose],
         predictedRecall: state ? scheduler.predictRecall(state, clock.nowUtcMs()) : null,
-        previousIntervalSeconds: state?.lastScoredReviewAt
-          ? Math.round((clock.nowUtcMs() - state.lastScoredReviewAt) / 1000)
-          : null,
+        previousIntervalSeconds: recallIntervalSeconds(state, clock.nowUtcMs()),
         contextNovelty: 'practised',
         isBridgeItem: false,
         isDelayedCheck: false,
@@ -1755,6 +1640,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       match: (id: AtomId) => boolean,
       purpose: TaskIntent['purpose'],
       fallbackAtom: () => AtomId,
+      prior?: TaskIntent,
     ): TaskIntent {
       const scoped = scheduler.nextTaskIntentWhere(plan, day, match);
       return scoped
@@ -1763,7 +1649,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
             purpose,
             selectionReasonCodes: [...scoped.selectionReasonCodes, 'MONEY_SCOPED'],
           }
-        : adhocIntent(fallbackAtom(), purpose);
+        : prior ?? adhocIntent(fallbackAtom(), purpose);
     }
 
     /** G-14: an ad-hoc money-flow atom the child has never met falls back to
@@ -1810,24 +1696,25 @@ export async function startGame(root: HTMLElement): Promise<void> {
       return id !== null && atoms.some((a) => a.id === id) ? id : null;
     }
 
-    /** Purchase moments serve a due money atom (pay-with-coins / check-change). */
-    /**
-     * The atom the egg stall's sale is credited to: a due multiplication fact
-     * when one is due (the sale IS "eggs lots of price"), otherwise the rate
-     * concept the sale rests on.
-     */
-    function stallIntentAtom(): AtomId {
-      return dueAtomAmong((id) => /^mult\.fact\./.test(id)) ?? 'mult.concept.repeated-addition';
+    function requestPurchaseTask(question: PurchaseQuestion): ValidatedTaskInstance | null {
+      try {
+        return buildPurchaseTask({
+          question, intent: adhocIntent(purchaseAtom(question), 'purchase'),
+          world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
+        });
+      } catch {
+        // The purchase remains available even when no exact task validates.
+        return null;
+      }
     }
 
-    function purchaseIntentAtom(): AtomId {
-      return (
-        dueAtomAmong((id) => id === 'money.make.amounts' || id === 'money.change.give') ??
-        readyOrFoundation(
-          day.dayNumber % 2 === 0 ? 'money.change.give' : 'money.make.amounts',
-          'money.concept.coin-values',
-        )
-      );
+    async function recordPurchaseTask(task: ValidatedTaskInstance, result: ActivityResult): Promise<void> {
+      // Only take a matching slot once the keeper has completed that step.
+      // Cancelling, moving on to change or copying the price costs no slot.
+      const atom = task.intent.atomId;
+      const scored = !result.workedSolutionShown;
+      const intent = scored ? scopedMoneyIntent(id => id === atom, 'purchase', () => atom) : task.intent;
+      await recordActivity({ ...task, intent }, result, intent, scored);
     }
 
     // ---- overlays ----
@@ -1869,20 +1756,35 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     // ---- minigame mounting ----
+    function currentFarmTurn(intent: TaskIntent): TaskIntent {
+      if (!intent.selectionReasonCodes.includes('GROUP_FOCUS')) return intent;
+      const active = day.groupFocusDone ? null : activeFocus(practiceGroup, profile.profileId, clock.nowUtcMs());
+      return currentGroupTurn(intent, active, dayDate(day), practiceToday(learner, clock.localDate()));
+    }
+
     function mountMinigame(
       instance: ValidatedTaskInstance,
       intent: TaskIntent,
-      onDone: (result: ActivityResult) => void,
+      onDone: (result: ActivityResult, turn: TaskIntent) => void,
       opts: {
         resumePoint?: ResumePoint;
         eggOrder?: boolean;
+        /** The visitor's till has its own pause, separate from care work. */
+        onShopPause?: () => void;
         choreId?: ChoreId;
         choreHabitat?: string;
         /** Called after a "not today" decline is recorded (G-13) — the caller
          *  puts its chore/moment back the way a quiet no would leave it. */
-        onDeclined?: () => void;
+        onDeclined?: (turn: TaskIntent) => void;
       } = {},
     ): void {
+      // A saved group job can outlive the assignment. Recheck at commit
+      // as well, since an active focus can expire while the job is open.
+      const current = currentFarmTurn(intent);
+      if (current !== intent) {
+        intent = current;
+        instance = { ...instance, intent };
+      }
       // Backstop for the re-entrancy guards: two minigame hosts must never
       // stack — an orphaned live game the child can still poke is worse than
       // dropping the older one.
@@ -1896,7 +1798,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         minigameRegistry.get(String(instance.minigameId)) ?? minigameRegistry.get('numeric');
       if (!mod) {
         console.error('no minigame registered for', instance.minigameId);
-        onDone(syntheticSkipResult(instance));
+        onDone(syntheticSkipResult(instance), intent);
         return;
       }
       // An in-world chore keeps the farm visible and playable behind its
@@ -2036,6 +1938,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
       });
       function saveWorkingState(state: unknown): void {
         const point = resumeFor(state);
+        if (opts.onShopPause) {
+          save = withVisitorTurn(save, day, point);
+          return;
+        }
         day = setResumePoint(day, point);
         if (opts.eggOrder && save.eggStall?.stage === 'signed') {
           save = { ...save, eggStall: { ...save.eggStall, orderResume: point } };
@@ -2046,7 +1952,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       let checkpointQueued = false;
       let lastCheckpoint: string | undefined;
       function checkpointChore(): void {
-        if ((!opts.choreId && !opts.eggOrder) || checkpointQueued) return;
+        if ((!opts.choreId && !opts.eggOrder && !opts.onShopPause) || checkpointQueued) return;
         checkpointQueued = true;
         queueMicrotask(() => {
           checkpointQueued = false;
@@ -2075,6 +1981,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
         return next;
       };
       const mergeLadderEvidence = (result: ActivityResult): ActivityResult => {
+        // Reloading can separate the first move and final answer by hours.
+        // The newly mounted task's short timer is never a fluency sample.
+        if (opts.resumePoint) result = { ...result, latency: { ...result.latency, interrupted: true } };
         if (ladder.events.length === 0) return result;
         const assistLevel = Math.max(result.assistLevel, ladder.delivered);
         const workedSolutionShown = result.workedSolutionShown || ladder.demonstratedAll;
@@ -2098,10 +2007,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
           handle.destroy();
           teardownHost();
           // This task is finished: its saved mid-task resume point is stale.
-          if (day.resumePoint?.taskInstance?.instanceId === instance.instanceId) {
+          if (!opts.onShopPause && day.resumePoint?.taskInstance?.instanceId === instance.instanceId) {
             day = setResumePoint(day, null);
           }
-          onDone(mergeLadderEvidence(result));
+          onDone(mergeLadderEvidence(result), currentFarmTurn(intent));
         },
         onErrorClassified: (code) => {
           if (code !== 'MOTOR_MISDROP' && code !== 'RANDOM_SEARCH') cue.gentleRetry();
@@ -2118,6 +2027,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           teardownHost();
           saveWorkingState(serialized);
           runGuarded('minigame-exit-save', () => persistWorld());
+          opts.onShopPause?.();
         },
         onDecline: (result) => {
           activeMinigame = null;
@@ -2126,16 +2036,18 @@ export async function startGame(root: HTMLElement): Promise<void> {
           teardownHost();
           // Declined for good (G-13): no resume point — coming back means a
           // fresh task, not the one that was put down.
-          if (day.resumePoint?.taskInstance?.instanceId === instance.instanceId) {
+          if (!opts.onShopPause && day.resumePoint?.taskInstance?.instanceId === instance.instanceId) {
             day = setResumePoint(day, null);
           }
+          const turn = currentFarmTurn(intent);
           runGuarded(
             'task-decline',
             async () => {
               try {
                 // Unscored: the decline is exposure evidence and a motivation
                 // signal, never a retention event and never a wrong answer.
-                await recordActivity(instance, mergeLadderEvidence(result), intent, false);
+                await recordActivity(instance, mergeLadderEvidence(result), turn, false,
+                  opts.onShopPause ? finishVisitorTurn() : undefined);
               } catch (err) {
                 void evidenceStore.logDefect(
                   'decline-record',
@@ -2143,12 +2055,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
                 );
               }
               deliverFeedbackKeys(['minigame.shared.notTodayAck'], {});
-              opts.onDeclined?.();
+              opts.onDeclined?.(turn);
               syncWorld();
               await persistWorld();
             },
             () => {
-              opts.onDeclined?.();
+              opts.onDeclined?.(turn);
               syncWorld();
             },
           );
@@ -2314,13 +2226,15 @@ export async function startGame(root: HTMLElement): Promise<void> {
           return !!template && templateServesAtom(template, asked.atomId) && matchesRequestedFact(task, asked.atomId);
         };
         const focus = activeFocus(practiceGroup, profile.profileId, now);
+        const practice = practiceToday(learner, clock.localDate());
         // The first mornings are built on ten (progression slice 1): while a
         // new keeper is still being placed, every other job is a bond to 10
         // (the trough holds ten, the egg tray holds ten), with the "have a
         // go?" placement questions in between. A grown-up's chosen practice
         // set takes precedence.
         const openingBonds = !practiceTable && !learner.discoveryComplete;
-        const tableFact = nextPracticeFact(openingBonds ? 'bonds-10' : practiceTable, day, itemStates, now);
+        const set = openingBonds ? 'bonds-10' : practiceTable;
+        const tableFact = set && practice.rested?.includes(set) ? null : nextPracticeFact(set, day, itemStates, now);
         const groupFact = focus === 'ten' ? 'bonds.to10.2plus8' : focus === 'groups' ? 'div.fact.24by4'
           : isPracticeSet(focus) ? choosePracticeFact(focus, itemStates, now) : null;
         if (ownJobs) {
@@ -2334,15 +2248,18 @@ export async function startGame(root: HTMLElement): Promise<void> {
             ? choosePracticeFact('bonds-10', itemStates, now, day.tableFacts ?? []) : null;
           intent = adhocIntent(opening ?? spare(), 'choreRequired');
           if (opening) intent.selectionReasonCodes = [...intent.selectionReasonCodes, 'OPENING_BONDS'];
-        } else if (!day.groupFocusDone && groupFact) {
-          intent = adhocIntent(groupFact, 'choreRequired');
+        } else if (!day.groupFocusDone && !practice.groupOffered && focus && !practice.rested?.includes(focus)
+          && groupFact && !pendingGroupFocus(parkedJourneys, clock.localDate(), focus)) {
+          intent = { ...adhocIntent(groupFact, 'choreRequired'), practiceFocus: focus };
           intent.selectionReasonCodes = [...intent.selectionReasonCodes, 'GROUP_FOCUS'];
         } else if (tableFact) {
-          intent = adhocIntent(tableFact, 'choreRequired');
+          intent = { ...adhocIntent(tableFact, 'choreRequired'), practiceFocus: set ?? undefined };
           intent.selectionReasonCodes = [...intent.selectionReasonCodes,
             openingBonds ? 'OPENING_BONDS' : typeof practiceTable === 'string' ? 'BOND_PRACTICE' : 'TABLE_PRACTICE'];
         } else {
-          intent = scheduler.nextTaskIntent(plan, day) ?? adhocIntent(spare(), 'choreRequired');
+          const learningDay = learningDayFor(learner, clock.localDate(), day.dayNumber);
+          intent = scheduler.nextTaskIntent(plan, { ...day, dayNumber: learningDay }, (id) => placeCanPose(id, choreId))
+            ?? adhocIntent(spare(), 'choreRequired');
         }
         // A scheduled fact this pen cannot pose must not cost the child the
         // job: an addition fact due on the egg round, or 5 + 8 at a coop
@@ -2426,12 +2343,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
       mountMinigame(
         instance,
         intent,
-        (result) => {
+        (result, turn) => {
           runGuarded(
             'chore-complete',
             async () => {
               try {
-                await recordActivity(instance, result, intent, true);
+                await recordActivity(instance, result, turn, true);
               } catch (err) {
                 // Chores cannot be failed (director D3): losing the evidence
                 // write must never strand the chore — log and carry on.
@@ -2461,7 +2378,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
                 ...day,
                 ...(isFamilyPractice && matchesRequestedFact(instance, intent.atomId)
                   ? {tableFacts: [...(day.tableFacts ?? []), intent.atomId]} : {}),
-                groupFocusDone: day.groupFocusDone || (intent.selectionReasonCodes.includes('GROUP_FOCUS')
+                groupFocusDone: day.groupFocusDone || (turn.selectionReasonCodes.includes('GROUP_FOCUS')
                   && matchesRequestedFact(instance, intent.atomId)),
                 chores: day.chores.map((c) =>
                   c.choreId === choreId && c.habitat === chore.habitat
@@ -2490,9 +2407,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
           choreHabitat: chore.habitat,
           // A declined chore goes quietly back on the board — same route as a
           // launch that never reached its minigame.
-          onDeclined: () => {
+          onDeclined: (turn) => {
             if (isFamilyPractice) day = {...day, restTablePractice: true};
-            if (intent.selectionReasonCodes.includes('GROUP_FOCUS')) {
+            if (turn.selectionReasonCodes.includes('GROUP_FOCUS')) {
               day = {...day, groupFocusDone:true, restTablePractice: day.restTablePractice || practiceGroup?.focus === practiceTable};
             }
             abandonChoreLaunch(choreId, chore.habitat);
@@ -2511,11 +2428,11 @@ export async function startGame(root: HTMLElement): Promise<void> {
       mountMinigame(
         instance,
         intent,
-        (result) => {
+        (result, turn) => {
           runGuarded(
             'resume-task-complete',
             async () => {
-              await recordActivity(instance, result, intent, true);
+              await recordActivity(instance, result, turn, true);
               if (result.mathematicallyCorrect) cue.correct();
               syncWorld();
               await persistWorld();
@@ -2567,10 +2484,36 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
     }
 
+    function picnicOffer(onBack: () => void) {
+      return picnicAction(save.picnic, day, () => openOverlay(createPicnic({
+        project: save.picnic, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
+        world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
+        makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
+        onSave: async (next) => {
+          const previous = save.picnic;
+          save = { ...save, picnic: next };
+          try {
+            await persistWorld();
+          } catch (error) {
+            save = { ...save, picnic: previous };
+            throw error;
+          }
+          world.setPicnic(next);
+        },
+        onOutcome: async (task, result, next) => {
+          await recordActivity(task, result, task.intent, true, {
+            ...save, picnic: next, dayState: day, lastPlayedUtc: clock.nowUtcMs(),
+          });
+          world.setPicnic(next);
+        },
+      })));
+    }
+
     // ---- care board ----
     function openCareBoard(remind = false): void {
       const done = readyForVisitors(day);
       const api = createCareBoard({
+        picnic: picnicOffer(() => openCareBoard(remind)),
         packing: packingJobs(() => openCareBoard(remind)),
         sweep: day.pathDrops?.length ? {
           done: !unswept(day).length,
@@ -2609,6 +2552,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         },
         planned: Object.keys(save.homeSites ?? {}).find(key => !farm.bySpecies.has(key)),
         onPlan: def => openOverlay(createHomePlan({
+          formatMoney: walletCurrency.format,
           def, farm, reserved: save.homeSites, audio, onBack: () => showAnimalHomes(habitat, back),
           onChoose: site => {
             save = { ...save, homeSites: { ...save.homeSites, ...farm.sites, [def.speciesId]: site } };
@@ -2617,14 +2561,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
           },
         })),
         onBuildHutch: def => openOverlay(createHomePlan({
+          formatMoney: walletCurrency.format,
           def, farm, reserved: save.homeSites, audio, onBack: () => showAnimalHomes(habitat, back),
           onChoose: site => {
             const built = buildStarterHutch(save, day.dayNumber, def);
             if (built === save) return;
             save = { ...built, homeSites: { ...save.homeSites, ...farm.sites, [def.speciesId]: site } };
-            if (day.phase === 'morning' && !readyForVisitors(day)) {
-              day = { ...day, chores: [...day.chores, ...buildChores(day.dayNumber, [def.habitat], [])] };
-            }
+            day = addHomeChores(day, def);
             syncWorld();
             showAnimalHomes(def.habitat, back);
             deliverFeedbackKeys(['hutch.welcome'], {});
@@ -2658,6 +2601,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
           if (id === 'top-up-water') openVisitorJobs();
         }}));
       }
+      const picnic = picnicOffer(openVisitorJobs);
+      if (picnic) parts.body.append(uiButton({ key: picnic.key, audio, onPress: picnic.open }));
       for (const job of packingJobs(openVisitorJobs)) {
         parts.body.append(uiButton({ key: job.key, audio, onPress: job.open }));
       }
@@ -3216,19 +3161,39 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     // ---- spend/save ----
-    /**
-     * @param opts.standalone opened from the wallet chip rather than from the
-     *   barn door in spendSave. Leaving then returns to whatever the child was
-     *   doing instead of offering to end the day.
-     */
+    // Retire the visitor's tray in the same write as its evidence. A
+    // restart before the shop reopens cannot present a completed turn again.
+    function finishVisitorTurn(): WorldSave {
+      save = withVisitorTurn(save, day);
+      return { ...save, lastPlayedUtc: clock.nowUtcMs() };
+    }
+
+    /** The wallet and layout shortcuts both leave the day open. */
     function openShop(opts: { standalone?: boolean; arrange?: boolean } = {}): void {
+      const waiting = opts.arrange ? null : visitorTurn(plan, day, save.shopChange, walletCurrency.code);
+      const countChange = waiting ? () => {
+        const task = waiting.resumePoint?.taskInstance ?? generateFor(waiting.intent, 'shop');
+        if (task.templateId !== 'derive-count-up' || task.intent.atomId !== countUp) return;
+        closeOverlay();
+        const back = () => openShop(opts);
+        mountMinigame(task, task.intent, result => {
+          runGuarded('visitor-change', async () => {
+            // As in a purchase, leave the slot untouched on exit or decline.
+            const scored = !result.workedSolutionShown;
+            const intent = scored
+              ? scopedMoneyIntent(id => id === countUp, task.intent.purpose, () => countUp, task.intent)
+              : task.intent;
+            await recordActivity({ ...task, intent }, result, intent, scored, finishVisitorTurn());
+            await persistWorld();
+            back();
+          }, back);
+        }, { resumePoint: waiting.resumePoint, onShopPause: back, onDeclined: back });
+      } : undefined;
       const api = createShopOverlay({
-        items: opts.arrange ? shopItems.filter(item => item.category !== 'costume') : shopItems,
-        arrange:opts.arrange,
-        onMove: item => {
-          const placed = save.inventory.placedItems?.find(p => p.itemId === item.itemId);
-          if (placed) openPlacedItemChoice(item.itemId,placed.instanceId);
-        },
+        onCountChange: countChange,
+        items: opts.arrange ? shopItems.filter(i => i.category !== 'costume') : shopItems,
+        arrange: opts.arrange,
+        onMove: item => openFarmEditor(item.itemId),
         movableIds:(save.inventory.placedItems ?? []).map(item => item.itemId),
         ownedIds: save.inventory.owned,
         walletMinor: save.wallet.balanceMinor,
@@ -3245,27 +3210,14 @@ export async function startGame(root: HTMLElement): Promise<void> {
         ],
         onPlaceOwned: (item) => {
           closeOverlay();
-          void runPlacementFlow(item.itemId);
+          openFarmEditor(item.itemId);
         },
-        requestPurchaseTask: async () => {
-          try {
-            // A due money atom the purchase templates actually serve —
-            // evidence lands on the maths the child really did.
-            const intent = scopedMoneyIntent(
-              (id) => id.startsWith('money.'),
-              'purchase',
-              purchaseIntentAtom,
-            );
-            return generateFor(intent);
-          } catch {
-            return null;
-          }
-        },
+        requestPurchaseTask,
         onPurchase: (item, result, task) => {
           runGuarded(
             'shop-purchase',
             async () => {
-              if (task) await recordActivity(task, result, task.intent, true);
+              if (task) await recordPurchaseTask(task, result);
               const outcome = purchase(save.wallet, item.priceMinor, walletCurrency);
               if (!outcome.ok) return;
               cue.purchase();
@@ -3302,12 +3254,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
               api.setWallet(save.wallet.balanceMinor);
               syncWorld();
               await persistWorld();
-              // Decorations and activities materialise where the CHILD says:
-              // straight into placement mode, gates still open behind them.
-              if (item.category !== 'costume') {
-                closeOverlay();
-                await runPlacementFlow(item.itemId);
-              }
+              // An item already belongs to this keeper even if they leave
+              // before choosing its spot. Never reopen a shop they have left.
+              if (item.category !== 'costume' && activeOverlay === api) openFarmEditor(item.itemId);
             },
             () => {
               api.setWallet(save.wallet.balanceMinor);
@@ -3317,166 +3266,63 @@ export async function startGame(root: HTMLElement): Promise<void> {
         },
         onExit: () => {
           closeOverlay();
-          if (!opts.standalone) offerDayEnd();
+          if (opts.arrange) openFarmEditor(undefined, 'items');
+          else if (!opts.standalone) offerDayEnd();
         },
       });
       openOverlay(api);
     }
 
-    // ---- free placement (buy → place anywhere → pick up and move) ----
+    // ---- whole-farm layout ----
 
-    /** Add or move one placed item in the save and re-render the world. */
-    async function commitPlacedItem(
-      itemId: string,
-      x: number,
-      z: number,
-      rot: number,
-      existingInstanceId?: string,
-    ): Promise<void> {
-      const current = save.inventory.placedItems ?? [];
-      const placedItems = existingInstanceId
-        ? current.map((p) => (p.instanceId === existingInstanceId ? { ...p, x, z, rot } : p))
-        : [...current, { instanceId: `pi-${itemId}-${clock.nowUtcMs()}`, itemId, x, z, rot }];
-      save = { ...save, inventory: { ...save.inventory, placedItems } };
-      syncWorld();
-      await persistWorld();
-    }
-
-    /** Walking up to a placed item: move it, put it away, or leave it be. */
-    function openPlacedItemChoice(itemId: string, instanceId: string): void {
-      const item = shopItems.find((i) => i.itemId === itemId);
-      const parts = uiOverlay({
-        titleKey: item?.nameKey ?? 'shell.place.move',
-        audio,
-        onExit: () => closeOverlay(),
-        exitKey: 'shell.place.leaveBe',
+    function openFarmEditor(itemId?: string, startTab?: 'items'): void {
+      if (sessionDisposed || activeMinigame || muckSceneActive || farmTaskActive || choreInFlight) return;
+      closeOverlay();
+      const view = world.beginFarmEdit();
+      let displayed = farm;
+      const paint = (next: FarmPlan, redrawGround: boolean) => {
+        displayed = next;
+        if (redrawGround) {
+          currentInteractable = null;
+          world.setFarmPlan(next);
+          syncWorld(next);
+        } else world.setPlacedItems(next.items);
+      };
+      const editor = createFarmEditor({
+        audio, view, initial: farm, owned: save.inventory.owned, itemId, startTab,
+        newInstance: id => 'pi-' + id + '-' + clock.nowUtcMs(),
+        canShop: day.phase !== 'morning' || readyForVisitors(day),
+        onPreview: paint,
+        onExit: (next, shop) => {
+          const changed = next && next !== farm;
+          if (next && changed) {
+            farm = next;
+            save = {
+              ...save,
+              farmLayout: next.layout,
+              homeSites: { ...save.homeSites, ...next.sites },
+              inventory: { ...save.inventory, placedItems: next.items },
+            };
+          }
+          closeOverlay();
+          syncWorld();
+          refreshPhaseOffer();
+          if (changed) runGuarded('farm-layout', () => persistWorld());
+          if (shop) openShop({ standalone: true, arrange: true });
+          else if (itemId && !farm.items.some(it => it.itemId === itemId)) captions.caption('shell.place.putAwayDone');
+        },
       });
-      const row = uiEl('div', 'la-row');
-      row.appendChild(
-        uiButton({
-          key: 'shell.place.move',
-          kind: 'primary',
-          audio,
-          onPress: () => {
-            closeOverlay();
-            void runPlacementFlow(itemId, instanceId);
-          },
-        }),
-      );
-      row.appendChild(
-        uiButton({
-          key: 'shell.place.putAway',
-          kind: 'secondary',
-          audio,
-          onPress: () => {
-            closeOverlay();
-            runGuarded('put-away', async () => {
-              await putAwayPlacedItem(instanceId);
-              captions.caption('shell.place.putAwayDone');
-            });
-          },
-        }),
-      );
-      parts.body.appendChild(row);
-      openOverlay({ el: parts.root, destroy: () => parts.root.remove() });
-    }
-
-    /** Put a placed item away: off the grass, still owned, placeable again from the shop. */
-    async function putAwayPlacedItem(instanceId: string): Promise<void> {
-      const placedItems = (save.inventory.placedItems ?? []).filter(
-        (p) => p.instanceId !== instanceId,
-      );
-      save = { ...save, inventory: { ...save.inventory, placedItems } };
-      syncWorld();
-      await persistWorld();
-    }
-
-    /**
-     * The child chooses the spot: ghost-in-the-world placement with a small
-     * docked bar (confirm/cancel). Used for a fresh purchase and for moving
-     * a placed item. A fresh purchase that gets cancelled still materialises
-     * — it takes a free spot near the green, and can be moved any time.
-     */
-    let placementActive = false;
-    function runPlacementFlow(itemId: string, existingInstanceId?: string): Promise<void> {
-      return new Promise((resolve) => {
-        const startRot = existingInstanceId
-          ? (save.inventory.placedItems ?? []).find((p) => p.instanceId === existingInstanceId)
-              ?.rot ?? 0
-          : 0;
-        if (placementActive || !world.beginPlacement(itemId, existingInstanceId, startRot)) {
-          resolve();
-          return;
-        }
-        placementActive = true;
-        if (hud) hud.el.inert = true;
-        duckMusic('placement', true);
-        const item = shopItems.find((i) => i.itemId === itemId);
-        const bar = document.createElement('div');
-        bar.className = 'la-panel la-place-bar';
-        bar.appendChild(
-          uiIconLabel({
-            key: 'shell.place.prompt',
-            slots: { item: item ? t(item.nameKey) : '' },
-            audio,
-          }),
-        );
-        const confirm = uiButton({
-          key: 'shell.place.confirm',
-          kind: 'primary',
-          audio,
-          onPress: () => {
-            const sel = world.placementSelection();
-            if (!sel?.valid) return;
-            finish(async () => commitPlacedItem(itemId, sel.x, sel.z, sel.rot, existingInstanceId));
-          },
-        });
-        confirm.disabled = true;
-        bar.appendChild(
-          uiButton({
-            key: 'shell.place.turn',
-            kind: 'secondary',
-            audio,
-            onPress: () => world.rotatePlacement(),
-          }),
-        );
-        bar.appendChild(confirm);
-        bar.appendChild(
-          uiButton({
-            key: 'shell.place.cancel',
-            kind: 'quiet',
-            audio,
-            onPress: () => {
-              // Moving: the item simply stays where it was. Fresh purchase:
-              // it still has to exist somewhere — a free spot near the green
-              // (it can be moved or put away any time after).
-              finish(async () => {
-                if (existingInstanceId) return;
-                const spot = world.findFreeSpot();
-                if (spot) await commitPlacedItem(itemId, spot.x, spot.z, 0);
-              });
-            },
-          }),
-        );
-        uiLayer.appendChild(bar);
-        const prevPlacementTap = world.events.onPlacementTap;
-        world.events.onPlacementTap = (_x, _z, valid) => {
-          confirm.disabled = !valid;
-          if (!valid) captions.caption('shell.place.invalid');
-        };
-        let done = false;
-        const finish = (body: () => Promise<void>): void => {
-          if (done) return;
-          done = true;
-          placementActive = false;
-          if (hud) hud.el.inert = false;
-          duckMusic('placement', false);
-          world.endPlacement();
-          world.events.onPlacementTap = prevPlacementTap;
-          bar.remove();
-          runGuarded('placement-commit', body, () => syncWorld());
-          resolve();
-        };
+      eveningWash.el.hidden = true;
+      guideBubble.el.inert = true;
+      openOverlay({
+        el: editor.el,
+        destroy() {
+          // No editor draft goes into a page-hide, night or other session save.
+          if (!sessionDisposed && displayed !== farm) paint(farm, groundChanged(displayed, farm));
+          editor.destroy();
+          eveningWash.el.hidden = false;
+          guideBubble.el.inert = false;
+        },
       });
     }
 
@@ -3559,36 +3405,34 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // the commit as the commitment. When it cannot be built (a single
       // egg, a template that will not validate) the stall simply pays:
       // a child is never held at a locked door.
-      const intent = scopedMoneyIntent(
-        (id) => /^mult\.fact\./.test(id),
-        'wholesaler',
-        stallIntentAtom,
-      );
-      let instance: ValidatedTaskInstance | null = null;
+      let sale: ReturnType<typeof prepareProduceSale>;
       try {
-        instance = buildProduceSaleTask({
+        sale = prepareProduceSale({
           quantity, kind,
           priceMinor,
           dayNumber: day.dayNumber,
-          intent,
           world: worldSnapshot(),
           currencies: currencyRegistry,
           resolveString,
           generatorBuild: APP_VERSION,
-        });
+        }, atom => adhocIntent(atom, 'wholesaler'),
+          (match, atom) => scopedMoneyIntent(match, 'wholesaler', () => atom));
       } catch {
-        instance = null;
+        sale = null;
       }
-      if (!instance) {
+      if (!sale) {
         completeSale();
         return;
       }
-      const task = instance;
-      mountMinigame(task, intent, (result) => {
+      const { task, complete } = sale;
+      mountMinigame(task, task.intent, (result) => {
         runGuarded(
           'stall-task-complete',
           async () => {
-            await recordActivity(task, result, intent, true);
+            if (result.completionState === 'completed' && result.finalResponse !== null) {
+              const intent = complete();
+              await recordActivity({ ...task, intent }, result, intent, true);
+            }
             if (result.mathematicallyCorrect) cue.correct();
             completeSale();
           },
@@ -3666,20 +3510,20 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // The maths follows the scheduler (a due mult/div fact when one is due),
       // and the EVIDENCE is credited to the fact the generated task actually
       // asks — never a hardcoded atom.
-      const provisional = scopedMoneyIntent(
+      const provisional = rateTaskDone ? null : scopedMoneyIntent(
         (id) => /^(mult|div)\.fact\./.test(id),
         'wholesaler',
         wholesalerIntentAtom,
       );
       let task: ValidatedTaskInstance | null = null;
       try {
-        task = rateTaskDone ? null : generateFor(provisional, 'wholesaler');
+        task = provisional ? generateFor(provisional, 'wholesaler') : null;
       } catch {
         task = null;
       }
       const derivedAtom = task ? wholesalerAtomFor(task) : null;
       const intent =
-        derivedAtom && derivedAtom !== provisional.atomId
+        derivedAtom && derivedAtom !== provisional?.atomId
           ? adhocIntent(derivedAtom, 'wholesaler')
           : provisional;
       const openForm = (): void => {
@@ -3695,7 +3539,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
             runGuarded(
               'wholesaler-order',
               async () => {
-                applyOrderConsequences(lines, intent.atomId);
+                applyOrderConsequences(lines, intent?.atomId ?? wholesalerIntentAtom());
                 save = {
                   ...save,
                   inventory: {
@@ -3729,7 +3573,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         });
         openOverlay(api);
       };
-      if (task) {
+      if (task && intent) {
         const t = task;
         mountMinigame(t, intent, (result) => {
           runGuarded(
@@ -3889,6 +3733,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
      */
     function openPondOffer(duck: (typeof animalRegistry)[number], onBack = closeOverlay): void {
       openOverlay(createHomePlan({ audio, def: duck, farm, reserved: save.homeSites, onBack,
+        formatMoney: walletCurrency.format,
         onChoose: site => payForPond(duck, site),
       }));
     }
@@ -3897,15 +3742,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const req = duck.unlockRequirements;
       if (!req) return;
       const priceMinor = req.priceMinor;
-      // Evidence rides on a generated money task, exactly like the shop's
-      // coin payment (task null → the flow still runs, nothing is recorded).
-      const intent = adhocIntent('money.make.amounts', 'purchase');
-      let task: ValidatedTaskInstance | null = null;
-      try {
-        task = generateFor(intent);
-      } catch {
-        task = null;
-      }
+      const question: PurchaseQuestion = { kind: 'pond', priceMinor };
+      const task = requestPurchaseTask(question);
 
       const parts = uiOverlay({
         titleKey: 'shell.world.pondOffer.title',
@@ -3915,15 +3753,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
       });
       parts.body.appendChild(
         uiIconLabel({
-          key: 'shell.world.pondOffer.invite',
+          key: purchasePrompts.pond,
           slots: { price: walletCurrency.format(priceMinor) },
           audio,
           tag: 'p',
         }),
       );
 
-      const renderReadyAt = clock.monotonicMs();
-      let payState: CoinTrayState | null = null;
       const tray = createCoinTray({
         mode: 'build',
         denominationsMinor: walletCurrency.denominationsMinor,
@@ -3931,21 +3767,11 @@ export async function startGame(root: HTMLElement): Promise<void> {
         audio,
         tapToPlace: prefsStore.get().tapToPlace,
         nowMs: () => clock.monotonicMs(),
-        onChange: (state) => {
-          payState = state;
+        onChange: () => {
           buildBtn.disabled = false;
         },
       });
-      let firstMiss: number | null = null;
-      let helped = false;
-      const directModes = new Set<'keyboard' | 'tapToPlace'>();
-      const answer = createCoinAnswer(priceMinor, walletCurrency, tray, audio, {
-        onWrong(value, attempts) {
-          firstMiss ??= value;
-          helped ||= attempts >= 2;
-        },
-        onDirect: via => { directModes.add(via); },
-      });
+      const answer = createPaymentAnswer(question, walletCurrency, tray, audio, clock);
       parts.body.append(answer.el, tray.el);
 
       const buildBtn = uiButton({
@@ -3953,12 +3779,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
         kind: 'primary',
         audio,
         onPress: () => {
-          const state = payState;
-          if (!state || !answer.check(state.totalMinor)) return;
-          const submittedAt = clock.monotonicMs();
+          if (!answer.check(tray.state().totalMinor)) return;
+          const result = answer.result(task);
           const purchased = applyExpansionPurchase(save, duck, walletCurrency);
           closeOverlay();
           if (!purchased.ok) return; // stale offer (state machine re-checked)
+          day = addHomeChores(day, duck);
           save = {
             ...purchased.save,
             homeSites: { ...save.homeSites, ...farm.sites, duck: site },
@@ -3978,14 +3804,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
             async () => {
               // The unlock lands first; the evidence write may fail alone.
               await persistWorld();
-              if (task) {
-                await recordActivity(
-                  task,
-                  coinPaymentResult(task, state, renderReadyAt, submittedAt, priceMinor, firstMiss, helped, [...directModes]),
-                  intent,
-                  true,
-                );
-              }
+              if (task) await recordPurchaseTask(task, result);
             },
             () => syncWorld(),
           );
@@ -4001,55 +3820,6 @@ export async function startGame(root: HTMLElement): Promise<void> {
           parts.root.remove();
         },
       });
-    }
-
-    /** ActivityResult for an exact coin-tray payment (mirrors the shop's flow). */
-    function coinPaymentResult(
-      task: ValidatedTaskInstance,
-      pay: CoinTrayState,
-      renderReadyAt: number,
-      submittedAt: number,
-      paidMinor: Minor, firstMiss: number | null, helped: boolean, directModes: ('keyboard' | 'tapToPlace')[],
-    ): ActivityResult {
-      const firstActionAt = pay.firstActionAtMs;
-      return {
-        taskInstanceId: task.instanceId,
-        minigameId: 'purchase',
-        firstResponse: firstMiss ?? `${paidMinor}|0`,
-        finalResponse: `${paidMinor}|0`,
-        mathematicallyCorrect: true,
-        selfCorrected: firstMiss !== null,
-        independentlyCorrect: !helped,
-        assistLevel: helped ? 5 : 0,
-        hints: helped ? [{ stage: 5, atMs: submittedAt, requested: false, kind: 'coin-decomposition' }] : [],
-        errorCodes: firstMiss === null ? [] : ['TOTAL_MISMATCH'],
-        misconceptionCode: null,
-        repaired: firstMiss !== null,
-        workedSolutionShown: false,
-        randomSearch: false,
-        representationRevealCount: 0,
-        latency: {
-          decisionMs: firstActionAt === null ? 0 : Math.max(0, firstActionAt - renderReadyAt),
-          executionMs: firstActionAt === null ? 0 : Math.max(0, submittedAt - firstActionAt),
-          excludedMs: 0,
-          interactionDemand: 'drag',
-          renderReadyAt,
-          firstActionAt,
-          submittedAt,
-          interrupted: false,
-          backgroundMs: 0,
-        },
-        misdropCount: 0,
-        undoCount: pay.undoCount,
-        instructionReplays: 0,
-        dragCancellations: pay.dragCancellations,
-        nearMissCount: 0,
-        inputModesUsed: [...new Set([...pay.inputModesUsed, ...directModes])] as ActivityResult['inputModesUsed'],
-        strategyObservations: directModes.length ? ['direct-answer'] : [],
-        usedManipulative: pay.inputModesUsed.length > 0,
-        stateSnapshots: [{ paidMinor, changeDueMinor: 0, changeTakenMinor: 0 }],
-        completionState: 'completed',
-      };
     }
 
     /**
@@ -4182,15 +3952,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
     function handleInteract(target: InteractableId): void {
       if (activeOverlay || activeMinigame || choreInFlight) return;
       if (target.startsWith('decoration:placed-')) {
-        // Pick up and move (or put away) a placed item — after the morning
-        // jobs, never instead of them.
-        if (day.phase === 'morning') {
-          captions.caption('shell.place.afterChores');
-          return;
-        }
         const instanceId = target.slice('decoration:placed-'.length);
         const it = (save.inventory.placedItems ?? []).find((p) => p.instanceId === instanceId);
-        if (it) openPlacedItemChoice(it.itemId, instanceId);
+        if (it) openFarmEditor(it.itemId);
         return;
       }
       if (target.startsWith('habitat:')) {
@@ -4238,6 +4002,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
           }
           break;
         }
+        case 'picnic':
+          picnicOffer(() => { closeOverlay(); syncWorld(); refreshPhaseOffer(); })?.open();
+          break;
         case 'egg-counter':
           if (save.eggStall) openStallProject();
           break;
@@ -4321,9 +4088,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           ?? { ...withPress('shell.interact.pet', 'hand'), slots: { name: animal.name } };
       }
       if (target.startsWith('decoration:placed-')) {
-        // Arranging the farm is a post-chores pleasure, phase-gated exactly
-        // as handleInteract enforces it.
-        return day.phase !== 'morning' ? withPress('shell.place.move', 'hand') : null;
+        return withPress('shell.place.move', 'hand');
       }
       // A button that appears is a button that works: every case below mirrors
       // the phase test `handleInteract` applies. The office used to offer
@@ -4346,6 +4111,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
         case 'guinea-bench':
           if (day.phase === 'gatesOpen' && day.gateOpen !== false) return withPress('turns.action', 'hand');
           return penJobInteraction('guinea-pig') ?? withPress('pet.hold', 'hand');
+        case 'picnic':
+          return picnicOffer(closeOverlay) ? withPress('picnic.title', 'basket') : null;
         case 'egg-counter':
           return save.eggStall ? withPress(projectAction(), 'egg') : null;
         case 'office':
@@ -4435,7 +4202,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     function eveningBusy(): boolean {
       // The radio is a pause, not a task: night may close it like the Farm menu.
       return (!!activeOverlay && !goodnightShowing() && !radioPanel) || !!activeMinigame || choreInFlight ||
-        muckSceneActive || farmTaskActive || placementActive || outcomesInFlight > 0 ||
+        muckSceneActive || farmTaskActive || outcomesInFlight > 0 ||
         guideBubble.isShowing();
     }
 
@@ -4570,10 +4337,22 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function openPause(): void {
       const api = createPauseMenu({
+        picnic: picnicOffer(openPause),
+        onWorlds: () => {
+          if (outcomesInFlight || sessionDisposed) return;
+          runGuarded('switch-world', async () => {
+            // A different destination neither ends a farm day nor settles it.
+            await persistWorld();
+            if (sessionDisposed) return;
+            disposeSession();
+            const current = (await saveStore.listProfiles()).find(p => p.profileId === profile.profileId);
+            if (current) await chooseWorld(current);
+            else await showLobby();
+          }, () => { if (sessionDisposed) void showLobby(profile.profileId); else closeOverlay(); });
+        },
         audio, dayNumber:day.dayNumber,
         onAnimalHomes:() => showAnimalHomes(undefined,openPause),
-        onArrange:day.phase === 'morning' && !readyForVisitors(day)
-          ? undefined : () => openShop({standalone:true,arrange:true}),
+        onArrange: () => openFarmEditor(),
         onResume: () => closeOverlay(),
         sound: soundButtons(),
         onSettings: () => {
@@ -4653,10 +4432,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function rotateChoresForUnlocked(d: GameDayState): GameDayState {
       const unlocked = animalRegistry.filter((def) => save.unlockedSpecies.includes(def.speciesId));
-      const habitats = unlocked.map((def) => def.habitat);
-      const eggHabitats = unlocked.filter((def) => def.care.producesEggs).map((def) => def.habitat);
-      const ownJobs = Object.fromEntries(unlocked.flatMap((def) => def.care.jobs ? [[def.habitat, def.care.jobs]] : []));
-      return { ...d, chores: buildChores(d.dayNumber, habitats, eggHabitats, ownJobs) };
+      return { ...d, chores: choresForResidents(d.dayNumber, unlocked) };
     }
 
     // ---- day lifecycle ----
@@ -4696,8 +4472,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
         if (newcomer) {
           const key = newcomer.speciesId;
           const reserved = save.homeSites?.[key];
-          const site = reserved && siteChoices(key, farm.sites).includes(reserved) ? reserved
+          const site = reserved && siteChoices(key, farm.sites, farm.layout, farm.items).includes(reserved) ? reserved
             : await new Promise<string>(resolve => openOverlay(createHomePlan({
+                formatMoney: walletCurrency.format,
                 def: newcomer, farm, audio, onChoose: spot => { closeOverlay(); resolve(spot); },
               })));
           save = { ...welcomed, homeSites: { ...save.homeSites, ...farm.sites, [key]: site } };
@@ -4862,13 +4639,28 @@ export async function startGame(root: HTMLElement): Promise<void> {
     // The gate card shows its step before the farm is built, which holds the page.
     if (opening) await paintFirst();
     show(playView);
-    world.mount(worldHost);
+    world.events.onFrameInterval = deviceCheck.beginVisit();
+    try {
+      world.mount(worldHost);
+    } catch (error) {
+      if (world.events.onFrameInterval) deviceCheck.arm();
+      world.destroy();
+      playView.remove();
+      throw error;
+    }
+    // Only a live farm can receive controls and start music. Failed starts
+    // must leave no keyboard, pointer or audio listeners behind on retry.
+    window.addEventListener('pointerdown', notePointer, true);
+    window.addEventListener('keydown', noteKeyboard, true);
+    cues.attachUnlock(window);
+    cues.startMusic();
     opening?.step(2);
     void opening?.close();
     hud = createHud({
       audio,
       formatMoney,
       onPause: () => openPause(),
+      onArrange: () => { if (!activeOverlay) openFarmEditor(); },
       sound: soundButtons(),
       // Tapping the money opens the shop, from anywhere and in any phase.
       // Spending on a hat is not a maths gate and never was one — the barn
@@ -5129,7 +4921,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           syncWorld();
           return true;
         },
-        runPlacementFlow: (itemId: string) => runPlacementFlow(itemId),
+        runPlacementFlow: (itemId: string) => openFarmEditor(itemId),
         /** Build the starter hutch now, whatever the day (browser checks of holding). */
         buildHutch: () => {
           const def = animalRegistry.find(d => d.speciesId === 'guinea-pig');
@@ -5228,19 +5020,106 @@ export async function startGame(root: HTMLElement): Promise<void> {
   // has real progress (≥ tuned game-days). Declining is final for the
   // session — the offer never returns until the next launch.
   let installOfferDeclined = false;
-  /** Playtime after the jobs chosen for a keeper before their farm exists (N-78). */
-  const playtimeKey = (id: ProfileId): string => `playtimeAfterChores:${id}`;
   const tabKeeperKey = 'little-acres.playing-keeper';
 
-  async function showLobby(initialProfileId?: ProfileId): Promise<void> {
+  function playFarm(profile: Profile, destination?: 'egg-stall'): void {
+    try { sessionStorage.setItem(tabKeeperKey, profile.profileId); }
+    catch { /* The keeper can still choose their farm manually. */ }
+    // The gate card covers the screen until the farm has been drawn (N-75).
+    const opening = openGate(root, lobbyAudio, profile.settings.reducedMotion);
+    void paintFirst().then(() => openSession(profile, destination, opening)).then(() => opening.close()).catch((err: unknown) => {
+      void opening.close();
+      sessionOpen = false;
+      console.error('[little-acres] failed to open session:', err);
+      void evidenceStore.logDefect(
+        'open-session',
+        err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+      );
+      void showLobby(profile.profileId, err instanceof GraphicsUnavailable);
+    });
+  }
+
+  function clearDestination() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('world')) return;
+    url.searchParams.delete('world');
+    document.title = t('common.brand');
+    try { history.replaceState(history.state, '', url); } catch { /* Optional. */ }
+  }
+
+  async function chooseWorld(profile: Profile, initialWorld?: string): Promise<void> {
+    if (sessionOpen || saveStore.isReadOnly) return;
+    sessionOpen = true;
+    try { sessionStorage.setItem(tabKeeperKey, profile.profileId); }
+    catch { /* Restricted storage still allows the picker. */ }
+    try {
+      const settings = new PreferencesStore(profile.settings);
+      settings.attachRoot(document.documentElement);
+      const { adventureMap } = await import('./adventures');
+      const map = await adventureMap({
+        initialWorld,
+        profile: { ...profile, settings: settings.get() }, saveStore, evidenceStore, clock,
+        appVersion: APP_VERSION, contentVersion: CONTENT_VERSION,
+        audio: new SpeechAudioPrompt({ prefs: () => settings.get() }),
+        onBack: () => { sessionOpen = false; void showLobby(profile.profileId); },
+        onFarm: () => { sessionOpen = false; playFarm(profile); },
+        onSettings: () => { sessionOpen = false; openLobbySettings(profile, true); },
+        onParent: () => { sessionOpen = false; void openParentArea(profile.profileId); },
+      });
+      show(map);
+      map.querySelector('h1')?.focus({ preventScroll: true });
+    } catch (error) {
+      sessionOpen = false;
+      console.error('[little-acres] opening worlds', error);
+      await showLobby(profile.profileId);
+    }
+  }
+
+  function deskRoute(open: boolean) {
+    document.title = open ? t('desk.title') + ' · ' + t('common.brand') : t('common.brand');
+    const url = new URL(location.href);
+    if (open) url.searchParams.set('practice', 'everyday');
+    else url.searchParams.delete('practice');
+    try { history.replaceState(history.state, '', url); }
+    catch { /* The start screen also works without a mutable address. */ }
+  }
+
+  async function openEveryday(): Promise<void> {
+    if (sessionOpen || saveStore.isReadOnly) return;
+    sessionOpen = true;
+    lobbyAudio.cancel();
+    try {
+      const { everydayDesk } = await import('./everyday');
+      const desk = await everydayDesk({
+        saveStore, clock, appVersion: APP_VERSION, contentVersion: CONTENT_VERSION, audio: lobbyAudio,
+        onBack: () => { deskRoute(false); sessionOpen = false; void showLobby(); },
+      });
+      show(desk);
+      document.getElementById('la-boot')?.remove();
+      deskRoute(true);
+      desk.querySelector('h1')?.focus({ preventScroll: true });
+    } catch (error) {
+      sessionOpen = false;
+      console.error('[proovit] opening everyday maths', error);
+      deskRoute(false);
+      await showLobby();
+    }
+  }
+
+  async function showLobby(initialProfileId?: ProfileId, graphicsUnavailable = false): Promise<void> {
     currency = getCurrency((await meta.getDisplayCurrency()) ?? 'GBP');
     let selectedKeeper = initialProfileId;
     if (!selectedKeeper) {
       try { selectedKeeper = sessionStorage.getItem(tabKeeperKey) ?? undefined; }
       catch { /* Tab storage is optional in restricted browser sessions. */ }
     }
+    const target = new URL(location.href).searchParams.get('world') ?? '';
+    const name = placeLabel(target);
+    document.title = name ? name + ' · ' + t('common.brand') : t('common.brand');
     const lobby = createLobby({
+      startAt: name ? { id: target, name } : undefined,
       initialProfileId: selectedKeeper,
+      graphicsUnavailable,
       saveStore,
       audio: lobbyAudio,
       clock,
@@ -5258,22 +5137,16 @@ export async function startGame(root: HTMLElement): Promise<void> {
           installOfferDeclined = true;
         },
       },
-      onPlay: (profile, destination) => {
-        try { sessionStorage.setItem(tabKeeperKey, profile.profileId); }
-        catch { /* The keeper can still choose their farm manually. */ }
-        // The gate card covers the screen until the farm has been drawn (N-75).
-        const opening = openGate(root, lobbyAudio, profile.settings.reducedMotion);
-        void paintFirst().then(() => openSession(profile, destination, opening)).then(() => opening.close()).catch((err: unknown) => {
-          void opening.close();
-          sessionOpen = false;
-          console.error('[little-acres] failed to open session:', err);
-          void evidenceStore.logDefect(
-            'open-session',
-            err instanceof Error ? `${err.name}: ${err.message}` : String(err),
-          );
-          void showLobby();
-        });
+      onPlay: (profile, dest) => { clearDestination(); playFarm(profile, dest); },
+      onWorlds: (profile, dest) => {
+        clearDestination();
+        if (dest === 'little-acres') playFarm(profile);
+        else void chooseWorld(profile, dest);
       },
+      onEveryday: () => { clearDestination(); void openEveryday(); },
+      onGroup: () => void openParentArea(undefined, false, 'group'),
+      onRestore: () => void openParentArea(undefined, false, 'files'),
+      groups: async () => (await readPracticeRegister(saveStore.database)).groups,
       settleNotice: {
         due: () => isSettlementDue(pledge, clock.nowUtcMs()),
         open: () => void openParentArea(),
@@ -5282,7 +5155,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       onSettings: (profile) => openLobbySettings(profile),
       onParentArea: (id, practice) => void openParentArea(id, practice),
     });
-    show(lobby.el);
+    show(lobby.el, lobby.destroy);
     await lobby.refresh();
   }
 
@@ -5315,10 +5188,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
       },
       onBack: () => void showLobby(),
     });
-    show(wardrobe.el);
+    show(wardrobe.el, wardrobe.destroy);
   }
 
-  function openLobbySettings(profile: Profile): void {
+  function openLobbySettings(profile: Profile, returnToWorlds = false): void {
     const prefsStore = new PreferencesStore(profile.settings, async (prefs) => {
       await saveStore.putProfile({ ...profile, settings: prefs });
     });
@@ -5327,14 +5200,17 @@ export async function startGame(root: HTMLElement): Promise<void> {
       prefs: prefsStore,
       audio: lobbyAudio,
       aiVoiceOn: () => providerStore.isConfigured() && providerStore.capabilities().betterVoice,
-      onBack: () => void showLobby(),
+      onBack: () => returnToWorlds
+        ? void chooseWorld({ ...profile, settings: prefsStore.get() }) : void showLobby(),
     });
-    show(settings.el);
+    show(settings.el, settings.destroy);
   }
 
-  async function openParentArea(initialProfileId?: ProfileId, openPractice = false): Promise<void> {
+  async function openParentArea(initialProfileId?: ProfileId, openPractice = false, destination?: 'group' | 'files'): Promise<void> {
     const parentArea = createParentArea({
-      initialProfileId, openPractice,
+      deviceCheck,
+      initialProfileId, openPractice, openGroup: destination === 'group',
+      files: saveStore, openFiles: destination === 'files',
       saveStore,
       meta,
       audio: lobbyAudio,
@@ -5342,14 +5218,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
       currencies,
       formatMoney,
       group: {
-        read: () => getMeta<PracticeGroup>(saveStore.database, 'practiceGroup'),
-        write: async (value, keepers) => {
-          if (saveStore.isReadOnly) throw new Error('This tab is read-only');
-          const tx = saveStore.database.transaction([STORES.profiles, STORES.meta], 'readwrite');
-          for (const keeper of keepers) tx.objectStore(STORES.profiles).add(keeper);
-          tx.objectStore(STORES.meta).put({key:'practiceGroup', value});
-          await transactionDone(tx);
-        },
+        read: () => readPracticeRegister(saveStore.database),
+        write: (value, keepers) => writePracticeRegister(saveStore, value, keepers),
       },
       tablePractice: {
         read: id => getMeta<PracticeSet>(saveStore.database, tablePracticeKey(id)),
@@ -5376,10 +5246,23 @@ export async function startGame(root: HTMLElement): Promise<void> {
         },
       },
       mathsRecords: profileId => evidenceStore.iterate(profileId),
+      journeys: id => saveStore.loadJourneys(id),
       weeklyRecords: async profileId => {
         const rows: EvidenceRecord[] = [];
         const since = weekStart(clock.nowUtcMs());
-        for await (const row of evidenceStore.iterate(profileId)) if (row.timestamp >= since) rows.push(row);
+        // A probe this week may point to an earlier visit. Keep only those
+        // earlier examples that the weekly note actually references.
+        const recent = new Map<number, EvidenceRecord>();
+        for await (const row of evidenceStore.iterate(profileId)) {
+          if (row.timestamp >= since) {
+            const source = row.task.probeSource;
+            const earlier = source && recent.get(source.seq);
+            if (earlier && earlier.timestamp < since && !rows.includes(earlier)) rows.push(earlier);
+            rows.push(row);
+          }
+          recent.set(row.seq, row);
+          if (recent.size > learning.adventures.recentRecords) recent.delete(recent.keys().next().value!);
+        }
         return rows;
       },
       summariseProgress: async (profileId: ProfileId) => {
@@ -5401,7 +5284,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       onBack: id => void showLobby(id ?? initialProfileId),
       onOpenAiSettings: () => openAiSettings(),
     });
-    show(parentArea.el);
+    show(parentArea.el, parentArea.destroy);
   }
 
   /**
@@ -5423,7 +5306,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         audio: lobbyAudio,
         onBack: () => void openParentArea(),
       });
-      show(aiSettings.el);
+      show(aiSettings.el, aiSettings.destroy);
     })();
   }
 
@@ -5435,5 +5318,6 @@ export async function startGame(root: HTMLElement): Promise<void> {
     if (!isReadOnly && !sessionOpen) void showLobby();
   });
 
-  await showLobby();
+  if (!saveStore.isReadOnly && new URL(location.href).searchParams.get('practice') === 'everyday') await openEveryday();
+  else await showLobby();
 }

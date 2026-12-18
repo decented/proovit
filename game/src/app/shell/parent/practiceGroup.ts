@@ -1,192 +1,133 @@
+import { t } from '@content/strings';
+import type { PracticeRegister } from '@core/scheduler/groupFocus';
 import type { EvidenceRecord, Profile } from '@core/types';
-import { createKeeperProfile } from '../defaults';
 import { h } from '@ui/overlays/dom';
-import { renderPracticeReference } from './curriculumReference';
-import { practiceOptions, readMathsMap } from './mathsMap';
-import { isPracticeSet, practiceFacts, type PracticeSet } from '@core/scheduler/tablePractice';
-import { weeklyObservations, printNote, weekStart } from './weeklyNote';
+import { control, focusChoices, groupEditor } from './groupEditor';
+import { groupNote } from './groupNote';
 
-export type GroupFocus = 'ten' | 'groups' | PracticeSet;
-export interface PracticeGroup {
-  keeperIds: string[];
-  focus: GroupFocus;
-  until: number;
+export { activeFocus, type GroupFocus, type PracticeGroup } from '@core/scheduler/groupFocus';
+
+export interface RegisterPort {
+  read(): Promise<PracticeRegister>;
+  write(register: PracticeRegister, keepers: Profile[]): Promise<void>;
 }
 
-export function activeFocus(group: PracticeGroup | null, id: string, now: number): GroupFocus | null {
-  return group && group.until > now && group.keeperIds.includes(id) ? group.focus : null;
-}
-
-export function createPracticeGroup(deps: {
+interface RegisterDeps extends RegisterPort {
   profiles(): Promise<readonly Profile[]>;
-  read(): Promise<PracticeGroup | null>;
-  write(group: PracticeGroup, keepers: Profile[]): Promise<void>;
   records(id: string): Promise<EvidenceRecord[]>;
+  openKeeper(id: string): void;
+  selectedKeeper(): string | undefined;
   now(): number;
-}): HTMLElement {
-  const details = h('details', 'la-panel');
+}
+
+const style = `
+.la-register { overflow-wrap:anywhere; }
+.la-register summary { min-height:48px; }
+.la-register .la-group-fields { min-width:0; border:0; padding:0; margin:0; }
+.la-register .la-group-roster { min-width:0; padding:.6em; }
+.la-register .la-group-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(13em,100%),1fr)); gap:.35em; }
+.la-register .la-group-check:not([hidden]) { display:flex; align-items:center; min-height:48px; cursor:pointer; padding:0 .25em; }
+.la-register .la-group-check input { flex:none; }
+.la-register .la-group-check:has(:checked), .la-register .la-register-count { background:color-mix(in srgb,currentColor 7%,transparent); border-radius:.6em; }
+.la-register .la-register-count { padding:.55em; }
+.la-register .la-group-note > :is(h3,p) { margin:.45em 0; }
+.la-register .la-group-field { display:grid; gap:.3em; font-weight:650; grid-template-columns:minmax(0,1fr); }
+.la-register .la-input { min-width:0; width:100%; max-width:100%; min-height:48px; font-weight:400; }
+.la-register textarea { resize:vertical; }
+.la-register .la-row { gap:.4em; }
+.la-register .la-btn { max-width:100%; min-height:48px; padding:.5em .85em; margin:0; }
+.la-register .la-group-note table { width:100%; table-layout:fixed; border-collapse:collapse; }
+.la-register .la-group-note :is(th,td) { vertical-align:top; text-align:left; padding:.55em .3em; border-bottom:1px solid currentColor; }
+.la-register .la-group-note th:first-child { width:34%; }
+.la-register :is(small,strong,.la-register-count span) { display:block; }
+.la-register small { font-size:.86em; font-weight:400; }
+.la-register .la-keeper-note { background:none; text-align:left; color:inherit; min-height:48px;
+  min-width:min(48px,100%); max-width:100%; overflow-wrap:anywhere; cursor:pointer; padding:0; border:none;
+  font:inherit; text-decoration:underline; text-underline-offset:.15em; }
+.la-register a { color:inherit; }
+.la-register :is(summary,.la-keeper-note,input):focus-visible { outline:3px solid currentColor; outline-offset:2px; }
+.la-register :is([role=status],.la-stack):empty { display:none; }
+`;
+
+/** Constructed only inside the parent gate. Read a register only when expanded.
+ * A closed or changed selection must never receive a late report. */
+export function createPracticeGroup(deps: RegisterDeps) {
+  const el = h('details', 'la-register la-panel');
+  const summary = h('summary', undefined, t('parent.register.title'));
   const body = h('div', 'la-stack');
-  details.append(h('summary', undefined, 'Co-op and school group on this device'), body);
+  el.append(summary, h('style', undefined, style), body);
+  let selected: string | undefined;
   let version = 0;
-  async function render() {
+
+  async function render(focus = false) {
+    if (!el.open) return;
     const current = ++version;
     body.replaceChildren();
-    const [profiles, group] = await Promise.all([deps.profiles(), deps.read()]);
-    if (version !== current || !details.open) return;
-    const form = h('form', 'la-stack');
-    const roster = h('fieldset', 'la-stack');
-    roster.append(h('legend', undefined, 'Keepers in this group'));
-    const chosen = new Set<string>();
-    for (const profile of profiles) {
-      const label = h('label', 'la-row');
-      const check = h('input');
-      check.type = 'checkbox';
-      check.checked = group?.keeperIds.includes(profile.profileId) ?? false;
-      if (check.checked) chosen.add(profile.profileId);
-      check.onchange = () => {
-        if (check.checked) chosen.add(profile.profileId);
-        else chosen.delete(profile.profileId);
-      };
-      label.append(check, document.createTextNode(profile.displayName));
-      roster.append(label);
-    }
-    const addKeepers = h('label', 'la-stack', 'New keeper aliases, one per line');
-    const aliases = h('textarea', 'la-input');
-    aliases.rows = 2;
-    addKeepers.append(aliases);
-    const focusLabel = h('label', 'la-stack', 'Seven-day practice focus');
-    const select = h('select', 'la-input');
-    const focusOptions: [string,string][] = [
-      ['ten', 'Making ten'],
-      ['groups', 'Equal groups of four'], ...practiceOptions(),
-    ];
-    for (const [value, label] of focusOptions) {
-      const option = h('option', undefined, label);
-      option.value = value!;
-      select.append(option);
-    }
-    select.value = String(group?.focus ?? 'ten');
-    focusLabel.append(select);
-    const submit = h('button', 'la-btn la-btn--secondary', 'Save group and focus');
-    submit.type = 'submit';
-    const status = h('p');
-    status.setAttribute('role', 'status');
-    form.append(
-      roster,
-      addKeepers,
-      focusLabel,
-      h(
-        'p',
-        'la-quiet-line',
-        'The first suitable job in each new farm morning uses this focus for seven days. Clear a keeper’s tick to remove them from the group and keep their farm.',
-      ),
-      submit,
-      status,
-    );
-    body.append(form);
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      submit.disabled = true;
-      try {
-        const until = new Date(deps.now());
-        until.setDate(until.getDate() + 7);
-        const names = aliases.value
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-        const taken = new Set(profiles.map((p) => p.displayName.toLocaleLowerCase('en-GB')));
-        const keepers: Profile[] = [];
-        for (const name of names) {
-          const key = name.toLocaleLowerCase('en-GB');
-          if (name.length > 24 || taken.has(key)) {
-            status.textContent =
-              'Use a distinct alias of up to 24 characters for each new keeper. Tick existing keepers above.';
-            submit.disabled = false;
-            return;
-          }
-          taken.add(key);
-          keepers.push(createKeeperProfile(name, name + '’s farm', deps.now()));
-        }
-        await deps.write(
-          {
-            keeperIds: [...chosen, ...keepers.map((p) => p.profileId)],
-            focus: isPracticeSet(Number(select.value)) ? Number(select.value) : select.value as GroupFocus,
-            until: until.getTime(),
+    try {
+      const [register, profiles] = await Promise.all([deps.read(), deps.profiles()]);
+      if (current !== version || !el.open) return;
+      const keeper = deps.selectedKeeper();
+      const group = register.groups.find(g => g.id === selected)
+        ?? register.groups.find(g => keeper && g.keeperIds.includes(keeper)) ?? register.groups[0];
+      selected = group?.id;
+      const local = h('p', 'la-quiet-line', t('parent.register.local'));
+      const edit = (newGroup: boolean) => {
+        const form = groupEditor({
+          register, profiles, group: newGroup ? undefined : group, now: deps.now,
+          cancel: group ? () => void render(true) : undefined,
+          async save(value, keepers, id) {
+            await deps.write(value, keepers);
+            if (version !== current || !el.open) return;
+            selected = id;
+            await render(true);
           },
-          keepers,
-        );
-        await render();
-      } catch {
-        status.textContent = 'Could not save the group. Please try once more.';
-        submit.disabled = false;
+        });
+        body.replaceChildren(local, form);
+        if (focus || group) form.querySelector('input')?.focus();
+      };
+      if (!group) {
+        edit(true);
+        return;
       }
-    };
-    const members = profiles.filter((p) => group?.keeperIds.includes(p.profileId));
-    if (!group || !members.length) return;
-    const now = deps.now();
-    const report = h('article', 'la-stack');
-    report.append(
-      h('h3', undefined, 'Group practice note'),
-      h(
-        'p',
-        undefined,
-        new Date(now).toLocaleDateString('en-GB') +
-          ' · Focus: ' +
-          (focusOptions.find(([id]) => id === String(group.focus))?.[1] ?? '') +
-          ' · Through ' +
-          new Date(group.until).toLocaleDateString('en-GB'),
-      ),
-    );
-    const list = h('ul');
-    for (const p of members) {
-      const rows = await deps.records(p.profileId);
-      const observations = weeklyObservations(rows, p.profileId, now);
-      let focusExample;
-      if (isPracticeSet(group.focus)) {
-        const since = weekStart(now);
-        const mapped = await readMathsMap(rows.filter(r => r.timestamp >= since), p.profileId, now);
-        const facts = new Set(practiceFacts(group.focus));
-        const matching = [...mapped].filter(([id]) => facts.has(id));
-        matching.sort(([,a], [,b]) => b.timestamp - a.timestamp || b.seq - a.seq);
-        focusExample = matching[0]?.[1];
-      } else focusExample = observations.focusExamples.get(group.focus);
-      const observation = focusExample ?? observations.examples[0];
-      const familySeen = !!focusExample;
-      const finish =
-        typeof group.focus === 'number' ? 'Draw three rows of ' + group.focus + ' seats. Ask how many people can sit down.'
-          : group.focus.startsWith('bonds-') ? 'Set out ' + group.focus.slice(6) + ' counters. Hide some and ask how many are missing.'
-          : group.focus === 'ten' ? 'Lay eight spoons in ten places and ask how many are missing.'
-          : 'Share twelve counters between tables of four and ask how many tables are full.';
-      list.append(
-        h(
-          'li',
-          undefined,
-          p.displayName +
-            ' · ' +
-            (!familySeen && observation ? 'No completed example of this focus this week. In another job, ' : '') +
-            (observation
-              ? observation.question + ' ' + observation.description
-              : 'No readable completed job this week.') +
-            (familySeen ? ' Next activity: ' : ' Try the focus together: ') +
-            finish,
-        ),
-      );
+      const label = h('label', 'la-group-field', t('shell.lobby.group'));
+      const select = h('select', 'la-input');
+      for (const item of register.groups) select.add(new Option(item.name, item.id));
+      select.value = group.id;
+      select.onchange = () => {
+        selected = select.value;
+        void render(true);
+      };
+      label.append(select);
+      const actions = h('div', 'la-row');
+      const update = control('edit');
+      update.onclick = () => edit(false);
+      const add = control('new');
+      add.onclick = () => edit(true);
+      actions.append(update, add);
+      const report = h('div', undefined, t('parent.register.loading'));
+      report.setAttribute('aria-busy', 'true');
+      body.append(label, actions, report, local);
+      if (focus) select.focus();
+      const focusLabel = focusChoices().find(([value]) => value === group.focus)![1];
+      const note = await groupNote(group, focusLabel, profiles, deps.now(), deps.records, deps.openKeeper,
+        () => current === version && el.open && report.parentNode === body);
+      if (current === version && el.open) {
+        report.replaceChildren(note);
+        report.setAttribute('aria-busy', 'false');
+      }
+    } catch {
+      if (current === version) body.textContent = t('parent.register.errorRead');
     }
-    const practiceSet = group.focus === 'ten' ? 'bonds-10' : group.focus === 'groups' ? 4 : group.focus;
-    report.append(list, renderPracticeReference(practiceSet));
-    const print = h('button', 'la-btn la-btn--secondary', 'Print group note');
-    print.onclick = () => printNote(report);
-    if (version === current && details.open) body.append(report, print);
   }
-  details.ontoggle = () => {
-    if (!details.open) {
-      version++;
-      body.replaceChildren();
-      return;
-    }
-    void render().catch(() => {
-      body.textContent = 'Could not load this group. Reopen it to retry.';
-    });
+
+  function clear() {
+    version++;
+    body.replaceChildren();
+  }
+  el.ontoggle = () => el.open ? void render() : clear();
+  return {
+    el,
+    refresh() { void render(); },
+    destroy() { el.ontoggle = null; clear(); },
   };
-  return details;
 }

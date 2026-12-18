@@ -2,6 +2,7 @@ import type { StringCatalogue } from '../index';
 
 /** Cross-cutting strings. Each area adds its own file alongside this one. */
 export const common: StringCatalogue = {
+  'common.brand': { text: 'Proovit' },
   'common.game.title': { text: 'Little Acres' },
   'common.game.subtitle': { text: 'a Proovit game' },
   'common.action.continue': { text: 'Continue', iconId: 'arrow-right' },

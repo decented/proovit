@@ -80,6 +80,10 @@ export const tasks: StringCatalogue = {
     text: 'Here are {total} {items}. Put {groupSize} into each crate. How many crates can you fill?',
     iconId: 'box',
   },
+  'tasks.feeding.groups.remainder': {
+    text: 'The bin holds {total} scoops of feed. Fill crates of {groupSize}. How many scoops are left in the bin?',
+    iconId: 'feed-bucket',
+  },
 
   // --- Feeding: fill the bowl to the line (number bonds) ----------------
   'tasks.feeding.bowl.missing': {
@@ -160,6 +164,10 @@ export const tasks: StringCatalogue = {
     text: 'Fill {groupCount} buckets with {groupSize} scoops in each.',
     iconId: 'water-drop',
   },
+  'tasks.water.groups.remainder': {
+    text: 'The barrel holds {total} scoops of water. Fill buckets of {groupSize}. How many scoops are left in the barrel?',
+    iconId: 'water-drop',
+  },
 
   // --- Water: enough for the whole round (numeric) ---------------------
   'tasks.water.round.total': {
@@ -200,6 +208,10 @@ export const tasks: StringCatalogue = {
   },
   'tasks.mucking.sacks.total': {
     text: 'Fill {groupCount} crates with {groupSize} {items} in each.',
+    iconId: 'broom',
+  },
+  'tasks.mucking.sacks.remainder': {
+    text: 'The barrow holds {total} armfuls of straw. Fill crates of {groupSize}. How many armfuls are left in the barrow?',
     iconId: 'broom',
   },
 
@@ -308,6 +320,10 @@ export const tasks: StringCatalogue = {
   },
   'tasks.eggs.groups.total': {
     text: 'Fill {groupCount} boxes with {groupSize} eggs in each.',
+    iconId: 'egg',
+  },
+  'tasks.eggs.groups.remainder': {
+    text: 'The basket holds {total} eggs. Fill boxes of {groupSize}. How many eggs are left in the basket?',
     iconId: 'egg',
   },
 

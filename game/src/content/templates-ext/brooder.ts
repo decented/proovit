@@ -12,8 +12,9 @@
  */
 
 import type { AuthoredTemplate } from '@core/generator/authoring'
+import { ask, missingPart } from '@core/generator/algebra'
 
-const atomSelectors = ['bonds.*', 'strategy.bonds.*', 'addsub.missing.*', 'counting.compose.*']
+const atomSelectors = ['bonds.*', 'addsub.missing.*', 'counting.compose.*']
 
 const representationModes: AuthoredTemplate['representationModes'] = ['neutral-manipulative', 'diagram', 'pictorial']
 
@@ -24,7 +25,6 @@ const variables: AuthoredTemplate['variables'] = [
 ]
 
 const constraints = ['capacity == 10', 'missing == capacity - have', 'have < capacity', 'have >= 1']
-const solution = { missing: 'capacity - have' }
 
 const curatedFallbacks = [
   { capacity: 10, have: 6, missing: 4 },
@@ -42,7 +42,7 @@ export const brooderTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['headcount'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -55,7 +55,6 @@ export const brooderTemplates: readonly AuthoredTemplate[] = [
     difficultyFeatures: ['missing-addend'],
     curatedFallbacks,
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'brooder-headcount',
     baseDifficultyBand: 1,
     speciesPool: ['chick'],
@@ -72,7 +71,7 @@ export const brooderTemplates: readonly AuthoredTemplate[] = [
     scenarioTags: ['feeding'],
     minigameId: 'tens-frame',
     representationModes,
-    unknownSlots: ['missing'],
+    ...ask(missingPart, 'missing'),
     variables,
     constraints,
     promptPatterns: {
@@ -85,7 +84,6 @@ export const brooderTemplates: readonly AuthoredTemplate[] = [
     difficultyFeatures: ['missing-addend'],
     curatedFallbacks,
     operandBinding: { a: 'missing', b: 'have', result: 'capacity' },
-    solution,
     familyId: 'brooder-feeder',
     baseDifficultyBand: 1,
     speciesPool: ['chick'],

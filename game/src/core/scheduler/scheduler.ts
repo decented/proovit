@@ -31,6 +31,7 @@ import type {
 } from '@core/types';
 import type { CurriculumGraph, Scheduler } from '@core/ports';
 import { DAY_MS } from '@core/clock';
+import { isIndependentSuccess } from '@core/evidence/independence';
 import { learning } from '@tuning/index';
 import { representationForStage } from '@core/curriculum/stageEngine';
 import { factOpen, isOneTimesFact, isRetiredAtom, ladderFactsFirst, tableProbeFacts, tableStatus, tablesOf, type TableStatus } from '@core/curriculum/tableLadder';
@@ -41,6 +42,7 @@ import {
   nextIntervalDays as stabilityNextIntervalDays,
   observeRt,
   predictRecall as stabilityPredictRecall,
+  recallIntervalSeconds,
   recentRates,
   rtKeyFor,
   rtZ,
@@ -89,8 +91,8 @@ export interface SchedulerOptions {
   /**
    * N-63: whether a job the child can do today can pose this atom (the app
    * asks its templates against the day's chores; core never imports
-   * content). A new item nothing can pose would hold one of the day's
-   * new-item places and never arrive, so new-item selection passes over it.
+   * content). N-82: this guard also covers reviews and probes. A job that
+   * cannot arrive today must not take a place or add to the review load.
    * Absent: every atom counts as posable.
    */
   canPoseNew?: (atomId: AtomId) => boolean;
@@ -109,8 +111,7 @@ interface Remediation {
 }
 
 interface PlanRuntime {
-  index: number;
-  deferred: SessionPlanSlot[];
+  pending: SessionPlanSlot[];
   /** Cues a scoped pull (nextTaskIntentWhere) already served — the ordinary
    *  walk skips them so a slot is never served twice (G-14). */
   taken?: Set<string>;
@@ -148,7 +149,7 @@ export class SpacedScheduler implements Scheduler {
   private readonly sesCfg: SessionTuning;
   private lowStress: boolean;
   private readonly tableSteps: readonly (readonly number[])[] | null;
-  private readonly canPoseNew: (atomId: AtomId) => boolean;
+  private readonly canPose: (atomId: AtomId) => boolean;
   private tableProbesIssued = 0;
 
   // Private instrumentation & session runtime (reset by buildSessionPlan).
@@ -183,7 +184,7 @@ export class SpacedScheduler implements Scheduler {
     this.sesCfg = opts.sessionConfig ?? sessionTuning;
     this.lowStress = opts.flags?.lowStressMode ?? false;
     this.tableSteps = opts.tableSteps ?? null;
-    this.canPoseNew = opts.canPoseNew ?? (() => true);
+    this.canPose = (id) => !isRetiredAtom(id) && (opts.canPoseNew?.(id) ?? true);
   }
 
   /** The learner's items that can still be served: a retired unit fact's record stays, but it rests. */
@@ -252,12 +253,7 @@ export class SpacedScheduler implements Scheduler {
       this.paceSamplesMs.push(durationMs);
       if (this.paceSamplesMs.length > this.cfg.paceSampleWindow) this.paceSamplesMs.shift();
     }
-    const independent = record.response.scored && record.response.correct &&
-      record.response.completionState === 'completed' && !record.response.selfCorrected &&
-      !record.support.workedSolutionShown && record.support.representationRevealCount === 0 &&
-      record.support.hints.length === 0 &&
-      record.support.assistLevel === 0 && !record.interaction.randomSearch;
-    this.independentRun = independent ? this.independentRun + 1 : 0;
+    this.independentRun = isIndependentSuccess(record) ? this.independentRun + 1 : 0;
     if (record.response.scored) {
       this.scoredCount += 1;
       this.attemptsByCue.set(
@@ -338,9 +334,10 @@ export class SpacedScheduler implements Scheduler {
     this.tableProbesIssued = 0;
     this.activeProfile = profileId;
 
-    // The unit facts are never offered or practised (project decision, N-60):
-    // an old item for one keeps its record but never comes back as a review.
-    const states = this.servableStates(profileId);
+    // A job unavailable today still counts towards prerequisites and table
+    // evidence. It rests in the history, outside today's review budgets.
+    const history = this.servableStates(profileId);
+    const states = history.filter((s) => this.canPose(s.atomId));
     const learner = this.data.learnerState(profileId) ?? emptyLearner(profileId);
     const cfg = this.cfg;
 
@@ -473,12 +470,12 @@ export class SpacedScheduler implements Scheduler {
     // they are secure, those standing between the child and an open table's
     // facts first (whatever their own gate says: they are already met), then
     // the one rested longest.
-    const ladder = this.tableStatusFor(learner, states);
-    const ready = this.curriculum.getReadyAtoms(learner, states);
+    const ladder = this.tableStatusFor(learner, history);
+    const ready = this.curriculum.getReadyAtoms(learner, history);
     const blockers = this.factBlockers(ladder);
     const acquiring = new Set(ready.filter((a) => a.kind !== 'fact').map((a) => a.id));
     for (const id of blockers) {
-      const st = this.curriculum.deriveAtomState?.(id, learner, states);
+      const st = this.curriculum.deriveAtomState?.(id, learner, history);
       if (st === 'Introduced' || st === 'Acquiring') acquiring.add(id);
     }
     const acquiringSlots: ItemState[] = [];
@@ -491,6 +488,12 @@ export class SpacedScheduler implements Scheduler {
       acquiringSlots.push(s);
       used.add(s.cueItemId);
     }
+    // A prerequisite already due cannot take a second place above. Use
+    // any remaining acquisition priority to bring it forward in the same
+    // due share, so a short morning can still reach it.
+    const acquiringPrerequisite = (id: AtomId) => blockers.has(id) && acquiring.has(id);
+    const priorityDue = dueSlots.filter((s) => acquiringPrerequisite(s.atomId))
+      .slice(0, cfg.acquiringConceptsPerSession - acquiringSlots.length);
 
     // ---- Transfer / variation pool (disjoint from due and fragile picks) ----
     const transferPool = states
@@ -535,13 +538,13 @@ export class SpacedScheduler implements Scheduler {
     // N-63: an atom only ever met unscored (a declined "have a go?") has no
     // review schedule, so it would never come back as due; it still counts
     // as unseen here, or a declined probe would strand the fact for good.
-    const metScored = new Set(states
+    const metScored = new Set(history
       .filter((s) => s.lastScoredReviewAt != null || s.nextDueAt != null || s.teachingMode || s.reviewCount > 0)
       .map((s) => s.atomId));
     const unseen = (as: readonly import('@core/types').AtomDef[]) =>
       as.filter((a) => !metScored.has(a.id));
     const frontier = this.discovering
-      ? this.orderForDiscovery(unseen(this.curriculum.getProbeFrontier(learner)).filter((a) => this.canPoseNew(a.id)))
+      ? this.orderForDiscovery(unseen(this.curriculum.getProbeFrontier(learner)).filter((a) => this.canPose(a.id)))
       : [];
     // Probed out (every anchor already carries evidence) → fall back to the
     // ordinary gate, so a session is never starved while the observation
@@ -551,14 +554,15 @@ export class SpacedScheduler implements Scheduler {
     // N-63: nor anything no job today can pose (a new item that cannot
     // arrive would only hold a place).
     const allowed = (a: import('@core/types').AtomDef) =>
-      !isOneTimesFact(a.id) && (!ladder || factOpen(a.id, ladder)) && this.canPoseNew(a.id);
+      (!ladder || factOpen(a.id, ladder)) && this.canPose(a.id);
     const ordered =
       frontier.length > 0
-        ? frontier.filter((a) => !isOneTimesFact(a.id))
+        ? frontier
         : ladderFactsFirst(
-            this.scoreNewCandidates(unseen(ready).filter(allowed), states, nowUtc),
+            this.scoreNewCandidates(unseen(ready).filter(allowed), history, nowUtc),
             ladder,
             learning.tables.ladderNewFactsPerSession,
+            { firstTries: learner.firstTryFamilies ?? [], items: history, cfg: learning.tables },
           );
     const newAtoms = ordered
       .slice(0, newCount)
@@ -588,7 +592,7 @@ export class SpacedScheduler implements Scheduler {
       });
     }
     const queues: { share: SessionPlanSlot['share']; items: (ItemState | null)[]; code?: string; missingRep?: boolean }[] = [
-      { share: 'due', items: [...dueSlots] },
+      { share: 'due', items: [...priorityDue, ...dueSlots.filter((s) => !priorityDue.includes(s))] },
       { share: 'due', items: [...acquiringSlots], code: 'ACQUIRING', missingRep: true },
       { share: 'new', items: newAtoms.map(() => null) },
       { share: 'fragile', items: [...fragileSlots] },
@@ -629,7 +633,7 @@ export class SpacedScheduler implements Scheduler {
     // Queued next-session follow-ups become transfer slots (feedback integration).
     for (const f of this.nextSessionFollowUps.splice(0)) {
       const atom = this.tryAtom(f.atomId);
-      if (!atom) continue;
+      if (!atom || !this.canPose(f.atomId)) continue;
       slots.push({
         share: 'transfer',
         intent: this.bareIntent({
@@ -646,13 +650,15 @@ export class SpacedScheduler implements Scheduler {
       });
     }
 
-    // End on a likely success (D12): move the highest-recall non-warmup slot
-    // last (warm-ups must stay at the session start).
+    // End on a likely success (D12). Keep warm-ups and acquiring table
+    // prerequisites in reach. A familiar cue may have high recall while the
+    // concept still needs practice, and the last slot can fall past the chores.
     let bestIdx = -1;
     let bestRecall = -1;
     for (let i = 0; i < slots.length; i++) {
-      if (slots[i]!.share === 'warmup') continue;
-      const r = slots[i]!.intent.predictedRecall;
+      const { share, intent } = slots[i]!;
+      if (share === 'warmup' || acquiringPrerequisite(intent.atomId)) continue;
+      const r = intent.predictedRecall;
       if (r != null && r > bestRecall) {
         bestRecall = r;
         bestIdx = i;
@@ -723,6 +729,7 @@ export class SpacedScheduler implements Scheduler {
     learner: LearnerState,
     states: readonly ItemState[],
     day: GameDayState,
+    available: (id: AtomId) => boolean,
   ): TaskIntent | null {
     if (this.tableProbesIssued >= learning.tables.probesPerSession) return null;
     if (this.independentRun < learning.learner.stretchProbeMinScored) return null;
@@ -737,7 +744,7 @@ export class SpacedScheduler implements Scheduler {
       }).gatePasses?.(this.curriculum.getAtom('mult.fact.2x10'), learner, states) ?? false);
     if (!begun) return null;
     const candidate = tableProbeFacts(ladder, states, learning.tables).find(
-      (id) => learner.atoms[id]?.declines?.lastDay !== day.dayNumber && this.tryAtom(id),
+      (id) => learner.atoms[id]?.declines?.lastDay !== day.dayNumber && available(id) && this.tryAtom(id),
     );
     if (!candidate) return null;
     const atom = this.tryAtom(candidate)!;
@@ -805,20 +812,9 @@ export class SpacedScheduler implements Scheduler {
   // Live selection (D10 wrong-answer flow, frustration inserts, queues)
   // -------------------------------------------------------------------------
 
-  nextTaskIntent(plan: SessionPlan, day: GameDayState): TaskIntent | null {
-    // A retired atom (the unit facts, N-60) is never asked for, whichever
-    // route would have chosen it: an old save's item, a prerequisite offered
-    // as support, a rollback. Each pick moves its own queue on, so passing
-    // over one and picking again always makes progress; the bound is a guard.
-    for (let tries = 0; tries < 64; tries++) {
-      const intent = this.pickNextIntent(plan, day);
-      if (!intent || !isRetiredAtom(intent.atomId)) return intent;
-    }
-    return null;
-  }
-
-  private pickNextIntent(plan: SessionPlan, day: GameDayState): TaskIntent | null {
-    const runtime = this.planRuntime.get(plan) ?? { index: 0, deferred: [] };
+  nextTaskIntent(plan: SessionPlan, day: GameDayState, match?: (id: AtomId) => boolean): TaskIntent | null {
+    const available = (id: AtomId) => this.canPose(id) && (match?.(id) ?? true);
+    const runtime = this.planRuntime.get(plan) ?? { pending: [...plan.slots] };
     this.planRuntime.set(plan, runtime);
     const profileId = plan.profileId;
     const states = this.servableStates(profileId);
@@ -835,7 +831,7 @@ export class SpacedScheduler implements Scheduler {
           elapsed >= this.cfg.remediationExactMinDelayMs) ||
         scoredSince > this.cfg.remediationExactGapItems[1];
       const state = states.find((s) => s.cueItemId === r.cueItemId);
-      if (ripe && state) {
+      if (ripe && state && available(state.atomId)) {
         r.retestIssued = true;
         if (state.teachingMode) {
           // Scored retesting is suspended (D10.5): present a supported
@@ -854,7 +850,7 @@ export class SpacedScheduler implements Scheduler {
       const since = this.activityCount - r.activityCountAtError;
       if (since >= this.cfg.remediationRelatedGap[0]) {
         r.relatedDone = true;
-        const related = this.relatedCueFor(r, states, learner);
+        const related = this.relatedCueFor(r, states, learner, available);
         if (related) return related;
       }
     }
@@ -867,6 +863,7 @@ export class SpacedScheduler implements Scheduler {
           (s) =>
             !s.teachingMode &&
             s.reviewCount > 0 &&
+            available(s.atomId) &&
             !this.blockedCue(s.cueItemId) &&
             !this.remediations.some((r) => r.cueItemId === s.cueItemId),
         )
@@ -883,7 +880,8 @@ export class SpacedScheduler implements Scheduler {
     }
 
     // 4) Probe requests from the diagnosis engine.
-    const probe = this.probeQueue.shift();
+    const probeIndex = this.probeQueue.findIndex((p) => available(p.atomId));
+    const probe = probeIndex >= 0 ? this.probeQueue.splice(probeIndex, 1)[0] : undefined;
     if (probe) {
       const atom = this.tryAtom(probe.atomId);
       if (atom) {
@@ -901,16 +899,18 @@ export class SpacedScheduler implements Scheduler {
     }
 
     // 5) In-session follow-ups from the feedback planner.
-    const followUp = this.followUpQueue.shift();
+    const followUpIndex = this.followUpQueue.findIndex((f) => available(f.atomId));
+    const followUp = followUpIndex >= 0 ? this.followUpQueue.splice(followUpIndex, 1)[0] : undefined;
     if (followUp) {
       const source = this.tryAtom(followUp.atomId);
       if (source) {
         const support = followUp.kind === 'guidedReconstruction';
         const rule = followUp.misconceptionId;
         const evidence = rule ? learner.atoms[source.id]?.misconceptions[rule]?.evidence ?? 0 : 0;
-        const atom = support && rule && evidence >= this.curCfg.repairTriggerConceptErrors
+        const target = support && rule && evidence >= this.curCfg.repairTriggerConceptErrors
           ? this.curriculum.rollbackTarget(source.id, rule)
           : source;
+        const atom = available(target.id) ? target : source;
         const codes = ['FOLLOW_UP', followUp.kind.toUpperCase()];
         if (support) codes.push('TEACHING_MODE');
         if (atom.id !== source.id) codes.push('PREREQUISITE_REPAIR');
@@ -945,7 +945,7 @@ export class SpacedScheduler implements Scheduler {
         .filter(
           (a) =>
             !introduced.has(a.id) &&
-            !isOneTimesFact(a.id) &&
+            available(a.id) &&
             // The ladder's own "have a go?" probes look ahead at tables;
             // a stretch never reaches a closed table's facts.
             (!stretchLadder || factOpen(a.id, stretchLadder)) &&
@@ -973,14 +973,14 @@ export class SpacedScheduler implements Scheduler {
     //     one, so a child who already knows a table can skip ahead. Purpose
     //     'discovery': "Not today" is a fine answer and a miss is never
     //     counted against them. Only once the tables have begun.
-    const tableProbe = this.nextTableProbe(learner, states, day);
+    const tableProbe = this.nextTableProbe(learner, states, day, available);
     if (tableProbe) return tableProbe;
 
     // A sustained clean run can bring forward a transfer task already in
     // the plan. Its normal cue budget, due items and stop offer still apply.
     if (!this.discovering && this.independentRun >= this.sesCfg.boredomFluentRunThreshold) {
       const transfer = this.nextTaskIntentWhere(plan, day,
-        (id) => learner.atoms[id]?.declines?.lastDay !== day.dayNumber, 'transfer');
+        (id) => learner.atoms[id]?.declines?.lastDay !== day.dayNumber && available(id), 'transfer');
       if (transfer) {
         this.independentRun = 0;
         return { ...transfer, selectionReasonCodes: [...transfer.selectionReasonCodes, 'FLUENT_RUN_TRANSFER'] };
@@ -998,45 +998,47 @@ export class SpacedScheduler implements Scheduler {
         .filter(([, a]) => a.declines?.lastDay != null && a.declines.lastDay === day.dayNumber)
         .map(([atomId]) => atomId),
     );
-    const tryNext = (): TaskIntent | null => {
-      while (runtime.index < plan.slots.length || runtime.deferred.length > 0) {
-        const slot =
-          runtime.index < plan.slots.length
-            ? plan.slots[runtime.index++]!
-            : runtime.deferred.shift()!;
-        const cue = slot.intent.cueItemId;
-        if (runtime.taken?.has(cue)) continue; // served by a scoped pull
-        if (this.blockedCue(cue)) continue;
-        if (this.remediations.some((r) => r.cueItemId === cue && !r.retestIssued)) {
-          continue; // the retest path owns this cue now
-        }
-        if (deferredCues.has(cue)) {
-          runtime.deferred.push(slot);
-          deferredCues.delete(cue); // avoid infinite defer loops
-          continue;
-        }
-        if (restedAtoms.has(slot.intent.atomId)) {
-          runtime.deferred.push(slot);
-          restedAtoms.delete(slot.intent.atomId);
-          continue;
-        }
-        const state = this.data
-          .itemStates(this.activeProfile ?? plan.profileId)
-          .find((s) => s.cueItemId === cue);
-        if (state?.teachingMode) {
-          // Scored testing suspended → teaching-mode relearn intent instead.
-          return {
-            ...slot.intent,
-            purpose: 'relearn',
-            schedulerReason: 'teaching mode: scored testing suspended',
-            selectionReasonCodes: [...slot.intent.selectionReasonCodes, 'TEACHING_MODE'],
-          };
-        }
-        return slot.intent;
+    // Keep slots this place cannot pose in their original order for the
+    // next matching chore or shop. Only a child's deferral moves one back.
+    for (let i = 0; i < runtime.pending.length;) {
+      const slot = runtime.pending[i]!;
+      if (match && !match(slot.intent.atomId)) {
+        i++;
+        continue;
       }
-      return null;
-    };
-    return tryNext();
+      runtime.pending.splice(i, 1);
+      const cue = slot.intent.cueItemId;
+      if (runtime.taken?.has(cue)) continue; // served by a scoped pull
+      if (this.blockedCue(cue)) continue;
+      if (!this.canPose(slot.intent.atomId)) continue;
+      if (this.remediations.some((r) => r.cueItemId === cue && !r.retestIssued)) {
+        continue; // the retest path owns this cue now
+      }
+      if (deferredCues.has(cue)) {
+        runtime.pending.push(slot);
+        deferredCues.delete(cue); // avoid infinite defer loops
+        continue;
+      }
+      if (restedAtoms.has(slot.intent.atomId)) {
+        runtime.pending.push(slot);
+        restedAtoms.delete(slot.intent.atomId);
+        continue;
+      }
+      const state = this.data
+        .itemStates(this.activeProfile ?? plan.profileId)
+        .find((s) => s.cueItemId === cue);
+      if (state?.teachingMode) {
+        // Scored testing suspended → teaching-mode relearn intent instead.
+        return {
+          ...slot.intent,
+          purpose: 'relearn',
+          schedulerReason: 'teaching mode: scored testing suspended',
+          selectionReasonCodes: [...slot.intent.selectionReasonCodes, 'TEACHING_MODE'],
+        };
+      }
+      return slot.intent;
+    }
+    return null;
   }
 
   /**
@@ -1053,21 +1055,17 @@ export class SpacedScheduler implements Scheduler {
     match: (atomId: AtomId) => boolean,
     share?: SessionPlanSlot['share'],
   ): TaskIntent | null {
-    const runtime = this.planRuntime.get(plan) ?? { index: 0, deferred: [] };
+    const runtime = this.planRuntime.get(plan) ?? { pending: [...plan.slots] };
     this.planRuntime.set(plan, runtime);
     const taken = (runtime.taken ??= new Set<string>());
     const deferredCues = new Set(day.deferredCues);
-    const candidates: SessionPlanSlot[] = [
-      ...plan.slots.slice(runtime.index),
-      ...runtime.deferred,
-    ];
     const teachingCues = new Set(this.data.itemStates(plan.profileId)
       .filter((state) => state.teachingMode).map((state) => state.cueItemId));
-    for (const slot of candidates) {
+    for (const slot of runtime.pending) {
       const cue = slot.intent.cueItemId;
       if (taken.has(cue) || (share && slot.share !== share)) continue;
       if (share && teachingCues.has(cue)) continue;
-      if (!match(slot.intent.atomId) || isRetiredAtom(slot.intent.atomId)) continue;
+      if (!match(slot.intent.atomId) || !this.canPose(slot.intent.atomId)) continue;
       if (this.blockedCue(cue)) continue;
       if (deferredCues.has(cue)) continue;
       if (this.remediations.some((r) => r.cueItemId === cue && !r.retestIssued)) continue;
@@ -1101,11 +1099,12 @@ export class SpacedScheduler implements Scheduler {
     r: Remediation,
     states: readonly ItemState[],
     learner: LearnerState,
+    available: (id: AtomId) => boolean,
   ): TaskIntent | null {
     // Prefer a sibling cue in the same family, then a critical prerequisite,
     // then the same atom under a different prompt form — never the identical cue.
     const sibling = states.find(
-      (s) => s.familyId === r.familyId && s.cueItemId !== r.cueItemId && !s.teachingMode,
+      (s) => s.familyId === r.familyId && s.cueItemId !== r.cueItemId && !s.teachingMode && available(s.atomId),
     );
     if (sibling) {
       return this.intentForState(sibling, learner, 'relatedSupport', this.clock.nowUtcMs(), [
@@ -1115,7 +1114,8 @@ export class SpacedScheduler implements Scheduler {
     }
     const atom = this.tryAtom(r.atomId);
     if (atom) {
-      const prereq = atom.prerequisites.find((p) => p.critical) ?? atom.prerequisites[0];
+      const options = atom.prerequisites.filter((p) => available(p.atomId));
+      const prereq = options.find((p) => p.critical) ?? options[0];
       if (prereq) {
         const prereqAtom = this.tryAtom(prereq.atomId);
         if (prereqAtom) {
@@ -1132,7 +1132,7 @@ export class SpacedScheduler implements Scheduler {
         }
       }
       const otherForm = atom.problemForms.find((f) => f !== r.promptForm);
-      if (otherForm) {
+      if (otherForm && available(r.atomId)) {
         return this.bareIntent({
           cueItemId: `${r.atomId}#${otherForm}`,
           atomId: r.atomId,
@@ -1168,10 +1168,7 @@ export class SpacedScheduler implements Scheduler {
       schedulerReason: `${purpose}: R=${recall.toFixed(2)}, S=${state.stabilityDays.toFixed(2)}d`,
       selectionReasonCodes: codes,
       predictedRecall: recall,
-      previousIntervalSeconds:
-        state.lastScoredReviewAt == null
-          ? null
-          : Math.max(0, (nowUtc - state.lastScoredReviewAt) / 1000),
+      previousIntervalSeconds: recallIntervalSeconds(state, nowUtc),
       contextNovelty: 'practised',
       isBridgeItem: false,
       isDelayedCheck: false,

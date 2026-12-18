@@ -37,20 +37,6 @@ function lattice(x: number, y: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295
 }
 
-/** Soft blotches, 0 to 1, in a pattern that repeats every `wrap` cells. */
-function blotch(x: number, y: number, seed: number, wrap: number): number {
-  const x0 = Math.floor(x)
-  const y0 = Math.floor(y)
-  const fx = x - x0
-  const fy = y - y0
-  const u = fx * fx * (3 - 2 * fx)
-  const v = fy * fy * (3 - 2 * fy)
-  const at = (i: number, j: number): number => lattice((x0 + i) % wrap, (y0 + j) % wrap, seed)
-  const top = at(0, 0) + (at(1, 0) - at(0, 0)) * u
-  const low = at(0, 1) + (at(1, 1) - at(0, 1)) * u
-  return top + (low - top) * v
-}
-
 const soft = (from: number, to: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)))
   return t * t * (3 - 2 * t)
@@ -61,30 +47,47 @@ const soft = (from: number, to: number, x: number): number => {
 // ---------------------------------------------------------------------------
 
 const SIZE = 1024
+const TILE = 256
 const CELL = (GROUND_HALF * 2) / SIZE
 
-/**
- * Blotches `metres` across for every texel of the painting. The same pattern as
- * `blotch`, but the lattice is worked out once, not four times for each texel:
- * this runs while the child waits for the farm.
- */
-function blotches(metres: number, seed: number): (i: number, j: number) => number {
-  const cells = Math.ceil((GROUND_HALF * 2) / metres) + 2
-  const points = Float32Array.from({ length: cells * cells }, (_, k) => lattice(k % cells, Math.floor(k / cells), seed))
-  const cell = new Uint16Array(SIZE)
-  const part = new Float32Array(SIZE)
-  for (let i = 0; i < SIZE; i++) {
-    const at = (i * CELL) / metres
+/** Adjacent texels use the same lattice points. Compute them once per
+ * layer, wrapping only the close-up tile. Keep the park's existing 32-bit
+ * samples and the tile's full-precision samples. */
+function noiseRows(size: number, seed: number, cells: number, coordinate: (i: number) => number, wrap = 0) {
+  const Precision = wrap ? Float64Array : Float32Array
+  const cell = new Uint16Array(size)
+  const part = new Precision(size)
+  for (let i = 0; i < size; i++) {
+    const at = coordinate(i)
     cell[i] = Math.floor(at)
     part[i] = soft(0, 1, at - cell[i]!)
   }
-  return (i, j) => {
-    const at = cell[j]! * cells + cell[i]!
-    const u = part[i]!
-    const top = points[at]! + (points[at + 1]! - points[at]!) * u
-    const low = points[at + cells]! + (points[at + cells + 1]! - points[at + cells]!) * u
-    return top + (low - top) * part[j]!
+  // All texels between two lattice rows share the same horizontal
+  // interpolations. Keep their full precision only while painting.
+  const rows = new Float64Array(size * cells)
+  const points = new Precision(cells)
+  for (let row = 0; row < cells; row++) {
+    for (let x = 0; x < cells; x++) {
+      points[x] = lattice(wrap ? x % wrap : x, wrap ? row % wrap : row, seed)
+    }
+    for (let i = 0; i < size; i++) {
+      const at = cell[i]!
+      rows[row * size + i] = points[at]! + (points[at + 1]! - points[at]!) * part[i]!
+    }
   }
+  return (i: number, j: number) => {
+    const at = cell[j]! * size + i
+    const top = rows[at]!
+    return top + (rows[at + size]! - top) * part[j]!
+  }
+}
+
+function blotches(metres: number, seed: number) {
+  return noiseRows(SIZE, seed, Math.ceil((GROUND_HALF * 2) / metres) + 2, i => (i * CELL) / metres)
+}
+
+function tiled(wrap: number, seed: number) {
+  return noiseRows(TILE, seed, wrap + 1, i => (i / TILE) * wrap, wrap)
 }
 
 class Painting {
@@ -98,15 +101,18 @@ class Painting {
     const dx = b.x - a.x
     const dz = b.z - a.z
     const square = dx * dx + dz * dz || 1
+    const reachSquared = reach * reach
+    const x0 = clamp(cell(Math.min(a.x, b.x) - reach))
     const x1 = clamp(cell(Math.max(a.x, b.x) + reach))
     const z1 = clamp(cell(Math.max(a.z, b.z) + reach))
     for (let j = clamp(cell(Math.min(a.z, b.z) - reach)); j <= z1; j++) {
       const z = (j + 0.5) * CELL - GROUND_HALF
-      for (let i = clamp(cell(Math.min(a.x, b.x) - reach)); i <= x1; i++) {
+      for (let i = x0; i <= x1; i++) {
         const x = (i + 0.5) * CELL - GROUND_HALF
         const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / square))
-        const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t)
-        if (d < reach) visit(j * SIZE + i, d)
+        // Most of a diagonal line's bounding box lies outside its reach.
+        const d2 = (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2
+        if (d2 < reachSquared) visit(j * SIZE + i, Math.sqrt(d2))
       }
     }
   }
@@ -195,8 +201,6 @@ function paintPark(plan = fullFarm): Uint8Array {
 // is the raggedness of the edge between them, alpha is overlapping leaves
 // ---------------------------------------------------------------------------
 
-const TILE = 256
-
 /** Small pointed leaves laid over one another like feathers, each a little lighter at its lip. */
 function paintLeaves(wrap: (n: number) => number): Float32Array {
   const leaves = new Float32Array(TILE * TILE).fill(0.4)
@@ -208,10 +212,11 @@ function paintLeaves(wrap: (n: number) => number): Float32Array {
     const long = 10 + lattice(k, 4, 11) * 6
     const tone = 0.36 + lattice(k, 5, 11) * 0.22
     const reach = Math.ceil(long)
+    const c = Math.cos(turn), s = Math.sin(turn)
     for (let dy = -reach; dy <= reach; dy++) {
       for (let dx = -reach; dx <= reach; dx++) {
-        const along = (dy * Math.cos(turn) - dx * Math.sin(turn)) / long
-        const across = (dx * Math.cos(turn) + dy * Math.sin(turn)) / (long * 0.5)
+        const along = (dy * c - dx * s) / long
+        const across = (dx * c + dy * s) / (long * 0.5)
         const out = Math.abs(across) + along * along
         if (out > 1) continue
         leaves[wrap(Math.round(y + dy)) * TILE + wrap(Math.round(x + dx))] =
@@ -223,14 +228,16 @@ function paintLeaves(wrap: (n: number) => number): Float32Array {
 }
 
 function paintTile(): Uint8Array {
+  const earthLight = tiled(8, 4), earthDark = tiled(40, 5)
+  const broad = tiled(6, 8), middle = tiled(16, 9), detail = tiled(50, 10)
   const strokes = new Float32Array(TILE * TILE).fill(0.5)
   const earth = new Float32Array(TILE * TILE)
   const out = new Uint8Array(TILE * TILE * 4)
   const wrap = (n: number): number => ((n % TILE) + TILE) % TILE
   for (let i = 0; i < TILE * TILE; i++) {
-    const x = (i % TILE) / TILE
-    const y = Math.floor(i / TILE) / TILE
-    earth[i] = 0.5 + (blotch(x * 8, y * 8, 4, 8) - 0.5) * 0.12 + (blotch(x * 40, y * 40, 5, 40) - 0.5) * 0.12
+    const x = i % TILE
+    const y = Math.floor(i / TILE)
+    earth[i] = 0.5 + (earthLight(x, y) - 0.5) * 0.12 + (earthDark(x, y) - 0.5) * 0.12
   }
   // Short leaning strokes, the older ones darker, as a brush would lay them.
   const count = 620
@@ -270,9 +277,9 @@ function paintTile(): Uint8Array {
   }
   const leaves = paintLeaves(wrap)
   for (let i = 0; i < TILE * TILE; i++) {
-    const x = (i % TILE) / TILE
-    const y = Math.floor(i / TILE) / TILE
-    const edge = blotch(x * 6, y * 6, 8, 6) * 0.45 + blotch(x * 16, y * 16, 9, 16) * 0.35 + blotch(x * 50, y * 50, 10, 50) * 0.2
+    const x = i % TILE
+    const y = Math.floor(i / TILE)
+    const edge = broad(x, y) * 0.45 + middle(x, y) * 0.35 + detail(x, y) * 0.2
     out[i * 4] = strokes[i]! * 255
     out[i * 4 + 1] = earth[i]! * 255
     out[i * 4 + 2] = edge * 255
@@ -285,8 +292,7 @@ function paintTile(): Uint8Array {
 // The material
 // ---------------------------------------------------------------------------
 
-/** Painted once per visit: the layout never changes while the game runs. */
-
+/** Only the small, layout-independent tile keeps its pixels between visits. */
 let tile: Uint8Array | null = null
 
 function texture(data: Uint8Array, size: number, repeat: boolean): THREE.DataTexture {
@@ -303,14 +309,7 @@ function texture(data: Uint8Array, size: number, repeat: boolean): THREE.DataTex
 let close: THREE.DataTexture | null = null
 /** The close-up tile, shared by the ground and everything leafy. */
 function closeTile(): THREE.DataTexture {
-  if (!close) {
-    close = texture((tile ??= paintTile()), TILE, true)
-    onMaterialsDisposed(() => {
-      close?.dispose()
-      close = null
-    })
-  }
-  return close
+  return close ??= texture((tile ??= paintTile()), TILE, true)
 }
 
 let foliage: THREE.MeshLambertMaterial | null = null
@@ -334,10 +333,6 @@ export function foliageMaterial(): THREE.MeshLambertMaterial {
         float leaf = dot(vec3(texture2D(tile, at.zy).a, texture2D(tile, at.xz).a, texture2D(tile, at.xy).a), face / (face.x + face.y + face.z));
         diffuseColor.rgb *= 1. + (leaf - .49) * ${G.leafStrength.toFixed(2)};`)
   }
-  onMaterialsDisposed(() => {
-    own.dispose()
-    if (foliage === own) foliage = null
-  })
   foliage = own
   return own
 }
@@ -363,15 +358,24 @@ export function grassMaterial(): THREE.MeshLambertMaterial {
           transformed.x += position.y * position.y * ${G.grassBendPerM.toFixed(2)} * sin(breeze - rooted.x * .55 - rooted.y * .35);
         #endif`)
   }
-  onMaterialsDisposed(() => {
-    own.dispose()
-    if (grass === own) grass = null
-  })
   grass = own
   return own
 }
 
-const paints = new WeakMap<typeof fullFarm, THREE.MeshLambertMaterial>()
+const paints = new Map<typeof fullFarm, THREE.MeshLambertMaterial>()
+
+// The palette's hooks live for the entire page. A fresh hook per visit
+// would hold every old ground texture and all its pixels after disposal.
+onMaterialsDisposed(() => {
+  for (const material of paints.values()) material.dispose()
+  paints.clear()
+  grass?.dispose()
+  grass = null
+  foliage?.dispose()
+  foliage = null
+  close?.dispose()
+  close = null
+})
 
 /**
  * One material for the ground and the paths on it. It reads both paintings by
@@ -413,11 +417,12 @@ export function groundMaterial(plan = fullFarm): THREE.MeshLambertMaterial {
         diffuseColor.rgb = mix(grass, soil, worn);`)
   }
   // The scene frees materials, not a texture handed to a shader.
-  own.addEventListener('dispose', () => painting.dispose())
-  onMaterialsDisposed(() => {
-    own.dispose()
+  const release = () => {
+    own.removeEventListener('dispose', release)
     paints.delete(plan)
-  })
+    painting.dispose()
+  }
+  own.addEventListener('dispose', release)
   paints.set(plan, own)
   return own
 }

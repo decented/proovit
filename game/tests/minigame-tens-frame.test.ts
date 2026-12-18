@@ -148,12 +148,12 @@ describe('tens-frame templates', () => {
     const sampleAtoms = [
       'bonds.to10.3plus7',
       'bonds.to20.7plus13',
-      'strategy.bonds.derive-tens',
       'counting.compose.within10',
       'counting.cardinality.to10',
     ];
     for (const chore of CHORES) {
       const own = tensFrameTemplates.filter((t) => t.scenarioTags.includes(chore));
+      expect(own.some((t) => templateServesAtom(t, 'strategy.bonds.derive-tens'))).toBe(false);
       for (const atomId of sampleAtoms) {
         expect(
           own.some((t) => templateServesAtom(t, atomId)),

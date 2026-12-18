@@ -25,6 +25,7 @@ import { createRng, hash32 } from '@core/rng';
 import { fixedClock } from '@core/clock';
 import { createScheduler } from '@core/scheduler/scheduler';
 import { createCurriculumGraph } from '@core/curriculum/graph';
+import { countingAtomForOneTimes, isOneTimesFact } from '@core/curriculum/tableLadder';
 import { initItemState } from '@core/scheduler/stability';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
 import { createDiagnosisEngine } from '@core/feedback/diagnosis';
@@ -50,7 +51,7 @@ import { animalRegistry, starterSpecies } from '@content/animals';
 import { wholesalerItems } from '@content/wholesaler';
 import { currencies } from '@content/currencies';
 import { catalogue } from '@content/strings';
-import { choreCanPose, choreMinigames, choreOwnsTemplate, fallbackAtomFor } from '@app/game';
+import { choreCanPose, choreMinigames, choreOwnsTemplate, fallbackAtomFor, placeCanPose } from '@app/game';
 
 const WINDOW = learning.generator.recentAnswerWindow;
 
@@ -96,10 +97,10 @@ describe('answer memory and repeat penalty', () => {
 // ---------------------------------------------------------------------------
 
 const currencyRegistry = Object.fromEntries(currencies.map((c) => [c.code, c]));
-const newGenerator = () =>
+const newGenerator = (available = templates) =>
   new DeterministicTaskGenerator(
     {
-      templates,
+      templates: available,
       animals: animalRegistry,
       currencies: currencyRegistry,
       wholesaler: wholesalerItems,
@@ -158,6 +159,65 @@ function gen(
 }
 
 describe('generator answer variety', () => {
+  const coop = {
+    ...world('chicken-coop'),
+    animals: [{ speciesId: 'chicken', name: 'Pepper' }],
+    unlockedSpecies: ['chicken'],
+  };
+  const groups = 'mult.concept.equal-groups';
+
+  it('can still review real equal groups at a one-hen water round', () => {
+    for (const targetRepresentation of ['pictorial', 'animal-manipulative'] as const) {
+      const generator = newGenerator();
+      const jobs = Array.from({ length: 20 }, (_, i) => generator.generate({
+        profileId: 'new-keeper', world: coop, scenarioTag: 'water', smallGroups: true,
+        intent: { ...intentFor(groups), targetRepresentation, stage: 'M0' },
+        scaffold: 'C', recentContextFamilies: [], rng: createRng(`water-${i}`),
+      }));
+      for (const job of jobs) {
+        expect(choreOwnsTemplate(job.templateId, 'water')).toBe(true);
+        const fact = deliveredFact(job, groups);
+        expect(fact, job.canonicalExpression).not.toBeNull();
+        expect(isOneTimesFact(fact!), job.canonicalExpression).toBe(false);
+      }
+      if (targetRepresentation === 'animal-manipulative') {
+        expect(jobs.some(job => job.templateId === 'water-rack-array' && job.representation === 'neutral-manipulative')).toBe(true);
+      }
+    }
+  });
+
+  it('a lone animal can still get water if only counting is possible, without claiming a groups review', () => {
+    const generator = newGenerator(templates.filter(t => t.templateId === 'water-round-order'));
+    expect(generator.canPose(groups, () => true, coop)).toBe(false);
+    expect(newGenerator().canPose(groups, t => t.scenarioTags.includes('water'), coop)).toBe(true);
+    const job = generator.generate({
+      profileId: 'new-keeper', world: coop, scenarioTag: 'water', smallGroups: true,
+      intent: intentFor(groups), scaffold: 'C', recentContextFamilies: [], rng: createRng('one-hen'),
+    });
+    expect(job.templateId).toBe('water-round-order');
+    expect(countingAtomForOneTimes(deliveredFact(job, groups)!)).toMatch(/^counting\./);
+  });
+
+  it('a fixed ration still leaves different early groups when the keeper needs another go', () => {
+    // Each goat needs four scoops. While the tens are the only open step
+    // the permitted totals are 8 and 20, so the group count can be 2 or 5.
+    const available = templates.filter(t => t.templateId === 'feed-group-making');
+    const intent = intentFor('div.concept.grouping');
+    for (const last of [2, 5]) {
+      const jobs = Array.from({ length: 32 }, (_, i) => newGenerator(available).generate({
+        profileId: 'new-keeper', world: world('goat-pen'), scenarioTag: 'feeding', smallGroups: true,
+        intent: { ...intent, purpose: 'relearn', selectionReasonCodes: ['TEACHING_MODE'] },
+        scaffold: 'C', recentContextFamilies: [], rng: createRng(`ration-${i}`), recentAnswers: [last],
+      }));
+      for (const job of jobs) {
+        expect(job.canonicalExpression).toMatch(/^(8|20) \/ 4$/);
+        expect([2, 5]).toContain(job.canonicalAnswer);
+      }
+      const repeats = jobs.filter(job => job.canonicalAnswer === last).length;
+      expect(repeats).toBeLessThan(jobs.length / 2);
+    }
+  });
+
   it('an empty or absent memory changes nothing', () => {
     for (const seed of ['a', 'b', 'c', 'd']) {
       const before = gen(newGenerator(), 'div.concept.sharing', seed, undefined, 'feeding');
@@ -299,7 +359,7 @@ function simulate(profileId: string, days: number, wrongEvery: number): Row[] {
       // The opening is built on ten (N-61): while the child is being placed,
       // every other job is a bond to 10, as the game's chore launcher does.
       const opening = !learner.discoveryComplete ? nextPracticeFact('bonds-10', day, itemStates, now) : null;
-      let intent = opening ? adhoc(opening) : scheduler.nextTaskIntent(plan, day) ?? adhoc(spare());
+      let intent = opening ? adhoc(opening) : scheduler.nextTaskIntent(plan, day, (id) => placeCanPose(id, choreId)) ?? adhoc(spare());
       let instance: ValidatedTaskInstance;
       try {
         instance = generate(intent, choreId, chore.habitat);

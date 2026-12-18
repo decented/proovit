@@ -11,6 +11,7 @@
 
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
+import { createRenderer } from './renderer'
 import {
   applyKeeperLook,
   applyKeeperOutfit,
@@ -40,7 +41,7 @@ export function createKeeperPreview(opts: { reducedMotion: boolean; sizePx?: num
   el.style.width = `${size}px`
   el.style.height = `${size}px`
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = createRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(size, size)
   renderer.domElement.setAttribute('aria-hidden', 'true')

@@ -4,15 +4,19 @@
  */
 
 import {
+  clampKeeper,
+  decorationObstacles,
   fullFarm, type FarmPlan,
   insideHabitat,
   inwardGatePoint,
   landmarks,
   outwardGatePoint,
+  treePositions,
   type HabitatLayout,
   type ObstacleCircle,
   type Pt,
 } from './layout'
+import { accessPaths, type Footprint } from './layoutGeometry'
 
 export interface SteerResult {
   pos: Pt
@@ -505,10 +509,12 @@ export function standingSpotNear(
 ): Pt {
   const d = dist(from, anchor)
   const back = d > 1e-3 ? Math.atan2(from.x - anchor.x, from.z - anchor.z) : 0
-  // Which pens the keeper is already inside; a candidate must agree with that.
-  const insideNow = pens.map((h) => insideHabitat(h, from, 0.2))
+  // Stay inside for this pen's own gate or occupants. For a destination
+  // elsewhere, pick a spot outside and let routeTo take the keeper out by
+  // the gate. Include the fence line in the anchor check.
+  const stayInside = pens.map(h => insideHabitat(h, from, 0.2) && insideHabitat(h, anchor, -0.2))
   const sideOk = (p: Pt): boolean =>
-    pens.every((h, i) => insideHabitat(h, p, 0.2) === insideNow[i])
+    pens.every((h, i) => insideHabitat(h, p, 0.2) === stayInside[i])
 
   const top = Math.max(maxDist, stopDist)
   const radii: number[] = []
@@ -520,6 +526,8 @@ export function standingSpotNear(
     for (const a of sweepAngles()) {
       const ang = back + a
       const p = { x: anchor.x + Math.sin(ang) * r, z: anchor.z + Math.cos(ang) * r }
+      const bounded = clampKeeper(p)
+      if (bounded.x !== p.x || bounded.z !== p.z) continue
       if (!isStandable(p, obstacles, bodyRadius)) continue
       if (!sideOk(p)) continue
       return p
@@ -539,199 +547,48 @@ export function standingSpotNear(
 // Waypoint routing (habitat-aware)
 // ---------------------------------------------------------------------------
 
-/** Body clearance kept around habitat fence rectangles when routing. */
-const ROUTE_CLEARANCE = 0.8
-/** Detour corners sit a little beyond the clearance so connecting legs clear it. */
-const CORNER_EXTRA = 0.2
-/** Endpoints must sit at least this far outside a pen for it to get a detour. */
-const CLEARANCE_SLACK = 0.05
-/** Recursion bound for chained detours (three habitats → stays shallow). */
-const MAX_DETOUR_DEPTH = 6
-
-interface Rect {
-  x0: number
-  x1: number
-  z0: number
-  z1: number
-}
-
-function habitatRect(h: HabitatLayout, margin: number): Rect {
-  return {
-    x0: h.center.x - h.halfW - margin,
-    x1: h.center.x + h.halfW + margin,
-    z0: h.center.z - h.halfD - margin,
-    z1: h.center.z + h.halfD + margin,
-  }
-}
-
 /**
- * Things big enough that walking into them has to be PLANNED around rather than
- * left to the local avoidance slide: the fenced pens, plus the buildings and the
- * expansion plot. A tangential slide copes with a tree; it does not cope with a
- * 6.8m barn, where the keeper crabs along the wall for the whole watchdog and
- * then gives up wherever it happens to be standing.
- *
- * A circle is planned around as its bounding square — the square's corners sit
- * at r·√2 from the centre, so a detour through one always clears the circle.
+ * Give each obstacle room for the keeper's body and a little steering.
+ * Where a walk starts or ends nearer a fence, only that fence's margin
+ * shrinks. The fence itself still blocks a shortcut across the pen.
  */
-interface Blocker {
-  /** Half-extents from the centre, before clearance. */
-  rect: Rect
-  /** Non-null for a pen: gate legs are routed by `routeTo`, not detoured. */
-  habitat: HabitatLayout | null
-}
-
-function blockers(plan: FarmPlan): Blocker[] {
-  const out: Blocker[] = plan.fenced.map((h) => ({ rect: habitatRect(h, 0), habitat: h }))
-  const circle = (c: Pt, r: number): Blocker => ({
-    rect: { x0: c.x - r, x1: c.x + r, z0: c.z - r, z1: c.z + r },
-    habitat: null,
-  })
-  out.push(circle(landmarks.barn, 3.4))
-  out.push(circle(landmarks.office, 2.1))
-  if (plan.pond) out.push(circle(plan.pond.center, landmarks.expansionPlotRadius))
-  return out
-}
-
-function inflate(r: Rect, margin: number): Rect {
-  return { x0: r.x0 - margin, x1: r.x1 + margin, z0: r.z0 - margin, z1: r.z1 + margin }
-}
-
-function pointInRect(p: Pt, r: Rect): boolean {
-  return p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1
-}
-
-/**
- * Axis-wise (Chebyshev) distance from a point to a rectangle — the largest
- * uniform inflation of the rect that still leaves the point outside it.
- * 0 when the point is on or inside the rect.
- */
-function outsideDistToRect(p: Pt, r: Rect): number {
-  const dx = Math.max(r.x0 - p.x, 0, p.x - r.x1)
-  const dz = Math.max(r.z0 - p.z, 0, p.z - r.z1)
-  return Math.max(dx, dz)
-}
-
-/** Liang–Barsky clip test: does the segment a→b overlap the rectangle? */
-function segmentIntersectsRect(a: Pt, b: Pt, r: Rect): boolean {
-  const dx = b.x - a.x
-  const dz = b.z - a.z
-  let t0 = 0
-  let t1 = 1
-  const edges: readonly (readonly [number, number])[] = [
-    [-dx, a.x - r.x0],
-    [dx, r.x1 - a.x],
-    [-dz, a.z - r.z0],
-    [dz, r.z1 - a.z],
-  ]
-  for (const [p, q] of edges) {
-    if (p === 0) {
-      if (q < 0) return false
-      continue
-    }
-    const t = q / p
-    if (p < 0) {
-      if (t > t1) return false
-      if (t > t0) t0 = t
-    } else {
-      if (t < t0) return false
-      if (t < t1) t1 = t
-    }
+function openWalk(from: Pt, to: Pt, plan: FarmPlan, extra?: readonly ObstacleCircle[]): Pt[] {
+  const avoid: Footprint[] = []
+  function fence(at: Pt, halfW: number, halfD: number, clearance: number): void {
+    const gap = (p: Pt) => Math.max(Math.abs(p.x - at.x) - halfW, Math.abs(p.z - at.z) - halfD)
+    const margin = Math.min(clearance, gap(from) - .05, gap(to) - .05)
+    avoid.push({ x: at.x, z: at.z, halfW: halfW + margin, halfD: halfD + margin })
   }
-  return true
+  function circle(at: Pt, radius: number): void {
+    // A building's anchor can be its centre. Let the final stride stop
+    // short of it, as when Pip walks up to the barn on the tour.
+    const r = Math.min(radius + .5, dist(from, at) - .05, dist(to, at) - .05)
+    if (r > 0) avoid.push({ x: at.x, z: at.z, r })
+  }
+  for (const h of plan.fenced) fence(h.center, h.halfW, h.halfD, h === plan.brooder ? .8 : 1)
+  circle(landmarks.barn, 3.4)
+  circle(landmarks.office, 2.1)
+  if (plan.pond) circle(plan.pond.center, landmarks.expansionPlotRadius)
+  for (const tree of treePositions) circle(tree, .55)
+  const props = extra ?? plan.items.flatMap(item => decorationObstacles(item.itemId, item, item.rot))
+  for (const prop of props) circle(prop, prop.r)
+
+  // Adjacent pens can leave a gap narrower than a person, including
+  // beside the brooder. Plan around all of them together, just as the
+  // visible paths do, so a detour never ends in another pen's rail.
+  const line = accessPaths([from], avoid, 0)(to)
+  return line && line.length > 1 ? line.slice(1) : [to]
 }
 
-/**
- * Waypoints from `a` to `b` (excluding `a`, ending with `b`) that keep clear
- * of every blocker rectangle neither endpoint is inside: when the straight
- * segment would cut one (inflated by body clearance), detour via its inflated
- * corner(s) — the classic one/two-corner rectangle detour — then recurse so a
- * detour leg cannot cut a different blocker.
- */
-function routeSegment(a: Pt, b: Pt, depth: number, avoid: Blocker[]): Pt[] {
-  if (depth >= MAX_DETOUR_DEPTH) return [b]
-  for (const blocker of avoid) {
-    const h = blocker.habitat
-    if (h && (insideHabitat(h, a, 0.2) || insideHabitat(h, b, 0.2))) continue // gate legs, not detours
-    // An endpoint may sit inside the standard clearance band (e.g. a tap
-    // landing just outside a fence). Shrink this blocker's clearance to fit both
-    // endpoints instead of skipping the detour — a straight leg through the
-    // pen interior is exactly what pins the keeper against the fence.
-    const solidRect = blocker.rect
-    const clearance = Math.min(
-      ROUTE_CLEARANCE,
-      outsideDistToRect(a, solidRect) - CLEARANCE_SLACK,
-      outsideDistToRect(b, solidRect) - CLEARANCE_SLACK,
-    )
-    if (clearance <= 0) continue // endpoint on the fence line — local avoidance copes
-    const rect = inflate(solidRect, clearance)
-    if (pointInRect(a, rect) || pointInRect(b, rect)) continue // defensive: shrunk band still covers an endpoint
-    if (!segmentIntersectsRect(a, b, rect)) continue
-    const c = inflate(solidRect, clearance + CORNER_EXTRA)
-    const corners: readonly Pt[] = [
-      { x: c.x0, z: c.z0 },
-      { x: c.x1, z: c.z0 },
-      { x: c.x1, z: c.z1 },
-      { x: c.x0, z: c.z1 },
-    ]
-    let best: readonly Pt[] | null = null
-    let bestLen = Infinity
-    // One corner…
-    for (const corner of corners) {
-      if (segmentIntersectsRect(a, corner, rect) || segmentIntersectsRect(corner, b, rect)) continue
-      const len = dist(a, corner) + dist(corner, b)
-      if (len < bestLen) {
-        bestLen = len
-        best = [corner]
-      }
-    }
-    // …or two adjacent corners along one side.
-    if (!best) {
-      for (let i = 0; i < 4; i++) {
-        const c1 = corners[i]!
-        const c2 = corners[(i + 1) % 4]!
-        if (
-          segmentIntersectsRect(a, c1, rect) ||
-          segmentIntersectsRect(c1, c2, rect) ||
-          segmentIntersectsRect(c2, b, rect)
-        ) {
-          continue
-        }
-        const len = dist(a, c1) + dist(c1, c2) + dist(c2, b)
-        if (len < bestLen) {
-          bestLen = len
-          best = [c1, c2]
-        }
-      }
-    }
-    if (!best) continue // pathological — let local avoidance cope with this blocker
-    const pts = [a, ...best, b]
-    const out: Pt[] = []
-    for (let i = 0; i < pts.length - 1; i++) {
-      out.push(...routeSegment(pts[i]!, pts[i + 1]!, depth + 1, avoid))
-    }
-    return out
-  }
-  return [b]
-}
-
-/**
- * Plan waypoints for a keeper walk. Crossing a fence line still routes via
- * that habitat's gate gap (two-leg walk, architecture §world); every
- * open-ground leg additionally detours AROUND the fenced pens, the barn, the
- * office and any pond — straight-line steering into any of those is
- * what used to pin the keeper until the stuck watchdog gave up short.
- */
-export function routeTo(from: Pt, target: Pt, plan = fullFarm): Pt[] {
-  for (const h of plan.fenced) {
-    const fromIn = insideHabitat(h, from, 0.2)
-    const targetIn = insideHabitat(h, target, 0.2)
-    if (fromIn === targetIn) continue
-    const outward = outwardGatePoint(h, 1.0)
-    const inward = inwardGatePoint(h, 1.0)
-    return fromIn
-      ? [inward, outward, ...routeTo(outward, target, plan)]
-      : [...routeTo(from, outward, plan), inward, target]
-  }
-  return routeSegment(from, target, 0, blockers(plan))
+/** Cross each fence only at its gate, even when moving between two pens. */
+export function routeTo(from: Pt, target: Pt, plan = fullFarm, extra?: readonly ObstacleCircle[]): Pt[] {
+  const start = plan.fenced.find(h => insideHabitat(h, from, .2))
+  const end = plan.fenced.find(h => insideHabitat(h, target, .2))
+  if (start && start === end) return [target]
+  const a = start ? outwardGatePoint(start, 1) : from
+  const b = end ? outwardGatePoint(end, 1) : target
+  const route = openWalk(a, b, plan, extra)
+  if (start) route.unshift(inwardGatePoint(start, 1), a)
+  if (end) route.push(inwardGatePoint(end, 1), target)
+  return route
 }

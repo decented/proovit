@@ -10,6 +10,51 @@ import type { StringCatalogue } from '../index';
  *   - `parent.summary.<domain>.secure` / `parent.summary.<domain>.growing`
  */
 export const parent: StringCatalogue = {
+  'parent.jump.show': { text: 'Sections', iconId: 'book' },
+  'parent.jump.keepers': { text: 'Keepers and backups' },
+  'parent.jump.group': { text: 'Groups' },
+  'parent.jump.week': { text: 'Weekly note' },
+  'parent.jump.maths': { text: 'Maths and practice' },
+  'parent.jump.time': { text: 'Time and play limits' },
+  'parent.jump.support': { text: 'Reading and sound' },
+  'parent.jump.money': { text: 'Money and purchases' },
+  'parent.jump.device': { text: 'Offline and graphics' },
+  'parent.jump.sheets': { text: 'Activity sheets' },
+  'parent.jump.data': { text: 'Data and PIN' },
+  'parent.sheets.title': { text: 'Family activity sheets', iconId: 'book' },
+  'parent.sheets.first': { text: 'First visits and the kitchen-table activity' },
+  'parent.sheets.notes': { text: 'Optional play and learning observations' },
+  'parent.device.title': { text: 'Check this device', iconId: 'gear' },
+  'parent.device.build': { text: 'Game build {build}' },
+  'parent.device.development': { text: 'Development build' },
+  'parent.device.files.check': { text: 'Check offline files' },
+  'parent.device.files.checking': { text: 'Checking this browser’s offline copy…' },
+  'parent.device.files.complete': { text: 'All the offline files for this build are here. After saving, try reopening the farm without a connection in this browser profile.' },
+  'parent.device.files.incomplete': { text: 'Some offline files are missing. Stay connected and reopen the farm. Keep your site data so you keep your farms.' },
+  'parent.device.files.unknown': { text: 'We couldn’t confirm an offline copy. Stay connected, let the game finish loading and check again. If necessary, reopen the farm in this browser profile.' },
+  'parent.device.about': { text: 'You can check how smoothly the 3D farm runs for one visit. Only frame timings by scene and graphics setting are kept in this tab. Nothing is sent. Reloading clears the check.' },
+  'parent.device.off': { text: 'The check is off.' },
+  'parent.device.start': { text: 'Check the next visit', iconId: 'play' },
+  'parent.device.cancel': { text: 'Cancel check', iconId: 'cross-soft' },
+  'parent.device.clear': { text: 'Clear results', iconId: 'undo' },
+  'parent.device.replace': { text: 'Replace with a new check', iconId: 'replay' },
+  'parent.device.pending': { text: 'Go back and play. Walk around, zoom and watch the visitors if the gate is open. Save and leave the farm, then open Grown-ups again before reloading.' },
+  'parent.device.empty': { text: 'No moving frames were measured on this visit.' },
+  'parent.device.done': { text: 'The check has finished. Shorter gaps between frames mean smoother movement. The figures show the graphics actually used. Paused screens and hidden tabs are left out.' },
+  'parent.device.farm': { text: 'Farm' },
+  'parent.device.room': { text: 'Indoor jobs' },
+  'parent.device.visitors': { text: 'Farm with visitors' },
+  'parent.device.result': { text: '{scene} · {tier} · Gaps between frames · {count} measured. Average {average} ms. Longest {longest} ms. {long} lasted at least {threshold} ms.' },
+  'parent.worlds.week': { text: '{name}’s week' },
+  'parent.worlds.tried': { text: 'Practised this activity.' },
+  'parent.worlds.count': { text: 'counting to {n}' },
+  'parent.worlds.title': { text: 'Using the same idea in different places' },
+  'parent.worlds.places': { text: 'This week’s places included {names}.' },
+  'parent.worlds.practice': { text: 'After {from}, your keeper practised {fact} in {to}.' },
+  'parent.worlds.immediate': { text: 'Soon after {from}, your keeper used a different action in {to} for {fact} on the first try. The first example was still recent.' },
+  'parent.worlds.later': { text: 'After a gap of at least a day, your keeper used {fact} from {from} in {to}, on a first try with a different action and no in-game help.' },
+  'parent.worlds.different': { text: 'Your keeper used {fact} from {from} in {to} with a different action, on a first try without in-game help.' },
+  'parent.worlds.limit': { text: 'These examples describe play on this device. To see what sticks, try the idea another day with objects at home.' },
   'parent.note.title': {text: '{name}’s week on the farm'},
   'parent.note.print': {text: 'Print this keeper’s note'},
   'parent.note.empty': {text: 'There is no worked example to show from this week yet.'},
@@ -41,6 +86,7 @@ export const parent: StringCatalogue = {
   'parent.section.settle': { text: 'Settling up', iconId: 'coin' },
   'parent.section.session': { text: 'Session guidance', iconId: 'book' },
   'parent.section.support': { text: 'Audio and reading support', iconId: 'sound' },
+  'parent.section.playTime': { text: 'Time in each world', iconId: 'sunrise' },
   'parent.section.time': { text: 'Time on the farm', iconId: 'sunrise' },
   'parent.section.purchases': { text: 'What they bought', iconId: 'basket' },
   'parent.section.progress': { text: 'Progress', iconId: 'star' },
@@ -62,7 +108,7 @@ export const parent: StringCatalogue = {
   'parent.session.guidance': {
     text:
       'One job makes a good short visit. Choose “Save and finish for now” on the care board ' +
-      'to return to the same morning another day. A whole farm day is designed for around ' +
+      'to return to the same morning later today. A later date brings fresh jobs. A whole farm day is designed for around ' +
       'ten to fifteen minutes. Choose the rhythm that suits your family. If you set pocket money, more farm ' +
       'days do mean more guests and so more of it — but that is your arrangement ' +
       'with your child, not ours with either of you. The learning does not need it.',
@@ -75,6 +121,8 @@ export const parent: StringCatalogue = {
 
   // ——— Time on the farm (retrospective only — never a countdown, D-x) ———
   'parent.time.thisWeek': { text: 'About {minutes} minutes this week' },
+  'parent.time.otherWorld': { text: '{name} · about {minutes} minutes this week' },
+  'parent.time.shortWorld': { text: '{name} · a short visit this week' },
   'parent.time.daysOnFarm': { text: '{days} days on the farm' },
 
   // ——— What they bought (purchase log — spec §17: checkable, not claimed) ———

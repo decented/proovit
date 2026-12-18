@@ -3,12 +3,25 @@ import { divisionKind } from '@core/generator/deliveredFact';
 
 type Clue = {key: string; slots?: Record<string, number>; exampleGroupSize?: number};
 type ClueTask = Pick<TaskInstance, 'canonicalExpression' | 'canonicalAnswer' | 'unknownSlot' | 'divisionSemantics'>
-  & Partial<Pick<TaskInstance, 'variables'>>;
+  & Partial<Pick<TaskInstance, 'variables' | 'templateId'>>;
+
+/** The useful step on a care chart or coin tray can differ from the
+ * operator in its solution, e.g. counting up to solve a subtraction. */
+function strategyClue(task: ClueTask): Clue | null {
+  if (!task.templateId?.startsWith('derive-')) return null;
+  return {key:'derive.' + task.templateId.slice('derive-'.length) + '.clue'};
+}
 
 /** Work from the expression actually shown, including the missing quantity.
  * Comparison answers are categorical, even if their solution uses subtraction. */
 export function retryClue(task: ClueTask, submitted?: number): Clue | null {
+  const strategy = strategyClue(task);
+  if (strategy) return strategy;
   if (task.unknownSlot === 'moreSide') return {key:'minigame.clue.compare'};
+  if (task.unknownSlot === 'remainder' && task.variables?.groupSize) {
+    const size = task.variables.groupSize;
+    return { key: 'minigame.clue.remainder', slots: { size }, exampleGroupSize: size };
+  }
   const pair = /^(\d+)\s*([+*/-])\s*(\d+)$/.exec((task.canonicalExpression ?? '').trim());
   if (!pair) return null;
   const a = Number(pair[1]), b = Number(pair[3]);
@@ -60,7 +73,9 @@ export function retryClue(task: ClueTask, submitted?: number): Clue | null {
  * pounds, so the clue names no pence figures; it is chosen by what the job
  * does (take away, or group and add), never by the answer being money.
  * Only the till's own settlement jobs keep the visitors line. */
-export function moneyRetryClue(task: ClueTask & Partial<Pick<TaskInstance, 'templateId'>>): Clue | null {
+export function moneyRetryClue(task: ClueTask): Clue | null {
+  const strategy = strategyClue(task);
+  if (strategy) return strategy;
   if (task.unknownSlot === 'difference') return {key:'coins.answer.compareHelp'};
   if ((task.templateId ?? '').startsWith('settle-')) return {key:'coins.answer.groupHelp'};
   const expr = (task.canonicalExpression ?? '').trim();

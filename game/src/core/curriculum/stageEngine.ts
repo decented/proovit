@@ -12,7 +12,7 @@
  * child's own latency baseline (never a population norm).
  */
 
-import type { Representation, RepresentationStage, ScaffoldProfile, TransferDistance } from '@core/types';
+import type { Representation, RepresentationStage, ScaffoldProfile, StageTrialSnapshot } from '@core/types';
 import { manipulativesTuning, type ManipulativesTuning } from '@core/scheduler/config';
 
 export const STAGE_ORDER: readonly RepresentationStage[] = ['M0', 'M1', 'R0', 'R1', 'S0', 'S1'];
@@ -44,19 +44,7 @@ export function representationForStage(stage: RepresentationStage): Representati
 }
 
 /** One scorable trial for an atom, oldest→newest when passed in a list. */
-export interface StageTrial {
-  stage: RepresentationStage;
-  correct: boolean;
-  assistLevel: number; // 0..6 hint-ladder level used
-  workedSolutionShown: boolean;
-  randomSearch: boolean;
-  misconceptionCode: string | null;
-  activeResponseMs: number | null; // exclusions applied upstream; null = unavailable
-  isBridgeItem: boolean;
-  contextFamily: string;
-  transferDistance: TransferDistance;
-  sessionId: string;
-}
+export type StageTrial = StageTrialSnapshot;
 
 export type StageDecision =
   | { kind: 'hold' }
@@ -70,6 +58,7 @@ export function independentlyCorrect(
 ): boolean {
   return (
     trial.correct &&
+    !trial.selfCorrected &&
     trial.assistLevel <= cfg.independentMaxAssistLevel &&
     !trial.randomSearch &&
     !trial.workedSolutionShown
@@ -177,7 +166,7 @@ export function decideStage(
     }
   }
 
-  const bridgePassed = atStage.filter((t) => t.isBridgeItem && t.correct).length;
+  const bridgePassed = atStage.filter((t) => t.isBridgeItem && independentlyCorrect(t, cfg)).length;
   if (bridgePassed < cfg.bridgeItemsRequired) return { kind: 'hold' };
 
   const variants = new Set(atStage.map((t) => t.contextFamily));

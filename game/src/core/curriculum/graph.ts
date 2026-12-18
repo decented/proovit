@@ -22,6 +22,7 @@ import type {
 } from '@core/types';
 import type { CurriculumGraph } from '@core/ports';
 import { DAY_MS } from '@core/clock';
+import { isIndependentOutcome } from '@core/evidence/independence';
 import { predictRecall } from '@core/scheduler/stability';
 import {
   curriculumTuning,
@@ -467,7 +468,7 @@ export class CurriculumGraphImpl implements CurriculumGraph {
           if (d <= confirmCutoff) confirmedDates.add(d);
         }
         for (const o of cue.recentOutcomes) {
-          if (o.scored && o.correct && !o.hinted) {
+          if (isIndependentOutcome(o)) {
             successes += 1;
             if (o.atUtc <= confirmCutoff) confirmedSuccesses += 1;
           }

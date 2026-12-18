@@ -31,7 +31,7 @@ export const appServicesStrings: StringCatalogue = {
   // PWA install offer — shown by the shell only after progress exists,
   // phrased as an invitation, fully declinable.
   'app.install.offer': {
-    text: 'You can keep the farm on this device. Add it?',
+    text: 'Add Proovit to this device?',
     iconId: 'home',
   },
   // Quiet decline for the install offer — dismisses it for this session.
@@ -40,13 +40,31 @@ export const appServicesStrings: StringCatalogue = {
     iconId: 'cross-soft',
   },
 
-  // Storage health (parent area only; soft cap / low space — calm, factual).
-  'app.storage.lowSpace': {
-    text: 'This device is getting low on saving space.',
-    iconId: 'box',
+  // Grown-ups can check local saves for all worlds. No keeper details here.
+  'app.storage.title': { text: 'Saves in this browser', iconId: 'box' },
+  'app.storage.checking': { text: 'Checking local storage…' },
+  'app.storage.check': { text: 'Check storage again', iconId: 'replay' },
+  'app.storage.available': { text: 'Local storage is available for all worlds.' },
+  'app.storage.readOnly': { text: 'This window can only read saves. Return to the first Proovit window to make changes.' },
+  'app.storage.unavailable': { text: 'We couldn’t reach local storage. Reopen Proovit in your usual browser and check again.' },
+  'app.storage.persistent': {
+    text: 'This browser has granted persistent storage to help keep saves when space runs low.',
   },
   'app.storage.notPersistent': {
-    text: 'Saves live in this browser. Clearing browser data would clear the farm too.',
-    iconId: 'box',
+    text: 'The browser may remove saves if it needs space.',
+  },
+  'app.storage.unknown': { text: 'This browser couldn’t confirm whether storage is persistent.' },
+  'app.storage.noRequest': { text: 'You can’t request persistent storage here.' },
+  'app.storage.ask': { text: 'Ask for persistent storage', iconId: 'box' },
+  'app.storage.asking': { text: 'Asking the browser to keep local saves when space runs low…' },
+  'app.storage.declined': { text: 'The browser didn’t confirm the request.' },
+  'app.storage.usage': { text: 'About {percent}% of this site’s estimated storage is in use.' },
+  'app.storage.underOne': { text: 'Less than 1% of this site’s estimated storage is in use.' },
+  'app.storage.lowSpace': {
+    text: 'This site is close to its storage limit. Check the space available in your browser.',
+  },
+  'app.storage.full': { text: 'The browser reports no space left for this site. New saves may fail.' },
+  'app.storage.backup': {
+    text: 'Clearing site data or closing a private window can remove saves. To make a copy, choose Keepers and backups in Sections.',
   },
 }

@@ -1,0 +1,44 @@
+Proovit on this computer
+
+An adult can set up the game without an internet connection. This computer
+needs Node.js 22 or newer and a browser with site storage enabled.
+Little Acres uses WebGL 2. The five illustrated worlds and Everyday maths
+can run without the farm graphics.
+If a school manages this computer, ask the school team to set it up.
+
+First visit
+1. Copy this whole folder to the computer. Keep start.mjs and the site folder
+   together. The launcher uses the installed copy of Node.js without extra
+   packages.
+2. Open a terminal in the copied folder. On Windows, use Open in Terminal.
+   Run the following command and leave the terminal open.
+
+   node start.mjs
+
+3. Open this address in your usual browser and bookmark it.
+
+   {origin}/play/
+
+4. Choose a nickname. In Grown-ups, choose Check this device and then Check
+   offline files. Wait for confirmation that all the files are ready.
+5. Save a visit and close the game. Press Ctrl+C in the terminal to stop
+   the launcher. Try your bookmark again with the launcher stopped.
+
+Later visits
+Use the same computer, browser profile and bookmark. The saves live in that
+browser profile. Copying the stick elsewhere moves only the game. Private
+browsing and clearing site data can lose your progress. Before switching
+computer or clearing browser data, open Grown-ups and choose Back up or
+restore a keeper. Keep personal backups separate from this shared folder.
+
+If the bookmark does not open, start the launcher again. Some computers clear
+offline files between visits. If the port is busy, close any earlier copy
+of this launcher or ask for help. Keep the same address to find your saves.
+
+While the launcher is running the guide is at {origin}/guide/
+Only the game and its included printouts are installed for offline use.
+The launcher serves this computer alone. It sends no reports. Links to the
+project website may need an internet connection.
+
+Proovit by the Proovit contributors
+The font licences are in site/assets/fonts/. Code and content notices follow.

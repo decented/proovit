@@ -6,7 +6,8 @@
  * never arrived, because no care chore can pose it: it held one of the day's
  * new-item places for nothing. New-item selection (placement and after) now
  * passes over any atom the app says no chore of the day can pose; the next
- * candidate takes the place. An item already met still comes back when due.
+ * candidate takes the place. An item already met still comes back when due
+ * as soon as there is an activity that can pose it.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -18,7 +19,7 @@ import { createCurriculumGraph } from '@core/curriculum/graph';
 import { isRetiredAtom } from '@core/curriculum/tableLadder';
 import { createEmptyLearnerState } from '@core/learner/learnerModel';
 import { atoms, clusterOrder, probeAnchorAtomIds, tableSteps } from '@content/atoms';
-import { ALL_CHORES, choreCanPose } from '@app/game';
+import { ALL_CHORES, choreCanPose, placeCanPose } from '@app/game';
 import { templates } from '@content/templates';
 import { matchesAtomSelector } from '@core/generator/authoring';
 
@@ -158,11 +159,48 @@ describe('new items only from what a job today can pose (N-63)', () => {
       canPoseNew: (id) => choreCanPose(id, ALL_CHORES),
     });
     const plan = scheduler.buildSessionPlan(P, 12, T0);
+    // Walk right past the shop slot on the feeding round. The shop must
+    // still be able to draw it afterwards, and only once.
+    for (let i = 0; i <= plan.slots.length; i++) {
+      const intent = scheduler.nextTaskIntent(plan, emptyDay(), id => placeCanPose(id, 'feeding'));
+      if (!intent) break;
+      expect(intent.atomId).not.toMatch(/^money\./);
+    }
     // The shop's moment (game.ts scopedMoneyIntent) pulls a money slot from the plan.
     const pulled = scheduler.nextTaskIntentWhere(plan, emptyDay(), (id) => id.startsWith('money.'));
     expect(pulled?.atomId).toBe('money.count.mixed');
     expect(pulled?.purpose).toBe('new');
+    expect(scheduler.nextTaskIntentWhere(plan, emptyDay(), id => id === pulled?.atomId)).toBeNull();
   });
+
+  it.each(atoms.filter(a => a.kind === 'strategy').map(a => a.id))(
+    'reaches the new %s task using the farm’s actual placement filters',
+    atom => {
+      const clock = fixedClock(T0);
+      const { learner, states } = securedExcept([atom]);
+      const scheduler = createScheduler({
+        clock, rng: createRng('strategy'), tableSteps,
+        curriculum: createCurriculumGraph({ atoms, clusterOrder, probeAnchorAtomIds, clock }),
+        data: { itemStates: () => states, learnerState: () => learner },
+        canPoseNew: id => choreCanPose(id, ALL_CHORES),
+      });
+      const plan = scheduler.buildSessionPlan(P, 12, T0);
+      const till = atom === 'strategy.change.count-up';
+      let feed;
+      for (let i = 0; i <= plan.slots.length; i++) {
+        feed = scheduler.nextTaskIntent(plan, emptyDay(), id => placeCanPose(id, 'feeding'));
+        if (!feed || feed.atomId === atom) break;
+      }
+      if (till) expect(feed?.atomId).not.toBe(atom);
+      const turn = till ? scheduler.nextTaskIntentWhere(plan, emptyDay(), id => id === atom) : feed;
+      expect(turn?.atomId).toBe(atom);
+      expect(turn?.purpose).toBe('new');
+      expect(placeCanPose(atom, 'shop')).toBe(till);
+      for (const chore of ['feeding', 'water', 'mucking-out', 'egg-collection']) {
+        expect(placeCanPose(atom, chore), chore).toBe(!till);
+      }
+    },
+  );
 
   it('an item already met still comes back when it is due', () => {
     const due: ItemState = {
@@ -179,6 +217,99 @@ describe('new items only from what a job today can pose (N-63)', () => {
     });
     const slots = scheduler.buildSessionPlan(P, 12, T0).slots;
     expect(slots.some((s) => s.intent.atomId === 'money.concept.coin-values' && s.share !== 'new')).toBe(true);
+  });
+
+  it.each([
+    { reason: 'due behind other reviews', due: true, elapsed: [3, 4, 5] },
+    { reason: 'due with high recall', due: true, elapsed: [2.3, 2.6, 2] },
+    { reason: 'still acquiring with high recall', due: false, elapsed: [2.3, 2.6, 2] },
+  ])('keeps a table prerequisite in reach on short mornings when $reason', ({ due, elapsed }) => {
+    const clock = fixedClock(T0);
+    const prerequisite = 'mult.concept.equal-groups';
+    const ids = ['bonds.to10.3plus7', 'bonds.to10.4plus6', prerequisite];
+    const states: ItemState[] = ids.map((atomId, i) => ({
+      profileId: P, cueItemId: `${atomId}#story`, atomId, familyId: `fam.${atomId}`,
+      stabilityDays: 2, difficulty: 0.3, masteryState: 'learning', lastScoredReviewAt: T0 - elapsed[i]! * DAY_MS,
+      nextDueAt: atomId === prerequisite && !due ? T0 + DAY_MS : T0 - DAY_MS,
+      reviewCount: 2, unhintedSuccessDates: [], recentOutcomes: [], teachingMode: false,
+    }));
+    const scheduler = createScheduler({
+      clock, rng: createRng('short'), tableSteps,
+      curriculum: createCurriculumGraph({ atoms, clusterOrder, probeAnchorAtomIds, clock }),
+      data: { itemStates: () => states, learnerState: () => placed },
+      canPoseNew: id => ids.includes(id),
+    });
+    const plan = scheduler.buildSessionPlan(P, 12, T0);
+    expect(plan.slots.map(s => s.intent.atomId).sort()).toEqual([...ids].sort());
+    expect(plan.slots.every(s => s.share === 'due')).toBe(true);
+    // The stronger of the two other reviews still closes the plan.
+    expect(plan.slots.at(-1)?.intent.atomId).toBe('bonds.to10.3plus7');
+    // A separate acquisition slot interleaves after the first due review.
+    if (!due) expect(scheduler.nextTaskIntent(plan, emptyDay())?.atomId).toBe('bonds.to10.4plus6');
+    expect(scheduler.nextTaskIntent(plan, emptyDay())?.atomId).toBe(prerequisite);
+  });
+
+  it('rests unavailable reviews, support and probes, without losing the record or consuming the new-item budget', () => {
+    const clock = fixedClock(T0);
+    const due = (atomId: string, teachingMode = false): ItemState => ({
+      profileId: P, cueItemId: `${atomId}#story`, atomId, familyId: `fam.${atomId}`,
+      stabilityDays: 2, difficulty: 0.3, masteryState: 'learning', lastScoredReviewAt: T0 - 3 * DAY_MS,
+      nextDueAt: T0 - DAY_MS, reviewCount: 2, unhintedSuccessDates: [], recentOutcomes: [], teachingMode,
+    });
+    const blocked = atoms.filter(a => a.id.startsWith('bonds.to100.')).map(a => a.id);
+    const available = 'bonds.to10.3plus7';
+    const states = [due(available), ...blocked.map((id, i) => due(id, i === 0))];
+    const before = structuredClone(states);
+    const makeScheduler = (items: ItemState[]) => createScheduler({
+      clock, rng: createRng('review'), tableSteps,
+      curriculum: createCurriculumGraph({ atoms, clusterOrder, probeAnchorAtomIds, clock }),
+      data: { itemStates: () => items, learnerState: () => placed },
+      canPoseNew: id => choreCanPose(id, ALL_CHORES),
+    });
+    const s = makeScheduler(states);
+    const ordinary = makeScheduler([due(available)]).buildSessionPlan(P, 12, T0);
+    for (const id of blocked) {
+      s.requestProbe({ atomId: id, ruleId: 'test', taskFamilies: [] });
+      s.requestFollowUp({ atomId: id, kind: 'guidedReconstruction' });
+      s.requestFollowUp({ atomId: id, kind: 'delayedTransfer' });
+    }
+    const plan = s.buildSessionPlan(P, 12, T0);
+    expect(plan.newCueBudget).toBe(ordinary.newCueBudget);
+    expect(plan.overloadedSessions).toBe(ordinary.overloadedSessions);
+    expect(plan.slots.map(x => x.intent.atomId)).toContain(available);
+    for (const slot of plan.slots) expect(blocked).not.toContain(slot.intent.atomId);
+    expect(s.nextTaskIntentWhere(plan, emptyDay(), id => blocked.includes(id))).toBeNull();
+    for (let i = 0; i < plan.slots.length; i++) {
+      const intent = s.nextTaskIntent(plan, emptyDay());
+      if (!intent) break;
+      expect(blocked).not.toContain(intent.atomId);
+    }
+    expect(states).toEqual(before);
+  });
+
+  it('skips an unavailable slot in an old plan, then reviews it on a day when it can be posed', () => {
+    const clock = fixedClock(T0);
+    const atomId = 'mult.fact.3x10';
+    const due: ItemState = {
+      profileId: P, cueItemId: atomId + '#story', atomId, familyId: 'fam.mult.3x10x30',
+      stabilityDays: 2, difficulty: 0.3, masteryState: 'learning', lastScoredReviewAt: T0 - 3 * DAY_MS,
+      nextDueAt: T0 - DAY_MS, reviewCount: 2, unhintedSuccessDates: [], recentOutcomes: [], teachingMode: false,
+    };
+    let available = true;
+    const s = createScheduler({
+      clock, rng: createRng('old'), tableSteps,
+      curriculum: createCurriculumGraph({ atoms, clusterOrder, probeAnchorAtomIds, clock }),
+      data: { itemStates: () => [due], learnerState: () => placed },
+      canPoseNew: id => available && id === atomId,
+    });
+    const oldPlan = s.buildSessionPlan(P, 12, T0);
+    expect(oldPlan.slots).toHaveLength(1);
+    available = false;
+    expect(s.nextTaskIntentWhere(oldPlan, emptyDay(), () => true)).toBeNull();
+    expect(s.nextTaskIntent(oldPlan, emptyDay())).toBeNull();
+    available = true;
+    const next = s.buildSessionPlan(P, 12, T0 + DAY_MS);
+    expect(s.nextTaskIntent(next, emptyDay())?.atomId).toBe(atomId);
   });
 
   it('a fact met only as a declined "have a go?" can still come as a new item', () => {

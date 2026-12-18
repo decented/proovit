@@ -13,7 +13,7 @@
  * @vitest-environment jsdom
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TaskIntent, TaskInstance } from '@core/types';
 import type { WorldSnapshot } from '@core/ports';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
@@ -26,7 +26,7 @@ import { templates } from '@content/templates';
 import { currencies, denominationLabel, gbp } from '@content/currencies';
 import { wholesalerItems } from '@content/wholesaler';
 import { catalogue, t } from '@content/strings';
-import { moneyAnswerCurrency } from '@app/game';
+import { moneyAnswerCurrency, prepareProduceSale } from '@app/game';
 import { createCoinTray } from '@ui/overlays/coinTray';
 
 const currencyRegistry = Object.fromEntries(currencies.map((c) => [c.code, c]));
@@ -99,6 +99,7 @@ describe('the answer currency follows the prompt (N-82)', () => {
     expect(make.unknownSlot).toBe('coinsNeeded');
     expect(make.answerInCurrency).toBeUndefined();
     expect(moneyAnswerCurrency(make, gbp)).toBeUndefined();
+    expect(make.answerLabel).toBeUndefined();
 
     const swap = build('money-swap-units', { denomA: 100, denomB: 10, countSwap: 10 });
     expect(moneyAnswerCurrency(swap, gbp)).toBeUndefined();
@@ -107,6 +108,7 @@ describe('the answer currency follows the prompt (N-82)', () => {
   it('a total of pence coins under a prompt with no £ keeps "How many pence?"; with a £ coin it is pounds', () => {
     const pence = build('money-tray-total', { denomValue: 20, coinCount: 4, total: 80 });
     expect(moneyAnswerCurrency(pence, gbp)).toBeUndefined();
+    expect(pence.answerLabel).toBe('£0.80');
     expect(t('minigame.direct.money')).toBe('How many pence?');
     const pounds = build('money-tray-total', { denomValue: 200, coinCount: 3, total: 600 });
     expect(pounds.promptSlots.denomValue).toBe('£2');
@@ -136,6 +138,60 @@ describe('the answer currency follows the prompt (N-82)', () => {
     });
     expect(compare?.unknownSlot).toBe('difference');
     expect(moneyAnswerCurrency(compare!, gbp)).toBe(gbp);
+  });
+});
+
+describe('fixed produce sales', () => {
+  const settings = { dayNumber: 4, world, currencies: currencyRegistry, resolveString, generatorBuild: 'test' };
+  const rate = (atom: string): TaskIntent => ({ ...intent(atom), purpose: 'wholesaler' });
+
+  it.each([
+    ['eggs', 3, 10, 'mult.fact.3x10'],
+    ['eggs', 12, 5, 'mult.fact.5x12'],
+    ['milk', 2, 10, 'mult.fact.2x10'],
+    ['wool', 2, 20, 'mult.concept.repeated-addition'],
+    ['eggs', 13, 10, 'mult.concept.repeated-addition'],
+  ] as const)('only spends a matching review once when %s at %i × %i is completed', (kind, quantity, priceMinor, expected) => {
+    const pending = ['mult.fact.2x3', 'div.fact.12by4', 'mult.fact.3x10', 'mult.fact.2x10', 'mult.fact.5x12'];
+    const take = vi.fn((match: (id: string) => boolean, fallback: string) => {
+      const i = pending.findIndex(match);
+      return i < 0 ? rate(fallback) : { ...rate(pending.splice(i, 1)[0]!), selectionReasonCodes: ['MONEY_SCOPED'] };
+    });
+    const sale = prepareProduceSale({ ...settings, kind, quantity, priceMinor }, rate, take)!;
+    expect(sale.task.intent.atomId).toBe(expected);
+    expect(sale.task.answerLabel).toBe(gbp.format(quantity * priceMinor));
+    expect(take).not.toHaveBeenCalled();
+    const before = [...pending];
+    const actual = sale.complete();
+    expect(actual.atomId).toBe(expected);
+    expect(actual.selectionReasonCodes.includes('MONEY_SCOPED')).toBe(before.includes(expected));
+    expect(sale.complete()).toBe(actual);
+    expect(take).toHaveBeenCalledOnce();
+    expect(pending).toEqual(before.filter(atom => atom !== expected));
+  });
+
+  it('uses no review for a single egg, failed validation or an abandoned offer', () => {
+    const take = vi.fn(() => rate('mult.fact.2x3'));
+    const deps = { ...settings, quantity: 3, priceMinor: 10 };
+    expect(prepareProduceSale({ ...deps, quantity: 1 }, rate, take)).toBeNull();
+    expect(prepareProduceSale({ ...deps, currencies: {} }, rate, take)).toBeNull();
+    expect(prepareProduceSale(deps, rate, take)).not.toBeNull();
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it.each(currencies)('labels sales, real takings and both comparisons in $code without changing minor units', currency => {
+    const deps = { ...settings, world: { ...world, currencyCode: currency.code } };
+    for (const kind of ['eggs', 'milk', 'wool'] as const) {
+      const sale = prepareProduceSale({ ...deps, kind, quantity: 3, priceMinor: 20 }, rate, vi.fn())!;
+      expect(sale.task).toMatchObject({ canonicalAnswer: 60, answerLabel: currency.format(60) });
+    }
+    for (const yesterday of [null, 150, 250]) {
+      const settlement = buildSettlement([50, 50, 100], yesterday ? 'stretch' : 'grouped', yesterday);
+      const till = buildSettlementSlotTask({ ...deps, settlement, yesterdayTotalMinor: yesterday,
+        intent: { ...intent('money.total.grouped'), purpose: 'settlement' } });
+      const amount = yesterday ? 50 : 200;
+      expect(till).toMatchObject({ canonicalAnswer: amount, answerLabel: currency.format(amount) });
+    }
   });
 });
 

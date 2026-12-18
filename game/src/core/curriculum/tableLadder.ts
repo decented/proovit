@@ -19,6 +19,7 @@
  */
 
 import { dateStamp } from '@core/clock';
+import { isIndependentOutcome } from '@core/evidence/independence';
 import type { AtomId, ItemState, LearnerState } from '@core/types';
 
 export interface TableLadderConfig {
@@ -91,6 +92,11 @@ function otherFactor(table: number, family: string): number {
   return a === table ? b : a;
 }
 
+function isHardFamily(table: number, family: string, minimum: number): boolean {
+  const other = otherFactor(table, family);
+  return other >= minimum && other !== 10;
+}
+
 export interface TableStatus {
   /** Tables whose unseen facts may be introduced. */
   open: ReadonlySet<number>;
@@ -115,7 +121,7 @@ function successDaysByFamily(itemStates: readonly ItemState[]): Map<string, Set<
     const set = days.get(key) ?? new Set<number>();
     for (const d of s.unhintedSuccessDates) set.add(dateStamp(d));
     for (const o of s.recentOutcomes) {
-      if (o.scored && o.correct && !o.hinted) set.add(dateStamp(o.atUtc));
+      if (isIndependentOutcome(o)) set.add(dateStamp(o.atUtc));
     }
     days.set(key, set);
   }
@@ -139,10 +145,7 @@ export function tableStatus(
       const straightOff = families.filter((f) => firstTries.has(f));
       if (
         straightOff.length >= cfg.knownFirstTries &&
-        straightOff.some((f) => {
-          const other = otherFactor(t, f);
-          return other >= cfg.hardFactorMin && other !== 10;
-        })
+        straightOff.some((f) => isHardFamily(t, f, cfg.hardFactorMin))
       ) {
         known.add(t);
       }
@@ -232,13 +235,46 @@ export function tableProbeFacts(
   return out;
 }
 
+interface TableEvidence {
+  firstTries: readonly string[];
+  items: readonly ItemState[];
+  cfg: Pick<TableLadderConfig, 'knownFirstTries' | 'hardFactorMin'>;
+}
+
+/** A child can decline every probe and still show a table in ordinary
+ * work. Once the easy first tries are there, sample one eligible harder
+ * family. A scored attempt in either direction, even a miss, ends that
+ * priority. Leave declined families to ordinary selection. */
+function untriedHardFamilies(waiting: readonly number[], evidence: TableEvidence): Set<string> {
+  const { firstTries, items, cfg } = evidence;
+  const eligible = new Set<string>();
+  if (firstTries.length < cfg.knownFirstTries - 1) return eligible;
+  const seen = new Set<string>();
+  const attempted = new Set(firstTries);
+  for (const s of items) {
+    const factors = factorsOf(s.atomId);
+    if (!factors) continue;
+    const key = familyKey(...factors);
+    seen.add(key);
+    if (s.reviewCount > 0) attempted.add(key);
+  }
+  for (const t of waiting) {
+    const families = familiesOfTable(t);
+    if (families.filter((f) => firstTries.includes(f)).length < cfg.knownFirstTries - 1) continue;
+    const hard = families.filter((f) => isHardFamily(t, f, cfg.hardFactorMin));
+    if (hard.some((f) => attempted.has(f))) continue;
+    for (const f of hard) if (!seen.has(f)) eligible.add(f);
+  }
+  return eligible;
+}
+
 /**
  * New-item order with the ladder's own facts first (N-63). The new-item
  * scorer ranks every ready atom together, so once addition within 20 or
  * bonds to 20 open, dozens of easier facts outrank the one unseen fact the
  * next step is waiting for, and a step could sit for weeks. Up to `perSession`
- * unseen facts of a table that is open but not yet shown move to the front, in
- * the scorer's own order; everything else keeps its place behind them. The
+ * unseen facts of a table that is open but not yet shown move to the front,
+ * sampling a harder family when needed, then in the scorer's order. The
  * curriculum's new-fact limit and the review-load pause still apply after
  * this, so the rule only decides WHICH new fact, never how many.
  */
@@ -246,14 +282,23 @@ export function ladderFactsFirst<A extends { readonly id: AtomId }>(
   ordered: readonly A[],
   status: Pick<TableStatus, 'open' | 'secured' | 'known'> | null,
   perSession: number,
+  evidence?: TableEvidence,
 ): A[] {
   if (!status || perSession <= 0) return [...ordered];
   const waiting = [...status.open].filter((t) => !status.secured.has(t) && !status.known.has(t));
   if (waiting.length === 0) return [...ordered];
   const first: A[] = [];
+  if (evidence) {
+    const hard = untriedHardFamilies(waiting, evidence);
+    const sample = ordered.find((a) => {
+      const f = factorsOf(a.id);
+      return f && hard.has(familyKey(...f));
+    });
+    if (sample) first.push(sample);
+  }
   for (const a of ordered) {
     if (first.length >= perSession) break;
-    if (!/^(mult|div)\.fact\./.test(a.id) || isOneTimesFact(a.id)) continue;
+    if (first.includes(a) || !/^(mult|div)\.fact\./.test(a.id) || isOneTimesFact(a.id)) continue;
     if (tablesOf(a.id).some((t) => waiting.includes(t))) first.push(a);
   }
   return [...first, ...ordered.filter((a) => !first.includes(a))];

@@ -18,6 +18,7 @@ import { trayTensMinigame } from './views/tray-tens';
 import { steppingStonesMinigame } from './views/stepping-stones';
 import { factTriangleMinigame } from './views/fact-triangle';
 import { balanceScaleMinigame } from './views/balance-scale';
+import { derivationMinigame } from './views/derivation';
 import { packShelfMinigame } from './views/pack-shelf';
 
 export const minigameRegistry: MinigameRegistry = new Map([
@@ -37,4 +38,5 @@ export const minigameRegistry: MinigameRegistry = new Map([
   [balanceScaleMinigame.id, balanceScaleMinigame],
   // Pack pictures for tables up to 12 (progression slice 3, N-70).
   [packShelfMinigame.id, packShelfMinigame],
+  [derivationMinigame.id, derivationMinigame],
 ]);

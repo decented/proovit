@@ -1,37 +1,88 @@
-# Little Acres — a Proovit game
+# Proovit
 
-Run a small farm park. Care for the goats, rabbits and chickens; open the
-gates; watch visitors potter; total the value box; spend or save what they
-leave. **Free, open source (MIT), offline-first, no accounts, no ads, no
-analytics — ever.**
+**Little Acres** is a 3D farm for children around 7–9. Look after Bramble and Marigold, finish a short visit after one job or open the gate, collect orders and count the value box. The optional picnic gives children halves and quarters to share.
 
-Underneath the farm is an invisible adaptive maths engine for children aged
-roughly 7–9 (stretching down and up): every chore, settlement and purchase
-embeds a task chosen by a spaced-retrieval scheduler and a Bayesian learner
-model. Nothing on the surface says maths practice. It's a farm, and the farm
-needs you.
+**Choose a world** also opens Starbase, Dragon Academy, Railway Island, Dinosaur Expedition and Monster Hotel. All five are playable before the first farm day. The [22 projects](src/worlds/) have their own pieces, settings and consequences. One keeper carries a shared history of practice, help and review. The [scrapbook](src/app/adventures/scrapbook.ts) shows places visited and ideas used in more than one world.
 
-**Why this exists and what comes next:** `../research/vision-and-roadmap.md` —
-the vision, the decisions of principle, the phase gates, and the live gap
-register. Little Acres is Phase 0 of six worlds; the exit criteria for
-starting the second one are in §6.
+**Everyday maths** uses fictional bills and payslips for adults. Open it at `?practice=everyday`. The browser has one shared adult practice space, with its own storage and clear button. The six direct links from the [website](../site/worlds/index.html) use `?world=` with `little-acres`, `starbase`, `dragon-academy`, `railway-island`, `dinosaur-expedition` or `monster-hotel`.
+
+The [roadmap](../research/vision-and-roadmap.md) separates the local software checks from open questions about learning, voluntary return and physical devices. The [verification record](docs/roadmap-verification.md) explains how to reproduce the checks.
 
 ## Run it
 
 ```bash
 npm ci
 npm run dev        # development server
-npm test           # headless learning-core unit tests (vitest)
-npm run test:play  # isolated Chromium playthroughs of the packaged offline game
+npm test           # core, content, UI and headless farm tests (Vitest)
+npm run test:pace  # progression and variety across 16 simulated histories per learner type
+npm run test:play  # offline Chromium farm playthroughs
+npm run test:worlds # map, round trip, 22 projects, school, adult desk and keeper files
+npm run test:boards # play through the 22 projects with their onscreen objects
+npm run site:art   # refresh the website after changing a world’s landscape
+npm run build:site # game at play/ and website in dist-site/
+npm run build:usb  # also create dist-usb/ with START.txt and start.mjs
+npm run build:release # package the static site, offline launcher and A4/Letter guides
 npm run build      # static bundle in dist/ (PWA: manifest + service worker)
 npm run preview    # serve the built bundle
 ```
 
-The browser checks use local Chrome. Set `CHROME_PATH` to use another Chromium executable. Each run starts its own loopback server and disposable farms. To run the same checks on Firefox, install its test browser with `npx playwright-core install firefox` and pass `--firefox` to `scripts/playtest.mjs` after building. Pass `--slow-touch` on Chromium to repeat the touch journey at 3× CPU throttling. Add `--stall` to finish the farm morning, open the gate and verify two successive visitor collections.
+To check progression on a wider sample, run the same 120-day simulation on
+two separate sets of 64 seeds per learner model. Both use the usual limits.
+
+```bash
+SIM_SEEDS=64 npx vitest run tests/progression-sim.test.ts
+SIM_SEEDS=64 SIM_SEED_OFFSET=64 npx vitest run tests/progression-sim.test.ts
+```
+
+The browser checks use local Chrome. Set `CHROME_PATH` to use another Chromium executable. Each run starts its own loopback server and disposable farms. The [browser settings](scripts/playtest-browser.mjs) mute the tests without changing the keeper’s sound preferences. After `npm run build:site`, run any of these from `game/`.
+
+```bash
+node scripts/playtest-worlds.mjs --gpu
+node scripts/playtest-boards.mjs
+node scripts/playtest-boards.mjs --phone
+node scripts/playtest-worlds.mjs --map-only --large
+node scripts/playtest-boards.mjs --phone --large --no-3d
+node scripts/playtest-offline.mjs  # after npm run build:usb
+node scripts/playtest-hosted.mjs   # after npm run build:usb, or pass the extracted site folder
+node scripts/playtest.mjs --stall --slow-touch
+node scripts/playtest.mjs --gpu --hybrid --stall --update
+node scripts/playtest-layout.mjs
+npx playwright-core install firefox
+node scripts/playtest-layout.mjs --firefox
+node scripts/playtest-worlds.mjs --firefox
+node scripts/playtest.mjs --firefox --stall --update
+```
+
+`--stall` finishes the morning offline, checks two collections, inspects the
+adult's frame timings and verifies the wallet after settlement and reload.
+Chromium uses software rendering by default. `--gpu` lets Chrome choose
+acceleration. `--hybrid` exercises pinch, keyboard, wheel and touch in the
+same visit and checks that a blocked graphics context allows an offline
+retry with the same keeper and draft. `--slow-touch` runs the phone-sized
+visit at 3× CPU throttling.
+`--update` simulates a deployment on a server that caches the launch page
+for an hour. It checks that the current tab keeps its build and the same
+keeper, jobs and wallet reopen offline on the new build.
+Firefox needs WebGL. On Linux without a display, try `xvfb-run -a` before
+each Firefox command.
+
+The boards test uses the actual controls without typing an answer. It checks each project, a saved move, undo, independent credit and a repaired attempt. The worlds test can run one section with `--links-only`, `--map-only`, `--farm-only`, `--school-only`, `--practice-only` or `--backup-only`. Add `--large` to the map or boards check for a 320px screen with 150% text, easier reading and stronger colours. The portable test starts the actual loopback launcher in a temporary folder. It tests a cold browser restart without the server and a moved copy with the same profile.
+
+For all three ZIPs, `npm run build:release` uses Chrome to print the guides and Python 3 to check the staged files, create the archives and write `SHA256SUMS`. Find them under `dist/proovit-<build>/` at the repository root. Only the computer building the ZIPs needs these tools. See [offline setup](docs/offline-start.txt) for the portable copy.
+
+For the [physical device check](../site/schools/field-notes/index.html#device),
+open **Grown-ups → Check this device**. **Check offline files** asks the
+browser whether it has every file for the loaded build. It works without
+a connection. Choose **Check the next visit** to measure movement. Play, save
+and return to Grown-ups to copy the build and scene figures **before**
+reloading. This optional check lasts one visit and keeps only running
+totals in memory. Use the same browser profile for the offline relaunch.
+Separate sheets cover voluntary return, off-screen learning and group use.
 
 The build output in `dist/` is a fully static, hostable bundle — no
-server-side component. Serve it from any static host; it installs as a PWA
-and plays fully offline after first load.
+server-side component. Use HTTPS or localhost for installation and offline
+play. The 3D farm needs WebGL 2. Keep site data in the same browser profile
+to retain progress between visits. An encrypted `.proovit` file backs up one keeper. Its separate code is needed to read or restore it. The household PIN, AI configuration, school register, household money preferences and Everyday maths are excluded. Restoring creates a new keeper with a new local ID.
 
 ## Architecture
 
@@ -47,7 +98,8 @@ src/core/      Headless learning core & game logic (no DOM, no Three.js,
 src/content/   Data-driven registries: atoms, task templates, misconception
                rules, animals, shop, wholesaler, currencies, strings
 src/world/     Three.js farm world (renders state, owns none)
-src/ui/        DOM overlays: HUD, thirteen activity types, settlement, shop, ...
+src/worlds/    Five illustrated destinations and their shared contract
+src/ui/        DOM overlays: HUD, fifteen farm activity types, settlement, shop, ...
 src/app/       Shell, persistence (IndexedDB), audio, accessibility, PWA
 ```
 
@@ -113,9 +165,31 @@ products use the same price calculation and validated sale task.
 `src/world/layout.ts` maps the species in a save to their actual homes.
 Give each new species compatible meadows and a default. The selection map,
 fences, visitor routes and keeper movement all read the resulting plan.
-Only the chosen meadow identifiers are stored. A planned home appears
-when the animal arrives. See `tests/farm-growth.test.ts` for layout and
-overnight cleanup checks.
+`homeSites` holds meadow choices, including reservations. A planned home
+appears when the animal arrives. See `tests/farm-growth.test.ts` for growth
+and overnight cleanup checks.
+
+### 2d. Arrange the farm
+
+Open **Layout** on the first morning, or choose **Farm menu → Arrange the
+farm**. Pick a pen or item, then choose a destination on the overhead map.
+You can also drag a picture or move something already on the map. Draw a
+path with two taps or a drag. The gate approaches follow the pens. **Group
+pens** brings existing homes close together in one undoable step.
+
+Use the wheel, a pinch or the zoom buttons. Drag empty ground to pan in
+Pens or Items. A middle-button drag or Alt-drag pans even on a path.
+Arrow keys move the cursor, Shift takes larger steps and Enter places.
+R turns an item. Home fits the farm. Escape releases the selection, then
+cancels. Ctrl/Cmd+Z undoes an edit and Shift+Ctrl/Cmd+Z redoes it.
+
+New saves start with the goat pen and hen house by the green. Older saves
+retain their original sites. The optional `farmLayout` stores explicit
+centres and up to 80 drawn path sections. Items stay in the inventory.
+`src/ui/overlays/farmEdits.ts` keeps the draft and undo history in memory.
+**Done** or **Save and visit shop** commits the draft. Cancelling leaves
+any purchases available in the shed. See `src/world/layout-editor.test.ts`,
+`tests/farm-edits.test.ts` and `scripts/playtest-layout.mjs`.
 
 ### 3. Add a shop item
 

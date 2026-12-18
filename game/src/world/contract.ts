@@ -20,6 +20,7 @@ export type InteractableId =
   | 'rabbit-bench'
   | 'path-litter'
   | 'egg-counter'
+  | 'picnic'
   | 'valuebox'
   // Contract addition (see docs/decisions.md): the entrance gate is worked by
   // the keeper — opened and closed to admit visitors — so it needs its own
@@ -39,6 +40,8 @@ export type InteractableId =
   // day's jobs are done.
   | 'radio';
 
+export type FrameScene = 'farm' | 'room' | 'visitors';
+
 export interface WorldEvents {
   onLitterDrop(id: import('@core/session/paths').ScrapId): void;
   onStallCollection(): void;
@@ -49,12 +52,8 @@ export interface WorldEvents {
   /** Direct keeper interaction that contributes to care. */
   onMomentEnjoyed(kind: 'petting'): void;
   onQualityTierChanged(tier: 'high' | 'low'): void;
-  /**
-   * Contract addition (free placement): while placement mode is active every
-   * ground tap reports here — the chosen spot and whether the item can stand
-   * there. The shell owns the confirm/cancel UI.
-   */
-  onPlacementTap(x: number, z: number, valid: boolean): void;
+  /** Opt-in for a single visit from the grown-ups' area. */
+  onFrameInterval?(scene: FrameScene, tier: 'high' | 'low', ms: number): void;
 }
 
 export interface AnimalView {
@@ -82,7 +81,7 @@ export interface WorldApi {
    *  device that has already proved it belongs on the low tier. */
   setQualityPolicy(tier: 'high' | 'low', probing: boolean): void;
   /** Day phase drives lighting, gates, visitor presence. */
-  setDayPhase(phase: DayPhase): void;
+  setDayPhase(phase: DayPhase, coopEggsCollected?: boolean): void;
   /** Playtime after the jobs (N-78): the evening over the day's light, 0 day … 1 night. Visitors head home once it is above 0. */
   setEvening(level: number): void;
   setAnimals(animals: readonly AnimalView[]): void;

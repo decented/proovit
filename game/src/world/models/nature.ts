@@ -77,6 +77,8 @@ function pathMesh(polylines: readonly (readonly Pt[])[], width: number, plan = f
       const a = line[i]!
       const b = line[i + 1]!
       const length = Math.hypot(b.x - a.x, b.z - a.z)
+      // A snapped bend may coincide with a junction or the gate itself.
+      if (length < 1e-6) continue
       const along = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
       const half = width / 2
       // Legs overrun their joints a little, so a bend has no notch in it.
@@ -233,11 +235,16 @@ export function buildGrassTufts(
 ): THREE.InstancedMesh {
   const tufts: Tuft[] = []
   let guard = 0
-  while (tufts.length < count && guard < count * 10) {
+  scatter: while (tufts.length < count && guard < count * 10) {
     guard++
     const x = (rng.next() * 2 - 1) * (half - 2)
     const z = (rng.next() * 2 - 1) * (half - 2)
-    if (avoid.some((a) => Math.hypot(x - a.x, z - a.z) < a.r + 0.4)) continue
+    // Thousands of tufts test the same paths and solid objects. Only
+    // the comparison matters, so keep the radii and distances squared.
+    for (const area of avoid) {
+      const dx = x - area.x, dz = z - area.z, radius = area.r + 0.4
+      if (dx * dx + dz * dz < radius * radius) continue scatter
+    }
     // Blades are drawn from the front only, so a tuft turns a little, not right round.
     const turn = (rng.next() - 0.5) * 0.9
     tufts.push({ x, z, turn, size: 0.7 + rng.next() * 0.7, tone: 0.9 + ((tufts.length * 0.618) % 1) * 0.2 })
