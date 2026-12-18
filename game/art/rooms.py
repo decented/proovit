@@ -328,10 +328,16 @@ SHADE = mix(PULP, sh(P.woodDark, .6), .30)
 def trayCell(m):
     """One place in the pulp, half a metre square, with a soft hollow. Every cell is this cell."""
     m.ground = False; m.ao_reach = .05; k = m.n(16, 8); E = .25; P_ = [(0, .058, 0)]
-    for r, y in ((.105, .060), (.160, .071), (.186, .0815)): P_ += [(r*cos(2*pi*j/k), y, r*sin(2*pi*j/k)) for j in range(k)]
+    for r, y in ((.126, .062), (.148, .067), (.164, .072), (.186, .0815)): P_ += [(r*cos(2*pi*j/k), y, r*sin(2*pi*j/k)) for j in range(k)]
     for j in range(k): c, s_ = cos(2*pi*j/k), sin(2*pi*j/k); f = E/max(abs(c), abs(s_)); P_.append((f*c, .0845, f*s_))
-    T_ = [(0, 1+j, 1+(j+1) % k) for j in range(k)]+[q for r in range(3) for j in range(k) for a, b in ((1+r*k+j, 1+r*k+(j+1) % k),) for q in ((a, b, a+k), (b, b+k, a+k))]
-    skinned(m, np.array(P_), T_, lambda p, n: mixc(sh(SHADE, .80), mix(PULP, SHADE, .30), sstep(.066, .083, p[:, 1])), up=Y, ao=0); q = m.parts[-1]; edge = q['p'][:, 1] > .084; q['n'][edge] = Y
+    T_ = [(0, 1+j, 1+(j+1) % k) for j in range(k)]+[q for r in range(4) for j in range(k) for a, b in ((1+r*k+j, 1+r*k+(j+1) % k),) for q in ((a, b, a+k), (b, b+k, a+k))]
+    # A shaded rim with an empty centre keeps vacant slots distinct from pieces.
+    def hollow(p, n):
+        y = p[:, 1]
+        rim = sstep(.062, .067, y) * (1 - sstep(.072, .0815, y))
+        return mixc(mix(PULP, SHADE, .30), sh(SHADE, .77), rim)
+    skinned(m, np.array(P_), T_, hollow, up=Y, ao=0)
+    q = m.parts[-1]; edge = q['p'][:, 1] > .084; q['n'][edge] = Y
 def trayCup(m):
     """The collar that turns a hollow into a cup. Shown only when the job may say how long a row is."""
     m.ground = False; m.ao_reach = .05; m.lathe([(.205, .082), (.192, .0925), (.180, .0945), (.160, .078)], lambda p, n: mixc(SHADE, sh(PULP, 1.14), sstep(.080, .093, p[:, 1])), seg=18, smooth=3, ao=0)

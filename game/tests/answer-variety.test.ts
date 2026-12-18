@@ -181,7 +181,7 @@ describe('generator answer variety', () => {
         expect(isOneTimesFact(fact!), job.canonicalExpression).toBe(false);
       }
       if (targetRepresentation === 'animal-manipulative') {
-        expect(jobs.some(job => job.templateId === 'water-rack-array' && job.representation === 'neutral-manipulative')).toBe(true);
+        expect(jobs.some(job => job.templateId === 'water-rack-array' && job.representation === 'animal-manipulative')).toBe(true);
       }
     }
   });

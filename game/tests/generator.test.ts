@@ -263,6 +263,30 @@ function purposeFor(t: AuthoredTemplate): TaskPurpose {
 // 1. Determinism & content hash
 // ---------------------------------------------------------------------------
 
+describe('farm pieces', () => {
+  const gen = makeGenerator()
+  it.each([
+    ['muck-bedding-groups', 'bedding-bale'],
+    ['muck-fresh-beds', 'straw-bundle'],
+    ['tens-frame-straw-rack', 'straw-bundle'],
+    ['count-grain', 'grain-handful'],
+    ['count-carrot-pieces', 'carrot-piece'],
+    ['count-feed-scoops', 'scoop'],
+    ['water-count-scoops', 'water-scoop'],
+    ['water-rack-array', 'jug'],
+    ['egg-array', 'egg'],
+    ['brooder-headcount', 'chick'],
+  ])('%s keeps the named item when the scheduler asks for counters', (id, itemKind) => {
+    const template = templates.find(t => t.templateId === id)!
+    const task = gen.buildFromFallback(template, 0, makeIntent(template.atomSelectors[0]!), starterWorld())
+    expect(task).toMatchObject({
+      intent: { targetRepresentation: 'neutral-manipulative' },
+      representation: 'animal-manipulative',
+      scenarioBinding: { itemKind },
+    })
+  })
+})
+
 describe('determinism', () => {
   const gen = makeGenerator()
   const world = starterWorld()

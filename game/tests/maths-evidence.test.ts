@@ -134,7 +134,7 @@ describe('1. sharing is credited for "how many in each", grouping for "how many 
         scenarioTag:chore as never, recentContextFamilies:[], smallGroups:true,
       });
       expect(job.unknownSlot, chore).toBe('perGroup');
-      expect(job.representation).toBe('neutral-manipulative');
+      expect(job.representation).toBe('animal-manipulative');
       expect(templates.find(t => t.templateId === job.templateId)?.scenarioTags).toContain(chore);
       expect(isOneEachDivision(job)).toBe(false);
     }

@@ -252,7 +252,7 @@ function mount(
     // it. At the neutral rung the tokens keep their plain look to the end, so
     // no hen comes.
     payoff: () => {
-      if (!grid?.playOutcome || isNeutralRung(task)) return null;
+      if (!grid?.playOutcome || stageKindFor(task) !== 'egg') return null;
       if (host.reducedMotion) grid.setReducedMotion(true);
       return {
         play: () => grid.playOutcome!({ kind: 'hen', modelId: 'chicken', voice: 'chicken-cluck' }),

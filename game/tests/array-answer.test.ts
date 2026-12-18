@@ -52,6 +52,9 @@ function mount(task: ValidatedTaskInstance, saved?: SerializedArrayBuilder) {
   const room = createChoreRoom('coop');
   room.resize(1024, 768);
   const grid = createGridStage({ room, canvas: document.createElement('canvas'), reducedMotion: true });
+  // The themed egg tray plays its closing scene on the game clock.
+  const clock = setInterval(() => grid.tick(0.05), 50);
+  cleanup.push(() => clearInterval(clock));
   const root = document.createElement('div');
   document.body.append(root);
   const noop = () => {};

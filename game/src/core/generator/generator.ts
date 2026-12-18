@@ -43,6 +43,7 @@ import {
 } from './authoring'
 import { pinOperandRanges, sampleVariables } from './constraints'
 import { assembleTask } from './builder'
+import { withFarmPieces } from '@core/farmPieces'
 import { buildConstraintContext, eligibleSpecies, farmScene } from './farmAdapter'
 import { answerRepeatPenalty, sanitiseRecentAnswers } from './answerVariety'
 import { mintValidated, validateInstance, type ValidatorDeps } from './validator'
@@ -567,7 +568,8 @@ export class DeterministicTaskGenerator implements TaskGenerator {
     rng: Rng,
   ): TaskInstance | null {
     const scene = farmScene(template, vars, unknownSlot, species, world, currency, this.resolve)
-    return assembleTask(template, seed, intent, unknownSlot, vars, this.generatorBuild, rng, scene)
+    const task = assembleTask(template, seed, intent, unknownSlot, vars, this.generatorBuild, rng, scene)
+    return task && withFarmPieces(task)
   }
 
   private recordHistory(

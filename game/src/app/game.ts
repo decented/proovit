@@ -41,6 +41,7 @@ import { createRng, hash32 } from '@core/rng';
 import { createCurriculumGraph } from '@core/curriculum/graph';
 import { factOpen, isRetiredAtom } from '@core/curriculum/tableLadder';
 import { migrateArrivals, noteCareMorning, welcomeArrivals, type ArrivalPlan } from '@core/economy/arrivals';
+import { withFarmPieces } from '@core/farmPieces';
 import { herdForcedAboveLevel } from '@core/generator/herdGuard';
 import { arrivalQueue, companionCycle } from '@content/arrivals';
 import { scaffoldProfileFor } from '@core/curriculum/stageEngine';
@@ -2337,6 +2338,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
       instance: ValidatedTaskInstance,
       resumePoint?: ResumePoint,
     ): void {
+      // Older saves can still hold plain counters for a named farm item.
+      if (resumePoint) instance = withFarmPieces(instance);
       const choreId = chore.choreId;
       const isFamilyPractice = intent.selectionReasonCodes.some(code =>
         code === 'TABLE_PRACTICE' || code === 'BOND_PRACTICE' || code === 'OPENING_BONDS');

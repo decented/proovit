@@ -18,23 +18,13 @@
  *  - Art lives inside a 24x24 box so a view can size it with CSS or `size`.
  */
 
+import { FARM_PIECES } from '@core/farmPieces';
 import { feel } from '@tuning/index';
 import { picture } from '../art/pictures';
 
-/** Item kinds that have their own picture. Everything else is today's disc. */
-export const ART_KINDS = [
-  'carrot-piece',
-  'scoop',
-  'grain-handful',
-  'water-scoop',
-  'jug',
-  'straw-bundle',
-  'bedding-bale',
-  'egg',
-  'chick',
-] as const;
+export { FARM_PIECES as ART_KINDS };
 
-export type ArtKind = (typeof ART_KINDS)[number];
+export type ArtKind = (typeof FARM_PIECES)[number];
 
 /** `bale` is the shorthand some views use for a straw bundle. */
 const ALIASES: Record<string, ArtKind> = { bale: 'straw-bundle' };
@@ -42,7 +32,7 @@ const ALIASES: Record<string, ArtKind> = { bale: 'straw-bundle' };
 function resolveKind(kind: string | undefined): ArtKind | null {
   if (kind === undefined) return null;
   const k = ALIASES[kind] ?? kind;
-  return (ART_KINDS as readonly string[]).includes(k) ? (k as ArtKind) : null;
+  return (FARM_PIECES as readonly string[]).includes(k) ? (k as ArtKind) : null;
 }
 
 /** True when `kind` has its own picture (so a view can keep its own fallback). */
