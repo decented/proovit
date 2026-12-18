@@ -28,7 +28,7 @@ import {
   type ObstacleCircle,
   type Pt,
 } from './layout'
-import { projectToSegment } from './layoutGeometry'
+import { crosses, projectToSegment } from './layoutGeometry'
 import { buildCoin, eggCarton } from './models/buildings'
 import { buildVisitor, type VisitorRig } from './models/characters'
 import type { PersonMode } from './personMotion'
@@ -117,6 +117,7 @@ class VisitorActor {
   private readonly giveWay = newGiveWayState()
 
   scrap?: ScrapId
+  returned?: { id: ScrapId; piece: THREE.Group }
   private walkedAfterStop = 0
   private waitForKeeper = 0
 
@@ -128,6 +129,7 @@ class VisitorActor {
     const piece = scrapModel(accepted)
     piece.position.fromArray(this.rig.hand)
     this.rig.foreR.add(piece)
+    this.returned = { id: accepted, piece }
     this.rig.motion.carrying = true
   }
 
@@ -175,6 +177,7 @@ class VisitorActor {
     this.route = this.collect ? paths.collection : paths.loop
     this.rig = buildVisitor(this.seed, this.rig.child)
     if (this.carryingCarton) this.addCarton(this.carryingCarton)
+    if (this.returned) this.reply(this.returned.id)
 
     // The office and entrance never move. A party on an unchanged route
     // keeps its exact place, including a queue at the box or door.
@@ -434,6 +437,48 @@ interface CoinArc {
 
 export class VisitorsSystem {
   private dropSites: DropSite[] = []
+  private handled: readonly ScrapId[] = []
+  private bins: readonly ObstacleCircle[] = []
+  private obstacles: readonly ObstacleCircle[] = []
+  private binThrows: { mesh: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; t: number }[] = []
+  onBin?: (id: ScrapId) => void
+
+  setBins(bins: readonly ObstacleCircle[], obstacles: readonly ObstacleCircle[]): void {
+    this.bins = bins
+    this.obstacles = obstacles
+  }
+
+  private useBin(a: VisitorActor, reduced: boolean): void {
+    const id = a.returned?.id ?? a.scrap
+    if (!id || a.mode === 'entering' || a.mode === 'gone' || !this.bins.length) return
+    let closest: Pt | undefined
+    let reach: number = feel.visitors.binReachM
+    for (const bin of this.bins) {
+      const distance = dist(a.pos, bin)
+      if (distance > reach || this.obstacles.some(o => o !== bin && crosses(a.pos, bin, o, 0))) continue
+      closest = bin
+      reach = distance
+    }
+    if (!closest) return
+    const mesh = a.returned?.piece ?? scrapModel(id)
+    const from = a.rig.foreR.localToWorld(new THREE.Vector3().fromArray(a.rig.hand))
+    if (a.returned) {
+      mesh.removeFromParent()
+      a.returned = undefined
+      a.rig.motion.carrying = false
+    } else {
+      a.scrap = undefined
+      this.onBin?.(id)
+    }
+    const to = new THREE.Vector3(closest.x, FEET_Y + .95, closest.z)
+    if (reduced) this.emotes.spawn(to, 'sparkle')
+    else {
+      mesh.position.copy(from)
+      this.scene.add(mesh)
+      this.binThrows.push({ mesh, from, to, t: 0 })
+    }
+  }
+
   onDrop?: (id: ScrapId, site: DropSite) => void
 
   forEachGuest(visit: (id: string, root: THREE.Object3D) => void): void {
@@ -532,7 +577,8 @@ export class VisitorsSystem {
     return this.collectOrder() ?? 6
   }
 
-  setVisitors(count: number, moodLevel: number, seed: number): void {
+  setVisitors(count: number, moodLevel: number, seed: number, handled: readonly ScrapId[] = []): void {
+    this.handled = handled
     this.targetCount = Math.max(0, Math.floor(count))
     this.moodLevel = moodLevel
     this.seed = seed
@@ -646,7 +692,11 @@ export class VisitorsSystem {
       const child = size >= 3 ? m > 0 : undefined
       const actor = new VisitorActor(`v${i}`, (this.seed ^ (i * 0x9e3779b9)) >>> 0, partyId, pickupOnly ? false : child,
         m === 0 && needsCustomer ? this.collect : undefined, pickupOnly, m, size, routes)
-      if (!pickupOnly) actor.scrap = scraps[i]
+      // The starter crowds (3 or 4) keep the paths clear. Each larger
+      // turnout tier adds one possible scrap, carried by a later arrival.
+      const tier = feel.visitors.countByReputation.findIndex(count => count === i + 1)
+      const id = scraps[tier - 2]
+      if (!pickupOnly && id && !this.handled.includes(id)) actor.scrap = id
       this.actors.push(actor)
       this.scene.add(actor.rig.root)
     }
@@ -694,6 +744,7 @@ export class VisitorsSystem {
         (from) => this.spawnCoinArc(from),
         reducedMotion,
       )
+      if (this.arrivalsOpen && this.phase === 'gatesOpen') this.useBin(a, reducedMotion)
       // Leave room to tap each piece even when families follow the same route.
       if (a.scrap && this.dropSites.every(site => Math.hypot(site.x - x, site.z - z) >= 1.2)) {
         const scrap = a.takeDrop(Math.hypot(a.pos.x - x, a.pos.z - z))
@@ -710,6 +761,19 @@ export class VisitorsSystem {
       if (a.mode === 'gone') {
         this.actors.splice(i, 1)
         releaseSculpts(a.rig.root, this.scene)
+      }
+    }
+    for (let i = this.binThrows.length - 1; i >= 0; i--) {
+      const flight = this.binThrows[i]!
+      flight.t = reducedMotion ? 1 : Math.min(1, flight.t + dt / .8)
+      const { mesh, from, to, t } = flight
+      mesh.position.lerpVectors(from, to, t)
+      mesh.position.y += 3.14 * t * (1 - t)
+      mesh.rotation.x = t * Math.PI * 2
+      if (t === 1) {
+        mesh.removeFromParent()
+        this.emotes.spawn(to, 'sparkle')
+        this.binThrows.splice(i, 1)
       }
     }
     // Coin arcs
@@ -739,6 +803,8 @@ export class VisitorsSystem {
   dispose(preserveVisitors = false): void {
     for (const a of this.actors) releaseSculpts(a.rig.root, this.scene)
     if (!preserveVisitors) this.actors = []
+    for (const flight of this.binThrows) flight.mesh.removeFromParent()
+    this.binThrows = []
     for (const c of this.coinArcs) this.scene.remove(c.mesh)
     if (!preserveVisitors) this.coinArcs = []
   }

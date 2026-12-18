@@ -273,7 +273,7 @@ describe('visitors after editing', () => {
     }
     expect(visited).toEqual(new Set(['goat', 'chicken', 'duck']))
     expect(guests.presentCount).toBe(0)
-    expect(drops.sort()).toEqual(['cup', 'paper', 'wrapper'])
+    expect(drops).toEqual(['cup'])
     expect(emotions.filter(k => k === 'coin')).toHaveLength(6)
     guests.dispose()
   })

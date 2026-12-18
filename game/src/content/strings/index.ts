@@ -24,6 +24,7 @@ import { farmEditor } from './en-GB/farmEditor';
 import { layoutProblems } from './en-GB/layoutProblems';
 import { look } from './en-GB/look';
 import { chores } from './en-GB/chores';
+import { robotProgram } from './en-GB/robotProgram';
 import { minigames } from './en-GB/minigames';
 import { feedbackStrings } from './en-GB/feedback';
 import { economy } from './en-GB/economy';
@@ -64,6 +65,7 @@ export const catalogue: StringCatalogue = {
   ...layoutProblems,
   ...look,
   ...chores,
+  ...robotProgram,
   ...minigames,
   ...feedbackStrings,
   ...economy,

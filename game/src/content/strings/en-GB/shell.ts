@@ -199,6 +199,8 @@ export const shell: StringCatalogue = {
   // ——— Shop ———
   'shop.wallet': { text: 'Wallet: {balance}', iconId: 'coin' },
   'shop.owned': { text: 'Yours', iconId: 'tick-circle' },
+  'shop.unlockStars': { text: 'Unlocks at {stars} farm stars', iconId: 'star' },
+  'shop.buyAnother': { text: 'Buy another', iconId: 'coin' },
   'shop.buy': { text: 'Buy it', iconId: 'coin' },
   'shop.tryOn': { text: 'That’s you in the mirror.', iconId: 'wardrobe' },
   'shop.tryOnAction': { text: 'Try it on', iconId: 'wardrobe' },

@@ -8,6 +8,8 @@
 import * as THREE from 'three'
 import { sculptMesh, type SculptData, type SculptDetail } from '../sculpt'
 import bunting from '../sculpt/data/bunting.json'
+import sweepBot from '../sculpt/data/sweepBot.json'
+import litterBin from '../sculpt/data/litterBin.json'
 import farmBench from '../sculpt/data/farmBench.json'
 import flowerbed from '../sculpt/data/flowerbed.json'
 import picnicTable from '../sculpt/data/picnicTable.json'
@@ -38,6 +40,8 @@ export const decorationModelBuilders: Map<string, () => DecorationBuild> = new M
   ['farm-sign', buildSign],
   ['dec-bunting', still(bunting)],
   ['dec-flowerbed', still(flowerbed)],
+  ['dec-sweeper', still(sweepBot)],
+  ['dec-bin', still(litterBin)],
   ['dec-bench', still(farmBench)],
   ['dec-scarecrow', still(scarecrow)],
   ['dec-windmill', buildWindmill],

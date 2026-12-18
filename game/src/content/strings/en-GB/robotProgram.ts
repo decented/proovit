@@ -1,0 +1,27 @@
+import type { StringCatalogue } from '../index';
+
+export const robotProgram: StringCatalogue = {
+  'robot.title': { text: 'Code the robot', iconId: 'path' },
+  'robot.goal': { text: 'Guide the robot to the red cup. Go round the bushes.' },
+  'robot.plan': { text: 'Your instructions' },
+  'robot.empty': { text: 'Add a step below' },
+  'robot.forward': { text: 'Forward' },
+  'robot.left': { text: 'Turn left' },
+  'robot.right': { text: 'Turn right' },
+  'robot.undo': { text: 'Undo' },
+  'robot.clear': { text: 'Clear' },
+  'robot.hint': { text: 'Hint' },
+  'robot.run': { text: 'Run my steps', iconId: 'arrow-right' },
+  'robot.running': { text: 'Running…' },
+  'robot.start': { text: 'Start sweeping', iconId: 'check' },
+  'robot.ready': { text: 'Forward moves one square. Turns stay on the spot.' },
+  'robot.more': { text: 'Add a step or ask for a hint.' },
+  'robot.blocked': { text: 'There’s a bush or an edge at step {n}. Undo back to that step.' },
+  'robot.next': { text: 'For step {n}, try this move. {move}.' },
+  'robot.done': { text: 'Cup collected! Your robot can now sweep the farm.' },
+  'robot.test': { text: 'Your steps reach the cup. Run them to check.' },
+  'robot.map': { text: 'Start at the bottom left facing up. Rows from top to bottom. {rows}' },
+  'robot.bush': { text: 'bush' },
+  'robot.cup': { text: 'cup' },
+  'robot.grass': { text: 'path' },
+};

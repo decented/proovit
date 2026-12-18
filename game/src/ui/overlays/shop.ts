@@ -29,6 +29,7 @@ export interface ShopDeps {
   items: readonly ShopItemDef[];
   ownedIds: readonly string[];
   walletMinor: Minor;
+  reputationStars?: number;
   currency: CurrencyDef;
   audio: AudioPromptService;
   clock: Clock;
@@ -69,9 +70,14 @@ export interface ShopApi {
 export function createShopOverlay(deps: ShopDeps): ShopApi {
   const { currency } = deps;
   let walletMinor = deps.walletMinor;
-  // Live ownership view: seeded from the save, updated the moment a purchase
-  // flow completes so the catalogue can never offer the same item twice.
-  const ownedIds = new Set(deps.ownedIds);
+  // One entry per copy. A just-paid item stays locked until this panel closes
+  // so a double click cannot buy a second copy before placement opens.
+  const owned = [...deps.ownedIds];
+  const paid = new Set<string>();
+  const unlocked = (item: ShopItemDef) => owned.includes(item.itemId)
+    || (deps.reputationStars ?? 0) >= (item.unlockStars ?? 0);
+  const canBuy = (item: ShopItemDef) => unlocked(item) && !paid.has(item.itemId)
+    && (item.repeatable || !owned.includes(item.itemId));
   const parts = overlay({
     titleKey: deps.arrange ? 'layout.shopTitle' : 'shop.title',
     audio: deps.audio,
@@ -191,14 +197,20 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
       const price = h('span', 'la-price-chip');
       price.appendChild(svgIcon('coin', 16));
       price.appendChild(h('span', undefined, currency.format(item.priceMinor)));
+      if (item.detailKey) {
+        row.classList.add('la-fitrow--detail');
+        name.appendChild(h('small', undefined, t(item.detailKey)));
+      }
       name.appendChild(price);
       row.appendChild(name);
       deps.audio.attachHoldToHear(row, item.nameKey);
 
       const actions = h('div', 'la-fitrow__actions');
-      if (ownedIds.has(item.itemId)) {
+      const copies = owned.filter(id => id === item.itemId).length;
+      const out = deps.placedItemIds?.filter(id => id === item.itemId).length ?? 0;
+      if (copies) {
         actions.appendChild(iconLabel({ key: 'shop.owned', audio: deps.audio, className: 'la-card__done' }));
-        if (deps.onMove && deps.movableIds?.includes(item.itemId)) {
+        if (copies <= out && deps.onMove && deps.movableIds?.includes(item.itemId)) {
           actions.appendChild(button({key:'shell.place.move',audio:deps.audio,onPress:() => deps.onMove?.(item)}));
         }
         // An owned decoration that is put away can be set out again from here
@@ -206,7 +218,7 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
         if (
           item.category !== 'costume' &&
           deps.onPlaceOwned &&
-          !(deps.placedItemIds ?? []).includes(item.itemId)
+          copies > out
         ) {
           actions.appendChild(
             button({
@@ -217,10 +229,13 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
             }),
           );
         }
-      } else {
+      }
+      if (!unlocked(item)) {
+        actions.appendChild(iconLabel({ key: 'shop.unlockStars', slots: { stars: item.unlockStars! }, audio: deps.audio }));
+      } else if (canBuy(item)) {
         actions.appendChild(
           button({
-            key: 'shop.buy',
+            key: copies ? 'shop.buyAnother' : 'shop.buy',
             kind: 'secondary',
             audio: deps.audio,
             onPress: () => startPurchase(item),
@@ -233,7 +248,7 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
   }
 
   function startPurchase(item: ShopItemDef): void {
-    if (destroyed || ownedIds.has(item.itemId)) return; // already sold — never twice
+    if (destroyed || !canBuy(item)) return; // already sold — never twice
     clear(payArea);
     // The payment sits at the top of the scrolling column — bring it into view.
     right.scrollTop = 0;
@@ -345,11 +360,9 @@ export function createShopOverlay(deps: ShopDeps): ShopApi {
   }
 
   function finish(item: ShopItemDef, task: ValidatedTaskInstance | null, result: ActivityResult): void {
-    if (destroyed || ownedIds.has(item.itemId)) return;
-    // Sold: record ownership and re-render the catalogue immediately so the
-    // just-bought item shows Owned instead of a live Buy button — the same
-    // item can never be sold twice, whatever the orchestrator does next.
-    ownedIds.add(item.itemId);
+    if (destroyed || !canBuy(item)) return;
+    paid.add(item.itemId);
+    owned.push(item.itemId);
     clear(payArea);
     renderCatalogue();
     if (!focusFirstIn(list)) focusFirstIn(parts.root);

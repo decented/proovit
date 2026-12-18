@@ -493,6 +493,10 @@ export function eggStallObstacles(): ObstacleCircle[] {
  */
 export function decorationObstacles(itemId: string, at: Pt, yaw: number): ObstacleCircle[] {
   switch (itemId) {
+    case 'dec-sweeper':
+      return footprint(at, yaw, [[0, 0, .52]])
+    case 'dec-bin':
+      return footprint(at, yaw, [[0, 0, .44]])
     case 'dec-bench':
       return footprint(at, yaw, [[-0.48, -0.04, 0.28], [0, -0.04, 0.28], [0.48, -0.04, 0.28]])
     case 'dec-flowerbed':

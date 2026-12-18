@@ -931,6 +931,9 @@ export interface GameDayState {
     openedUtc: number | null;
   };
   visitorWaterDone?: boolean;
+  volunteerWater?: boolean;
+  /** Disposed of before reaching the ground. Keep these out of the sweep on reload. */
+  pathBinned?: import('./session/paths').ScrapId[];
   /** Pieces dropped during the visit, including those already swept up. */
   pathDrops?: import('./session/paths').ScrapId[];
   pathSites?: Partial<Record<import('./session/paths').ScrapId, import('./session/paths').DropSite>>;
@@ -1046,7 +1049,7 @@ export interface WalletState {
 export interface InventoryState {
   /** Supplies by kind (feedBags per species, bedding, ...). */
   supplies: Record<string, number>;
-  /** Owned shop items by id. */
+  /** One id per purchased item. Repeatable goods can occur more than once. */
   owned: readonly string[];
   /** Legacy placed decorations: itemId → world slot. Migrated into
    *  `placedItems` on load; kept so older saves rehydrate cleanly. */
@@ -1065,6 +1068,8 @@ export interface InventoryState {
    * `placedDecorations` slot coordinates).
    */
   placedItems?: readonly PlacedItem[];
+  /** A stored sweeper keeps its program when placed again. */
+  programmedSweepers?: readonly string[];
   pendingDeliveries: readonly { itemKind: string; quantity: number; arrivesDay: number }[];
 }
 
@@ -1193,6 +1198,9 @@ export interface ShopItemDef {
   iconId: string;
   priceMinor: Minor; // in GBP minor; converted for display currency
   visitorAppeal: number; // 0..1 decoration effect on payments
+  repeatable?: boolean;
+  unlockStars?: number;
+  detailKey?: StringKey;
   worldSlot?: string; // legacy fixed slot (pre-free-placement saves only)
   modelId?: string;
   /**

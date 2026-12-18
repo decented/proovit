@@ -45,6 +45,8 @@ import { FarmRadio } from './radio'
 import { disposeMaterials, mat, P } from './palette'
 import { disposePartGeometries } from './models/parts'
 import { disposeSculpts, fitDetailToDistance, setSculptDetail } from './sculpt'
+import { FarmVolunteer } from './volunteer'
+import { Sweepers } from './sweepers'
 import { PathSweep, type ScrapId } from './pathSweep'
 import { NameTags } from './nameTags'
 import { PettingScene, type PettingView } from './pettingScene'
@@ -78,6 +80,7 @@ export interface WorldExtras {
   /** Pause play and frame the farm for the layout HUD. */
   beginFarmEdit(): FarmEditView
   setPathLitter(litter: readonly ScrapId[], sites?: GameDayState['pathSites'], held?: ScrapId): void
+  setHelpers(programs: readonly string[], water: boolean): void
   hasGuest(id: string): boolean
   guestReply(id: string, accepted?: ScrapId): void
   openPathSweep(): SweepView | null
@@ -213,6 +216,9 @@ class World implements WorldApi {
   private brood: ChickBrood | null = null
   private nameTags: NameTags | null = null
   private visitors: VisitorsSystem | null = null
+  private volunteer?: FarmVolunteer
+  private readonly sweepers = new Sweepers()
+  private programmed: readonly PlacedItem[] = []
   private emotes: EmoteSystem | null = null
   private interactables: InteractablesSystem | null = null
   private input: InputSystem | null = null
@@ -282,6 +288,7 @@ class World implements WorldApi {
     brood.soundHook = (p) => this.soundHook?.(p)
     farm.scene.add(brood.mesh)
     const visitors = new VisitorsSystem(farm.scene, emotes)
+    visitors.onBin = id => this.events.onLitterBinned?.(id)
     visitors.onDrop = (id, site) => {
       if (!this.reducedMotion && !this.sweeping && !this.interactables?.has(`scrap:${id}`)) this.pathSweep?.drop(id)
       this.events.onLitterDrop?.(id, site)
@@ -367,6 +374,7 @@ class World implements WorldApi {
     this.brood = brood
     this.nameTags = new NameTags(host)
     this.visitors = visitors
+    this.volunteer = new FarmVolunteer(farm.scene, this.plan)
     this.emotes = emotes
     this.interactables = interactables
     this.input = input
@@ -411,6 +419,9 @@ class World implements WorldApi {
     this.animals?.dispose()
     this.brood?.dispose()
     this.brood = null
+    this.volunteer?.dispose()
+    this.volunteer = undefined
+    this.sweepers.reset()
     this.visitors?.dispose(preserveVisitors)
     this.emotes?.dispose()
     this.picnic?.geometry.dispose()
@@ -473,7 +484,15 @@ class World implements WorldApi {
     this.emotes?.update(dt, this.reducedMotion)
     // The entrance gate swings for visitors passing through it; pen gates
     // swing for the keeper alone.
-    this.farm.updateGate(dt, this.visitors.gateUsers())
+    if (!this.sweeping && !this.farmEdit && this.phase === 'gatesOpen' && this.gateOpen) {
+      if (this.volunteer?.update(dt, this.reducedMotion)) this.events.onVolunteerWater?.()
+      this.sweepers.update(dt, this.programmed, this.farm.placedRefs, this.obstacles,
+        this.reducedMotion, id => this.events.onRobotSweep?.(id))
+    }
+    const gateUsers = this.visitors.gateUsers()
+    const helper = this.volunteer?.gateUser()
+    if (helper) gateUsers.push(helper)
+    this.farm.updateGate(dt, gateUsers)
     this.farm.updatePenGates(dt, this.keeper.position)
     this.farm.followShadow(this.keeper.position)
     this.cameraRig.update(dt, this.keeper.worldPosition, this.reducedMotion)
@@ -731,6 +750,7 @@ class World implements WorldApi {
   }
 
   setDayPhase(phase: DayPhase, coopEggsCollected?: boolean): void {
+    if (this.phase === 'gatesOpen' && phase !== this.phase) this.sweepers.reset()
     this.phase = phase
     this.farm?.setDayPhase(phase, coopEggsCollected)
     this.visitors?.setDayPhase(phase)
@@ -818,8 +838,8 @@ class World implements WorldApi {
     }
   }
 
-  setVisitors(count: number, moodLevel: number, seed: number): void {
-    this.visitors?.setVisitors(count, moodLevel, seed)
+  setVisitors(count: number, moodLevel: number, seed: number, handled?: readonly ScrapId[]): void {
+    this.visitors?.setVisitors(count, moodLevel, seed, handled)
   }
 
   setCleanliness(byHabitat: Record<string, number>): void {
@@ -854,8 +874,11 @@ class World implements WorldApi {
     if (this.staticObstacleCount === 0) return
     const live = this.obstacles as ObstacleCircle[]
     live.length = this.staticObstacleCount
+    const bins: ObstacleCircle[] = []
     for (const it of this.placedItems) {
-      live.push(...decorationObstacles(it.itemId, it, it.rot))
+      const shapes = decorationObstacles(it.itemId, it, it.rot)
+      if (it.itemId === 'dec-bin') bins.push(...shapes)
+      live.push(...shapes)
     }
     for (const [itemId, slotId] of Object.entries(this.slotDecorations)) {
       const at = decorationSlots[slotId]
@@ -877,6 +900,7 @@ class World implements WorldApi {
         this.interactables?.register({ id: 'picnic', object: this.picnic, rangeM: 2.4, anchorHeightM: 1.5 })
       } else this.interactables?.unregister('picnic')
     }
+    this.visitors?.setBins(bins, live)
     this.animals?.setScenery(live)
   }
 
@@ -900,7 +924,7 @@ class World implements WorldApi {
         id: `decoration:placed-${it.instanceId}`,
         object: ref,
         rangeM: worldFeel.interactionRangeM.decoration,
-        anchorHeightM: 1.6,
+        anchorHeightM: it.itemId === 'dec-bin' ? .65 : 1.6,
       })
     }
   }
@@ -911,6 +935,7 @@ class World implements WorldApi {
 
   beginFarmEdit(): FarmEditView {
     if (this.farmEdit) return this.farmEdit
+    this.sweepers.reset()
     const start = this.keeper?.position
     this.guideEditStart = this.guide?.position() ?? null
     const view = new FarmView(
@@ -1011,6 +1036,11 @@ class World implements WorldApi {
     }
   }
 
+  setHelpers(programs: readonly string[], water: boolean): void {
+    this.programmed = this.placedItems.filter(it => it.itemId === 'dec-sweeper' && programs.includes(it.instanceId))
+    this.volunteer?.setActive(water)
+  }
+
   hasGuest(id: string): boolean { return this.visitors?.hasGuest(id) ?? false }
 
   guestReply(id: string, accepted?: ScrapId): void { this.visitors?.replyToKeeper(id, accepted) }
@@ -1047,6 +1077,7 @@ class World implements WorldApi {
     path.carry(this.keeper, held)
     this.updateGuestTargets()
     if (this.sweeping) return path.addLitter(litter)
+    this.sweepers.scatter(litter, sites)
     path.scatter(litter, sites)
     for (const [id, object] of path.pieces) {
       const target = `scrap:${id}` as const

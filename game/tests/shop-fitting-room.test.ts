@@ -14,6 +14,7 @@ import type { ShopItemDef } from '@core/types';
 import type { AudioPromptService } from '@core/ports';
 import { createShopOverlay, type ShopApi } from '@ui/overlays/shop';
 import { createWardrobe } from '@app/shell/wardrobe';
+import { getShopItem } from '@content/shop';
 import { currencies, gbp } from '@content/currencies';
 
 function fakeAudio(): AudioPromptService {
@@ -162,6 +163,38 @@ describe('purchase evidence', () => {
   function handOver(pay: HTMLElement) {
     pay.querySelector<HTMLButtonElement>('button.la-btn--primary')!.click();
   }
+
+  it.each([[3, false, false], [4, false, true], [2, true, true]] as const)(
+    'sweeping robot at %i stars, owned %s, available %s', (reputationStars, owned, open) => {
+      const item = getShopItem('dec-sweeper')!;
+      const shop = mountShop({ items: [item], ownedIds: owned ? [item.itemId] : [], reputationStars });
+      expect(shop.el.textContent?.includes('Unlocks at 4 farm stars')).toBe(!open);
+      expect(item.priceMinor).toBe(300);
+      expect(item.visitorAppeal).toBe(0);
+      const buy = shop.el.querySelector<HTMLButtonElement>('.la-fitrow__actions button');
+      expect(!!buy).toBe(open);
+      if (open) {
+        expect(buy!.textContent).toContain(owned ? 'Buy another' : 'Buy it');
+        expect(start(shop).textContent).toContain(gbp.format(item.priceMinor));
+      }
+    });
+
+  it('sells a second bin once per checkout and offers the spare for placement', () => {
+    const item = getShopItem('dec-bin')!;
+    const onPurchase = vi.fn(), onPlaceOwned = vi.fn();
+    const shop = mountShop({ items: [item], ownedIds: ['dec-bin'], placedItemIds: ['dec-bin'], onPurchase, onPlaceOwned });
+    expect(item.visitorAppeal).toBe(0);
+    expect(shop.el.textContent).toContain('Buy another');
+    const pay = start(shop);
+    enter(pay, gbp.format(item.priceMinor).replace('£', ''));
+    const commit = pay.querySelector<HTMLButtonElement>('button.la-btn--primary')!;
+    commit.click();
+    commit.click();
+    expect(onPurchase).toHaveBeenCalledOnce();
+    expect(shop.el.textContent).not.toContain('Buy another');
+    shop.el.querySelector<HTMLButtonElement>('.la-fitrow__actions button')!.click();
+    expect(onPlaceOwned).toHaveBeenCalledWith(item);
+  });
 
   it.each(currencies)('takes the displayed $code amount and leaves the decision to hand it over to the keeper', currency => {
     const onPurchase = vi.fn();

@@ -649,6 +649,100 @@ def duckPond(m):
     B = rotm(0, .8, 0); [m.raw(t['p']@B.T+V(-2.145, 0, 1.95), t['n']@B.T, t['t'], (lambda f, B=B: (lambda p, n: f((p-V(-2.145, 0, 1.95))@B, n@B)) if callable(f) else f)(t['paint']), ao=t['ao']) for t in q.parts]
 
 # ---- things to put about the farm ------------------------------------------------------------
+def sweepBot(m):
+    """A little buttercup-yellow helper with twin flared brushes and an upturned face."""
+    m.ao_reach = .15
+    yellow = mix(P.chickYellow, P.uiStar, .48)
+    cream = mix(P.chickenWhite, P.straw, .14)
+    navy = sh(P.enamelTrim, .42)
+    tyre = sh(P.uiInk, .53)
+    glow = sh(P.water, 1.38)
+
+    # Squat round chassis, cream bumper and the intake between the brushes.
+    m.lathe([(.239, .090), (.311, .127), (.353, .188), (.349, .285),
+             (.307, .367), (.196, .407), (0, .407)], yellow, seg=20, smooth=1.20)
+    m.lathe([(.340, .181), (.375, .196), (.378, .231), (.345, .249)], cream, seg=20, smooth=1.30)
+    slab(m, (0, .130, .309), (.292, .084, .082), navy, .022, var=0, pale=0)
+
+    # The face tilts up towards the player. The dark screen sits inside the cream surround.
+    angle = pi/2-.48
+    face = V(0, .485, .010)
+    R = rotm(angle, 0, 0)
+    N, U = R@Y, -R@Z
+    def shell(profile, colour):
+        m.lathe(profile, colour, c=face, rot=(angle, 0, 0), squash=(1.49, 1), seg=20, smooth=1.18)
+    shell([(0, -.250), (.129, -.238), (.189, -.172), (.214, -.075), (.214, .114)], yellow)
+    shell([(.212, .105), (.215, .143), (.204, .184), (.173, .205), (.156, .203)], cream)
+    shell([(.163, .199), (.156, .211), (0, .211)], navy)
+    screen = face + N*.211
+    for side in (-1, 1):
+        eye = screen + X*(side*.100) + U*.021
+        decal(m, oval(.039, .066, m.n(16, 8), .79), eye, N, glow, ao=0)
+        if m.q == 1:
+            decal(m, oval(.017, .019, 8), eye-X*.010+U*.026, N, P.uiPanel, lift=.007, ao=0)
+    smile = [(-.057, -.054), (-.025, -.072), (.025, -.072), (.057, -.054),
+             (.045, -.082), (.019, -.095), (-.019, -.095), (-.045, -.082)]
+    decal(m, smile, screen, N, glow, ao=0)
+    # A single amber beanie light on the crown.
+    m.lathe([(.074, .662), (.074, .704), (.058, .716), (0, .716)], navy, seg=12)
+    m.lathe([(.058, .710), (.058, .745), (.042, .770), (.019, .780), (0, .780)],
+            lambda p, n: mixc(P.carrot, P.chickDown, sstep(.718, .779, p[:, 1])), seg=12, smooth=1.3)
+
+    for side in (-1, 1):
+        # Rubber tyres with inset hubcaps. The axle points outwards on both sides.
+        axle = (0, 0, -side*pi/2)
+        c = V(side*.340, .159, -.045)
+        m.lathe([(.116, -.069), (.159, -.045), (.159, .046), (.135, .067), (.076, .067)],
+                tyre, c=c, rot=axle, seg=16, smooth=1.2)
+        m.lathe([(.092, .066), (.078, .076), (0, .076)], cream, c=c, rot=axle, seg=14)
+        if m.q == 1:
+            m.lathe([(.048, .076), (.037, .088), (0, .088)], yellow, c=c, rot=axle, seg=12)
+        # Alternating tufts curl out from under each golden brush cap.
+        c = V(.247*side, 0, .282)
+        m.lathe([(.119, .088), (.117, .119), (.074, .151), (0, .151)], yellow, c=c, seg=14, smooth=1.2)
+        k = m.n(12, 8)
+        for j in range(k):
+            a = j*2*pi/k
+            def tuft(r, y, t): return c+V(r*cos(t), y, r*sin(t))
+            pts = [tuft(.146, .008, a-.83*pi/k), tuft(.146, .008, a+.83*pi/k),
+                   tuft(.101, .101, a+pi/k), tuft(.101, .101, a-pi/k)]
+            mid = tuft(.083, .008, a)
+            m.raw(np.array(pts+[mid]), np.array([unit_(q-mid) if i < 2 else unit_(q-c) for i,q in enumerate(pts)]+[Y]),
+                  [(0, 3, 1), (1, 3, 2), (0, 4, 3), (1, 2, 4)], P.bowlEnamel if j%2 else P.bowlEnamelDark)
+        if m.q == 1:
+            m.ball(c+Y*.150, (.047, .019, .047), cream, 8, 4)
+
+def litterBin(m):
+    """Fluted green enamel with a rolled honey-yellow mouth and a bin badge."""
+    m.ao_reach = .14
+    green = mix(P.carrotLeafDark, P.enamelTrim, .40)
+    foot = mix(green, IRON, .46)
+    trim = mix(BRASS, P.straw, .32)
+    cream = P.chickenWhite
+
+    # A heavy foot, gently flared body and a lip folded back into the opening.
+    m.lathe([(.303, 0), (.335, .025), (.337, .09), (.320, .126)], foot, seg=24, smooth=1)
+    m.lathe([(.316, .100), (.357, .805), (.379, .854), (.379, .927)], green, seg=24)
+    m.lathe([(.369, .856), (.385, .857), (.385, .882), (.370, .887)], trim, seg=24)
+    m.lathe([(.370, .911), (.409, .911), (.437, .936), (.437, .967),
+             (.413, .996), (.378, 1), (.336, .981), (.321, .944), (.324, .912)],
+            trim, seg=24, smooth=1.25)
+    m.lathe([(.324, .920), (.289, .237), (0, .237)], mix(IRON, green, .13), seg=24)
+    for i in range(1, 12):
+        angle = i*pi/6
+        slab(m, (.335*sin(angle), .468, .335*cos(angle)), (.049, .699, .038),
+             mix(green, cream, .10), .014, B=rotm(0, angle, 0) @ rotm(.057, 0, 0), seed=i, var=.03, pale=0)
+
+    # A little cream wastebasket on a round enamel badge. No lettering.
+    m.cyl((0, .52, .291), (0, .52, .377), .191, .191, foot, seg=20, r=.014)
+    at = (0, .52, .377)
+    decal(m, [(-.090, .061), (.090, .061), (.071, -.106), (-.071, -.106)], at, Z, cream, ao=0)
+    decal(m, [(-.108, .077), (.108, .077), (.108, .107), (.04, .107),
+              (.04, .135), (-.04, .135), (-.04, .107), (-.108, .107)], at, Z, cream, ao=0)
+    for x in (-.031, .031):
+        decal(m, [(x-.010, .032), (x+.010, .032), (x+.010, -.080), (x-.010, -.080)],
+              at, Z, foot, lift=.007, ao=0)
+
 def farmBench(m):
     """A garden bench with a curved back and a heart in it."""
     m.ao_reach = .25
@@ -775,7 +869,7 @@ def gravelChip(m):
 MODELS = {f.__name__: f for f in (
     barn, office, gateArch, gateDoor, valueBox, farmCoin, eggStall, stallSun, stallClover, eggCarton,
     coopHouse, nestBox, nestEggs, hutch, goatRocks, penTrough, troughWater, troughFeed, feedPan,
-    emptyPenSign, expansionPlot, duckPond, farmBench, bunting, flowerbed, scarecrow, windmill, windmillSails, picnicTable,
+    emptyPenSign, expansionPlot, duckPond, sweepBot, litterBin, farmBench, bunting, flowerbed, scarecrow, windmill, windmillSails, picnicTable,
     muckPile, muckShovel, sweepCup, sweepPaper, sweepWrapper, sweepBrush, sweepPan, gravelChip,
     fencePost, fenceRail, picketPost, picketRail, picket, wirePost, wireRail, wirePanel, penGate)}
 if __name__ == '__main__': build(MODELS)

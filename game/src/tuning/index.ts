@@ -904,6 +904,7 @@ export const feel = {
   /** Visitors. */
   visitors: {
     minimumOpenMs: 30_000,
+    binReachM: 4,
     countByReputation: [3, 4, 6, 8, 10] as const, // index = reputation stars 1..5
     walkSpeed: 1.6,
     pauseAtPenSecondsRange: [4, 9] as const,

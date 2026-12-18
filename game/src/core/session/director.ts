@@ -263,7 +263,7 @@ function offersFor(day: GameDayState): readonly ChoiceOffer[] {
         declinable: true,
       },
     );
-    if (!day.visitorWaterDone) offers.push(
+    if (!day.visitorWaterDone && !day.volunteerWater) offers.push(
       {
         kind: 'optionalTask',
         activityId: 'top-up-water',

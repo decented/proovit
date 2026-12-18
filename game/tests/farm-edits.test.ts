@@ -88,6 +88,30 @@ describe('the whole-farm editor', () => {
     expect(draft.current().items).toEqual([moved]);
   });
 
+  it.each(['dec-bin', 'dec-sweeper'])('saves, moves and stores %s copies up to the number bought', itemId => {
+    const owned = [itemId, itemId];
+    const draft = farmEdits(starterFarm(), owned, vi.fn());
+    const first = { ...sign, itemId, instanceId: 'copy-1' };
+    const second = { ...first, x: 21, instanceId: 'copy-2' };
+    expect(draft.apply({ kind: 'item', item: first })).toBeNull();
+    expect(draft.inShed(itemId)).toBe(1);
+    expect(draft.apply({ kind: 'item', item: second })).toBeNull();
+    expect(draft.apply({ kind: 'item', item: { ...first, instanceId: 'copy-3', z: 9 } })).toBe('layout.blocked.item');
+    const fresh = newWorldSave('p');
+    const save = JSON.parse(JSON.stringify({ ...fresh, dayState: {},
+      inventory: { ...fresh.inventory, owned, placedItems: draft.current().items } }));
+    expect(isValidWorldSave(save)).toBe(true);
+    const restored = farmEdits(planFarm(starters, {}, fresh.farmLayout, save.inventory.placedItems), save.inventory.owned, vi.fn());
+    const moved = { ...second, z: 3 };
+    expect(restored.apply({ kind: 'item', item: moved })).toBeNull();
+    expect(restored.current().items).toEqual([first, moved]);
+    expect(restored.apply({ kind: 'store', instanceId: first.instanceId })).toBeNull();
+    expect(restored.inShed(itemId)).toBe(1);
+    expect(restored.current().items).toEqual([moved]);
+    restored.undo();
+    expect(restored.inShed(itemId)).toBe(0);
+  });
+
   it('joins existing gravel and moves or removes only the chosen drawn section', () => {
     const draft = farmEdits(starterFarm(), [], vi.fn());
     const add = (from: Pt, to: Pt) => draft.apply({ kind: 'path', from, to });

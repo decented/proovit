@@ -525,7 +525,7 @@ it('drops litter on the walk after a pen visit, never on arrival', () => {
     sites.push(site)
     drops.push(id)
   }
-  visitors.setVisitors(5, .5, 21)
+  visitors.setVisitors(10, .5, 21)
   visitors.setArrivalsOpen(false)
   visitors.setDayPhase('gatesOpen')
   for (let i = 0; i < 200; i++) visitors.update(.1, false)
@@ -553,4 +553,36 @@ it('shows a dropped piece where it fell and brings it into reach for the sweep',
   path.restore([], true)
   expect(Math.abs(piece.position.x)).toBeLessThan(1)
   expect(Math.abs(piece.position.z)).toBeLessThan(1)
+})
+
+describe('litter on busier days', () => {
+  function visit(count: number, binX?: number, blocked = false, resume = false) {
+    const vs = new VisitorsSystem(new THREE.Scene(), stubEmotes())
+    const drops: string[] = [], binned: string[] = []
+    vs.onDrop = id => drops.push(id)
+    vs.onBin = id => binned.push(id)
+    if (binX !== undefined) {
+      const bin = { x: binX, z: 15, r: .44 }
+      vs.setBins([bin], blocked ? [bin, { x: 1, z: 15, r: 1.4 }] : [bin])
+    }
+    vs.setVisitors(count, .5, 21, resume ? ['cup'] : [])
+    vs.setDayPhase('gatesOpen')
+    vs.setArrivalsOpen(true)
+    for (let tick = 0; tick < 1600; tick++) vs.update(.1, true)
+    vs.dispose()
+    return { drops, binned }
+  }
+
+  it.each([[3, 0], [4, 0], [6, 1], [8, 2], [10, 3]] as const)(
+    'allows %i visitors to leave at most their allocated %i scraps', (count, expected) => {
+      expect(visit(count).drops).toHaveLength(expected)
+    })
+  it('uses a passing bin once and remembers handled scraps on resume', () => {
+    expect(visit(6, 1.9)).toEqual({ drops: [], binned: ['cup'] })
+    expect(visit(6, 1.9, false, true)).toEqual({ drops: [], binned: [] })
+  })
+  it('ignores distant bins and bins behind obstacles', () => {
+    expect(visit(6, 28).drops).toEqual(['cup'])
+    expect(visit(6, 1.9, true).drops).toEqual(['cup'])
+  })
 })

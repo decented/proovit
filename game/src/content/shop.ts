@@ -73,6 +73,29 @@ export const shopItems: readonly ShopItemDef[] = [
 
   // Decorations — placed in a world slot; visitors enjoy them.
   {
+    itemId: 'dec-bin',
+    category: 'decoration',
+    nameKey: 'shop.item.dec-bin',
+    detailKey: 'shop.item.dec-bin.detail',
+    repeatable: true,
+    iconId: 'broom',
+    priceMinor: priceFromShare(0.002),
+    visitorAppeal: 0,
+    modelId: 'decoration-bin',
+  },
+  {
+    itemId: 'dec-sweeper',
+    category: 'decoration',
+    nameKey: 'shop.item.dec-sweeper',
+    detailKey: 'shop.item.dec-sweeper.detail',
+    repeatable: true,
+    unlockStars: 4,
+    iconId: 'broom',
+    priceMinor: priceFromShare(0.00606),
+    visitorAppeal: 0,
+    modelId: 'decoration-sweeper',
+  },
+  {
     itemId: 'dec-bunting',
     category: 'decoration',
     nameKey: 'shop.item.dec-bunting',

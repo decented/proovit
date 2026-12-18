@@ -24,6 +24,8 @@ export const farmEditor: StringCatalogue = {
   'layout.store': { text: 'Put away', iconId: 'box' },
   'layout.restart': { text: 'Start again', iconId: 'replay' },
   'layout.deselect': { text: 'Let go', iconId: 'cross-soft' },
+  'layout.shedCount': { text: '{count} in shed' },
+  'layout.outCount': { text: '{count} on farm' },
   'layout.shed': { text: 'In the shed' },
   'layout.out': { text: 'On the farm' },
   'layout.farm-sign': { text: 'Signpost', iconId: 'signpost' },

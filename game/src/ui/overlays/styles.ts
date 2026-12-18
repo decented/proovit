@@ -263,6 +263,10 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
   font: inherit; color: ${p.uiInk}; text-align: left;
 }
 button.la-fitrow { cursor: pointer; }
+.la-fitrow--detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; padding-block: 12px; }
+.la-fitrow--detail .la-fitrow__actions { grid-column: 1 / -1; }
+.la-fitrow--detail .la-price-chip { align-self: flex-start; }
+.la-fitrow--detail small { font-weight: 500; }
 .la-fitrow--trying { outline: 3px solid ${action}; outline-offset: 2px; }
 .la-fitrow__thumb {
   flex: 0 0 auto; width: ${feel.preview.thumbPx}px; height: ${feel.preview.thumbPx}px;

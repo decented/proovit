@@ -16,7 +16,7 @@ export function unswept(day: GameDayState): ScrapId[] {
 
 /** Each piece falls at most once, even after closing the gate or reloading. */
 export function dropScrap(day: GameDayState, id: ScrapId, site?: DropSite): GameDayState {
-  if (day.phase !== 'gatesOpen' || day.gateOpen === false || dropped(day).includes(id)) return day
+  if (day.phase !== 'gatesOpen' || day.gateOpen === false || dropped(day).includes(id) || day.pathBinned?.includes(id)) return day
   if (!day.pathDrops && day.pathTidied) return day
   return {
     ...day, pathDrops: [...dropped(day), id], pathTidied: false,
@@ -44,7 +44,7 @@ export function offerScrap(day: GameDayState, visitorId: string): GameDayState {
 }
 
 export function carryLitter(next: GameDayState, previous?: GameDayState | null): GameDayState {
-  return { ...next, pathSites: previous?.pathSites, heldScrap: undefined, pathDrops: previous ? unswept(previous) : [], pathTidied: false, pathLitterInPan: [] }
+  return { ...next, pathBinned: [], pathSites: previous?.pathSites, heldScrap: undefined, pathDrops: previous ? unswept(previous) : [], pathTidied: false, pathLitterInPan: [] }
 }
 
 export function readyForVisitors(day: GameDayState): boolean {

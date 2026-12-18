@@ -90,6 +90,7 @@ import type { SessionContext } from '@core/evidence/assemble';
 import { startGateVisit, latchGateVisit, visitTimeLeft } from '@core/economy/gateVisit';
 import { createWallet, purchase } from '@core/economy/wallet';
 import {
+  visitorCountFor,
   expectedDailyTakingsMinor,
   husbandryScore,
   updateReputation,
@@ -230,13 +231,14 @@ import { createCareBoard } from '@ui/overlays/careBoard';
 import { createSettlementOverlay } from '@ui/overlays/settlement';
 import { countUp, visitorTurn, withVisitorTurn } from '@core/session/shopChange';
 import { createWholesalerOverlay } from '@ui/overlays/wholesaler';
+import { createRobotProgram } from '@ui/overlays/robotProgram';
 import { createPathSweep } from '@ui/overlays/pathSweep';
 import { createVisitorTurns } from '@ui/overlays/visitorTurns';
 import { createPetting } from '@ui/overlays/petting';
 import { buildStarterHutch, isPlayerNamed, nameAnimal, namingCareDays, recordCareDay } from '@core/economy/animalGrowth';
 import { holdingBenches, landmarks, planFarm, siteChoices, starterLayout, insideHabitat, pathObstacles, type FarmPlan, type HeldSpecies } from '@world/layout';
 import { nextMorningNumber } from '@app/farmDay';
-import { carryLitter, dropScrap, pickUpScrap, offerScrap, type ScrapId, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
+import { carryLitter, dropped, dropScrap, pickUpScrap, offerScrap, type ScrapId, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
 import { carryValueBox, dayDate, decideDayOnLoad, valueBoxMinor } from '@core/session/calendarDay';
 import { createPacking } from '@ui/overlays/packing';
 import { createHomePlan } from '@ui/overlays/homePlan';
@@ -1287,6 +1289,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
         }
         save = { ...save, inventory: { ...save.inventory, placedItems } };
       }
+      world.setHelpers(save.inventory.programmedSweepers ?? [],
+        day.phase === 'gatesOpen' && !!day.volunteerWater && !day.visitorWaterDone);
       world.setKeeperLook(profile.keeperLook);
       world.setKeeperOutfit(outfitFromInventory(save.inventory));
       if (!preview) {
@@ -1299,11 +1303,11 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // theirs to work reads as open, which is what those days did.
       world.setGateOpen(day.gateOpen !== false);
       if (day.phase === 'gatesOpen' || day.phase === 'settlement') {
-        const stars = save.reputationStars;
         world.setVisitors(
-          [3, 4, 6, 8, 10][stars - 1] ?? 4,
+          day.gateVisit?.turnout.cameCount ?? visitorCountFor(save),
           husbandryScore(day, save, shopItems),
           day.visitorSeed,
+          [...dropped(day), ...(day.pathBinned ?? [])],
         );
       } else {
         world.setVisitors(0, 0, day.visitorSeed);
@@ -2593,10 +2597,24 @@ export async function startGame(root: HTMLElement): Promise<void> {
         leave();
         if (day.heldScrap) updateScrap({ ...day, heldScrap: undefined }, 'sweep.binned');
       } }));
+      const unprogrammed = farm.items.find(it => it.itemId === 'dec-sweeper' && !save.inventory.programmedSweepers?.includes(it.instanceId));
+      if (unprogrammed) parts.body.append(uiButton({ key: 'helpers.program', audio,
+        onPress: () => programSweeper(unprogrammed.instanceId) }));
+      if (day.volunteerWater) {
+        parts.body.append(uiIconLabel({ key: day.visitorWaterDone ? 'helpers.thanks' : 'helpers.water', audio, tag: 'p' }));
+      } else if (!day.visitorWaterDone && save.reputationStars >= 3) {
+        parts.body.append(uiButton({ key: 'helpers.invite', audio, onPress: () => {
+          day = { ...day, volunteerWater: true };
+          leave();
+          deliverFeedbackKeys(['helpers.water'], {});
+          runGuarded('invite-volunteer', () => persistWorld());
+        } }));
+      }
       for (const [id,key,doneKey,done] of [
         ['tidy-paths','session.optional.tidy','sweep.done',day.pathTidied],
         ['top-up-water','session.optional.water','gates.waterDone',day.visitorWaterDone],
       ] as const) {
+        if (id === 'top-up-water' && day.volunteerWater) continue;
         if (id === 'tidy-paths' && !unswept(day).length) {
           parts.body.append(uiIconLabel({key:'sweep.clear',audio,tag:'p',iconId:'tick-circle'}));
           continue;
@@ -2805,7 +2823,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     async function openGates(): Promise<void> {
       if (day.phase !== 'morning' || !readyForVisitors(day)) return;
       day = director.advancePhase(day); // -> gatesOpen
-      day = { ...day, gateOpen: true, pathDrops: [], pathSites: {}, heldScrap: undefined, pathLitterInPan: [], pathTidied: false };
+      day = { ...day, gateOpen: true, pathBinned: [], pathDrops: [], pathSites: {}, heldScrap: undefined, pathLitterInPan: [], pathTidied: false };
       day = { ...day, gateVisit:startGateVisit(day,save,shopItems,clock.nowUtcMs()) };
       syncWorld();
       hud?.setObjectiveHint('shell.hud.visitorsAbout');
@@ -2862,7 +2880,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     /** Optional care while visitors are on the farm. */
-    function runOptionalTask(activityId: string): void {
+    function runOptionalTask(activityId: string, volunteer = false): void {
       if (activityId === 'tidy-paths') {
         const litter = unswept(day);
         if (!litter.length || activeOverlay) return;
@@ -2891,13 +2909,14 @@ export async function startGame(root: HTMLElement): Promise<void> {
         else { hud?.setChoreMode(false); closeOverlay(); refreshPhaseOffer(); }
         return;
       } else if (activityId === 'top-up-water') {
-        if (day.phase !== 'gatesOpen' || day.visitorWaterDone) return;
+        if (day.phase !== 'gatesOpen' || day.visitorWaterDone || !!day.volunteerWater !== volunteer) return;
         save = applyWateringCare(save);
         for (const animal of animalRegistry.filter(a => save.unlockedSpecies.includes(a.speciesId))) {
           world.showChoreOutcome(animal.habitat,'watered');
         }
-        day = recordOptionalTask({...day,visitorWaterDone:true});
-        hud?.setObjectiveHint('gates.waterDone');
+        day = { ...day, visitorWaterDone: true };
+        if (!volunteer) day = recordOptionalTask(day);
+        hud?.setObjectiveHint(volunteer ? 'helpers.thanks' : 'gates.waterDone');
       } else {
         return;
       }
@@ -3202,6 +3221,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         items: opts.arrange ? shopItems.filter(i => i.category !== 'costume') : shopItems,
         arrange: opts.arrange,
         onMove: item => openFarmEditor(item.itemId),
+        reputationStars: save.reputationStars,
         movableIds:(save.inventory.placedItems ?? []).map(item => item.itemId),
         ownedIds: save.inventory.owned,
         walletMinor: save.wallet.balanceMinor,
@@ -3281,9 +3301,25 @@ export async function startGame(root: HTMLElement): Promise<void> {
       openOverlay(api);
     }
 
+    function programSweeper(instanceId: string): void {
+      const exit = () => { closeOverlay(); refreshPhaseOffer(); };
+      openOverlay(createRobotProgram({
+        audio, reducedMotion: prefsStore.get().reducedMotion, seed: hash32(instanceId),
+        onExit: exit,
+        onProgrammed: () => {
+          const programmedSweepers = [...new Set([...(save.inventory.programmedSweepers ?? []), instanceId])];
+          save = { ...save, inventory: { ...save.inventory, programmedSweepers } };
+          exit();
+          syncWorld();
+          deliverFeedbackKeys(['helpers.ready'], {});
+          runGuarded('program-sweeper', () => persistWorld());
+        },
+      }));
+    }
+
     // ---- whole-farm layout ----
 
-    function openFarmEditor(itemId?: string, startTab?: 'items'): void {
+    function openFarmEditor(itemId?: string, startTab?: 'items', instanceId?: string): void {
       if (sessionDisposed || activeMinigame || muckSceneActive || farmTaskActive || choreInFlight) return;
       closeOverlay();
       const view = world.beginFarmEdit();
@@ -3297,19 +3333,27 @@ export async function startGame(root: HTMLElement): Promise<void> {
         } else world.setPlacedItems(next.items);
       };
       const editor = createFarmEditor({
-        audio, view, initial: farm, owned: save.inventory.owned, itemId, startTab,
+        audio, view, initial: farm, owned: save.inventory.owned, itemId, instanceId, startTab,
         newInstance: id => 'pi-' + id + '-' + clock.nowUtcMs(),
         canShop: day.phase !== 'morning' || readyForVisitors(day),
         onPreview: paint,
         onExit: (next, shop) => {
           const changed = next && next !== farm;
+          let needsProgram: string | undefined;
           if (next && changed) {
+            const programs = [...(save.inventory.programmedSweepers ?? [])];
+            for (const it of next.items) {
+              if (it.itemId !== 'dec-sweeper' || farm.items.some(old => old.instanceId === it.instanceId)) continue;
+              const stored = programs.findIndex(id => !next.items.some(current => current.instanceId === id));
+              if (stored >= 0) programs[stored] = it.instanceId;
+              else needsProgram ??= it.instanceId;
+            }
             farm = next;
             save = {
               ...save,
               farmLayout: next.layout,
               homeSites: { ...save.homeSites, ...next.sites },
-              inventory: { ...save.inventory, placedItems: next.items },
+              inventory: { ...save.inventory, placedItems: next.items, programmedSweepers: programs },
             };
           }
           closeOverlay();
@@ -3317,6 +3361,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           refreshPhaseOffer();
           if (changed) runGuarded('farm-layout', () => persistWorld());
           if (shop) openShop({ standalone: true, arrange: true });
+          else if (needsProgram) programSweeper(needsProgram);
           else if (itemId && !farm.items.some(it => it.itemId === itemId)) captions.caption('shell.place.putAwayDone');
         },
       });
@@ -3989,7 +4034,15 @@ export async function startGame(root: HTMLElement): Promise<void> {
       if (target.startsWith('decoration:placed-')) {
         const instanceId = target.slice('decoration:placed-'.length);
         const it = (save.inventory.placedItems ?? []).find((p) => p.instanceId === instanceId);
-        if (it) openFarmEditor(it.itemId);
+        if (it?.itemId === 'dec-sweeper' && !save.inventory.programmedSweepers?.includes(instanceId)) {
+          programSweeper(instanceId);
+          return;
+        }
+        if (day.heldScrap && it?.itemId === 'dec-bin') {
+          updateScrap({ ...day, heldScrap: undefined }, 'sweep.binned');
+          return;
+        }
+        if (it) openFarmEditor(it.itemId, 'items', it.instanceId);
         return;
       }
       if (target.startsWith('habitat:')) {
@@ -4126,6 +4179,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
           ?? { ...withPress('shell.interact.pet', 'hand'), slots: { name: animal.name } };
       }
       if (target.startsWith('decoration:placed-')) {
+        const id = target.slice('decoration:placed-'.length);
+        if (save.inventory.placedItems?.some(it => it.instanceId === id && it.itemId === 'dec-sweeper')
+          && !save.inventory.programmedSweepers?.includes(id)) return withPress('helpers.program', 'broom');
+        if (day.heldScrap && save.inventory.placedItems?.some(it => it.instanceId === id && it.itemId === 'dec-bin')) {
+          return withPress('sweep.bin', 'hand');
+        }
         return withPress('shell.place.move', 'hand');
       }
       // A button that appears is a button that works: every case below mirrors
@@ -4784,6 +4843,17 @@ export async function startGame(root: HTMLElement): Promise<void> {
     };
     world.events.onScrapOwnerLeft = () => {
       if (day.heldScrap) updateScrap({ ...day, heldScrap: undefined }, 'sweep.gone');
+    };
+    world.events.onVolunteerWater = () => runOptionalTask('top-up-water', true);
+    world.events.onRobotSweep = id => {
+      if (day.phase !== 'gatesOpen' || !unswept(day).includes(id)) return;
+      const clean = sweepScraps(day, [id]);
+      updateScrap(clean.pathTidied ? setCleanliness(clean, clean.cleanliness + feel.shell.optionalTidyCleanlinessGain) : clean, 'helpers.swept');
+    };
+    world.events.onLitterBinned = id => {
+      if (day.phase !== 'gatesOpen' || day.pathBinned?.includes(id) || dropped(day).includes(id)) return;
+      day = { ...day, pathBinned: [...(day.pathBinned ?? []), id] };
+      runGuarded('visitor-bin', () => persistWorld());
     };
     world.events.onLitterDrop = (id, site) => {
       const next = dropScrap(day, id, site);

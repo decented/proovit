@@ -45,6 +45,9 @@ export type InteractableId =
 export type FrameScene = 'farm' | 'room' | 'visitors';
 
 export interface WorldEvents {
+  onRobotSweep(id: import('@core/session/paths').ScrapId): void;
+  onVolunteerWater(): void;
+  onLitterBinned(id: import('@core/session/paths').ScrapId): void;
   onLitterDrop(id: import('@core/session/paths').ScrapId, site: import('@core/session/paths').DropSite): void;
   onScrapOwnerLeft(): void;
   onStallCollection(): void;
@@ -88,7 +91,7 @@ export interface WorldApi {
   /** Playtime after the jobs (N-78): the evening over the day's light, 0 day … 1 night. Visitors head home once it is above 0. */
   setEvening(level: number): void;
   setAnimals(animals: readonly AnimalView[]): void;
-  setVisitors(count: number, moodLevel: number /* 0..1 */, seed: number): void;
+  setVisitors(count: number, moodLevel: number /* 0..1 */, seed: number, handled?: readonly import('@core/session/paths').ScrapId[]): void;
   setCleanliness(byHabitat: Record<string, number>): void;
   setDecorations(placed: Record<string /* itemId */, string /* worldSlot */>): void;
   setKeeperCostume(costumeId: string | null): void;

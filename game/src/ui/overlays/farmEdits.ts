@@ -75,12 +75,17 @@ export function pickHome(plan: FarmPlan, at: Pt) {
  * save, Cancel or a failed placement can never persist half an edit. */
 export function farmEdits(initial: FarmPlan, owned: readonly string[], paint: (next: FarmPlan, groundChanged: boolean) => void) {
   const catalogue = availableFarmItems(owned, initial.items);
+  const copies = new Map(catalogue.map(item => [item.itemId, 'repeatable' in item && item.repeatable
+    ? Math.max(owned.filter(id => id === item.itemId).length, initial.items.filter(p => p.itemId === item.itemId).length)
+    : 1]));
   const history: FarmPlan[] = [initial];
   let position = 0;
   const current = () => history[position]!;
   const paths = () => current().layout?.paths ?? [];
   const plan = (layout: FarmLayout | undefined, items: readonly PlacedItem[]) =>
     planFarm([...initial.bySpecies.keys()], initial.sites, layout, items);
+
+  const inShed = (id: string) => (copies.get(id) ?? 0) - current().items.filter(p => p.itemId === id).length;
 
   // Picking a path up frees one slot even when the farm is at its limit.
   // Compute the underlying geometry once, never on each pointer movement.
@@ -100,8 +105,8 @@ export function farmEdits(initial: FarmPlan, owned: readonly string[], paint: (n
         return moveHomeProblem(farm, change.species, change.at);
       case 'item': {
         const id = change.item.itemId;
-        if (!catalogue.some(i => i.itemId === id)
-          || farm.items.some(p => p.itemId === id && p.instanceId !== change.item.instanceId)) return 'layout.blocked.item';
+        const existing = farm.items.find(p => p.instanceId === change.item.instanceId);
+        if (existing ? existing.itemId !== id : inShed(id) <= 0) return 'layout.blocked.item';
         return itemProblem(farm, change.item);
       }
       case 'path': {
@@ -158,7 +163,7 @@ export function farmEdits(initial: FarmPlan, owned: readonly string[], paint: (n
   }
 
   return {
-    current, paths, catalogue, problem,
+    current, paths, catalogue, inShed, problem,
     canUndo: () => position > 0,
     canRedo: () => position < history.length - 1,
     undo: () => jump(position - 1),

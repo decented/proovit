@@ -13,6 +13,7 @@ interface FarmEditorOptions {
   initial: FarmPlan;
   owned: readonly string[];
   itemId?: string;
+  instanceId?: string;
   startTab?: 'items';
   newInstance(itemId: string): string;
   view: FarmEditView;
@@ -133,8 +134,10 @@ export function createFarmEditor(opts: FarmEditorOptions) {
     preview(keyboardAt ?? null);
     markItems();
   }
-  function itemSelection(itemId: string): Selection {
-    const existing = farm().items.find(item => item.itemId === itemId);
+  function itemSelection(itemId: string, instanceId?: string): Selection {
+    // Shelf picks prefer a spare. A world tap always selects that specific copy.
+    const existing = instanceId ? farm().items.find(item => item.instanceId === instanceId)
+      : draft.inShed(itemId) ? undefined : farm().items.find(item => item.itemId === itemId);
     return { kind: 'item', itemId, instanceId: existing?.instanceId ?? opts.newInstance(itemId), rot: existing?.rot ?? 0 };
   }
   function placed(selection: Selection | undefined) {
@@ -224,8 +227,12 @@ export function createFarmEditor(opts: FarmEditorOptions) {
       card.setAttribute('aria-pressed', String(card.dataset.id === id));
       const where = card.querySelector('small');
       if (where) {
-        const onFarm = farm().items.find(it => it.itemId === card.dataset.id);
-        where.textContent = t(onFarm ? 'layout.out' : 'layout.shed');
+        const out = farm().items.filter(it => it.itemId === card.dataset.id);
+        const spare = draft.inShed(card.dataset.id!);
+        const onFarm = spare ? undefined : out[0];
+        where.textContent = spare + out.length > 1
+          ? t(spare ? 'layout.shedCount' : 'layout.outCount', { count: spare || out.length })
+          : t(onFarm ? 'layout.out' : 'layout.shed');
         showAngle(card, choice?.kind === 'item' && choice.itemId === card.dataset.id ? choice.rot : onFarm?.rot ?? 0);
       }
       if (tab === 'paths') card.disabled = card.dataset.id !== 'draw' && !paths().length;
@@ -249,6 +256,11 @@ export function createFarmEditor(opts: FarmEditorOptions) {
       return { key: 'layout.pathRemove' };
     }
     if (choice?.kind === 'pen' && choice.species === 'chicken' && farm().chicks) return { key: 'layout.placeCoop' };
+    if (choice?.kind === 'item') {
+      const id = choice.itemId;
+      const item = draft.catalogue.find(i => i.itemId === id);
+      if (item && 'detailKey' in item && item.detailKey) return { key: item.detailKey };
+    }
     if (choice) return { key: 'layout.place', name: name(choice) };
     return { key: tab === 'pens' ? 'layout.pickPen' : 'layout.pickItem' };
   }
@@ -298,7 +310,7 @@ export function createFarmEditor(opts: FarmEditorOptions) {
     const species = pickHome(farm(), at);
     const item = [...farm().items].sort((a, b) => distance(a, at) - distance(b, at))[0];
     if (item && distance(item, at) <= Math.max(1, tolerance) && (!species || tab === 'items')) {
-      return itemSelection(item.itemId);
+      return itemSelection(item.itemId, item.instanceId);
     }
     if (species) return { kind: 'pen', species };
     return;
@@ -503,7 +515,7 @@ export function createFarmEditor(opts: FarmEditorOptions) {
 
   if (opts.itemId && draft.catalogue.some(i => i.itemId === opts.itemId)) {
     tab = 'items';
-    choice = itemSelection(opts.itemId);
+    choice = itemSelection(opts.itemId, opts.instanceId);
   }
   drawTools();
   const resize = () => {
