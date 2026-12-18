@@ -70,6 +70,10 @@ const ICON_PATHS: Record<string, string> = {
   broom: 'M15 3l-5 8 M8 12l7-1 2 8-11 1 2-8z',
   shovel: 'M12 2v11 M10 2h4 M8 13h8v4a4 4 0 0 1-8 0v-4z',
   egg: 'M12 3C8.2 3 5 8.4 5 14a7 7 0 0 0 14 0C19 8.4 15.8 3 12 3z',
+  barn: 'M2 11l4-6 6-3 6 3 4 6 M4 9v12h16V9 M8 21v-9h8v9 M8 12l8 9 M16 12l-8 9 M11 7h2',
+  sheep: 'M7 10a3 3 0 0 1 0-6 4 4 0 0 1 7-1 3 3 0 1 1 3 7 M7 10v5a5 6 0 0 0 10 0v-5 M7 10l-5 2 3 2 M17 10l5 2-3 2 M10 14h.01 M14 14h.01',
+  donkey: 'M7 10Q2 5 5 2Q9 3 10 8h4Q15 3 19 2Q22 5 17 10L18 17Q18 21 12 21Q6 21 6 17Z M7 16h10 M10 12h.01 M14 12h.01',
+  'guinea-pig': 'M5 10Q2 9 4 6Q6 4 9 7Q12 6 15 7Q18 4 20 6Q22 9 19 10C26 22 -2 22 5 10Z M8 12h.01 M16 12h.01 M11 15h2',
   goat: 'M8 4c0 2 1.5 3 4 3s4-1 4-3 M7 9a5 5 0 0 1 10 0v4a5 5 0 0 1-10 0V9z M10 12h.01 M14 12h.01',
   rabbit: 'M9 3c0 3 .5 5 1.5 6 M15 3c0 3-.5 5-1.5 6 M7 14a5 5 0 0 1 10 0 5 5 0 0 1-10 0z',
   chicken: 'M10 4c0-1 .8-2 2-2s2 1 2 2 M7 12a5 5 0 0 1 10 0v3a5 5 0 0 1-10 0v-3z M17 12l3 1-3 2',
@@ -205,7 +209,7 @@ export function focusFirstIn(container: HTMLElement): boolean {
 
 /** Installs modal focus behaviour on an overlay root. Self-cleaning: the
  *  removal watcher disconnects itself when the root leaves the document. */
-function installOverlayFocus(root: HTMLElement): void {
+export function installOverlayFocus(root: HTMLElement): void {
   root.tabIndex = -1; // fallback focus target when the dialog has no controls
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 

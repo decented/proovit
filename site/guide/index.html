@@ -6,30 +6,34 @@
 <title>User guide — Little Acres</title>
 <meta name="description" content="The complete guide to Little Acres for grown-ups: getting started, the farm day, every chore, money, settings, accessibility, the grown-ups' area, and your child's data.">
 <link rel="stylesheet" href="../assets/site.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+<link rel="icon" href="../assets/barn.svg">
+<link rel="stylesheet" href="../assets/fonts.css">
+<script defer src="../assets/menu.js"></script>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="../index.html">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
-      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
-    </a>
-    <a class="nav-link" href="./" aria-current="page">User guide</a>
-    <a class="nav-link" href="../parents/">Parents</a>
-    <a class="nav-link" href="../home-education/">Home education</a>
-    <a class="nav-link" href="../schools/">Schools</a>
-    <a class="nav-link" href="../worlds/">Worlds</a>
-    <a class="nav-link" href="../safety/">Safety &amp; privacy</a>
-    <a class="btn btn-primary btn-small" href="../play/">Play free</a>
+    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
+    <div class="nav-links" id="links">
+      <a class="nav-link" href="../guide/" aria-current="page">User guide</a>
+      <a class="nav-link" href="../parents/">Parents</a>
+      <a class="nav-link" href="../home-education/">Home education</a>
+      <a class="nav-link" href="../schools/">Schools</a>
+      <a class="nav-link" href="../worlds/">Worlds</a>
+      <a class="nav-link" href="../safety/">Safety &amp; privacy</a>
+    </div>
+    <a class="btn btn-primary btn-small play" href="../play/">Play free</a>
   </div>
 </nav>
 
 <header class="page-hero">
   <div class="wrap">
     <p class="eyebrow">The complete guide</p>
-    <h1>Little Acres, explained for grown-ups</h1>
+    <h1>A grown-up’s guide to Little Acres</h1>
     <p class="lede">Everything you need to hand the farm over with confidence: what your child will do, what each part is quietly teaching, and where all the grown-up controls live. The game itself explains everything to the child &mdash; this page is for you.</p>
   </div>
 </header>
@@ -46,7 +50,7 @@
       <li><a href="#tasks">Inside the tasks</a></li>
       <li><a href="#gates">Gates open</a></li>
       <li><a href="#closing">Closing time &amp; the value box</a></li>
-      <li><a href="#eggs">Eggs and the stall</a></li>
+      <li><a href="#eggs">Eggs, milk and wool</a></li>
       <li><a href="#spending">The shop &amp; the wholesaler</a></li>
       <li><a href="#wardrobe">Wardrobe &amp; decorating</a></li>
       <li><a href="#growing">Growing the farm</a></li>
@@ -78,10 +82,10 @@
     <section class="guide-section" id="first-visit">
       <h2>2. The first visit</h2>
       <figure>
-        <img class="shot" src="../assets/shots/lobby.png" alt="The Little Acres lobby: a keeper card named Sam, a New keeper card, farm summary, and a Play button with Wardrobe, Settings and Grown-ups underneath" loading="lazy" width="1920" height="1017">
-        <figcaption>The lobby. Each child gets their own keeper card and their own farm.</figcaption>
+        <img class="shot" src="../assets/shots/lobby.webp" alt="The first visit asks for a keeper name and a farm name" loading="lazy" width="1280" height="800">
+        <figcaption>The first keeper on a new device. Each child can have a separate farm.</figcaption>
       </figure>
-      <p>The first screen asks one question: <em>who's playing today?</em> Your child taps <strong>New keeper</strong>, picks a name (it can be anything &mdash; it never leaves the device), and gets a farm of their own.</p>
+      <p>Choose a name for the keeper and a name for the farm. A nickname works well. Tap <strong>Off to the farm</strong> to start, or use <strong>Grown-ups: choose practice first</strong> to pick a times table or number bonds. Choose <strong>New keeper</strong> for another child.</p>
       <p>On a brand-new farm, <strong>Pip the farm hand</strong> meets them at the gate: a short, friendly walk round &mdash; the animals, the care board, the first chore, and how the gate money works. A child who would rather explore can skip any part of it, or all of it, and ask Pip to show them round again later.</p>
       <ul>
         <li><strong>Several children, one device?</strong> Each keeper has a completely separate farm, wallet and learning history. Add as many as you need.</li>
@@ -93,18 +97,18 @@
       <h2>3. The shape of a day</h2>
       <p>The farm runs in days, and one day is a natural session: <strong>around ten to fifteen minutes</strong> from morning chores to closing up. The rhythm is always the same &mdash; chores, gates open, closing time, own time &mdash; so children quickly feel at home in it.</p>
       <ul>
-        <li><strong>Stopping is always safe.</strong> Choose <strong>Farm menu → Save and leave</strong>. Returning on a later local date advances the day number and keeps unfinished jobs.</li>
+        <li><strong>Save a visit</strong> with <strong>Farm menu → Save and leave</strong>. Returning on the same local date resumes the day. A later date starts a new morning. Uncounted coins and unswept litter carry over.</li>
         <li><strong>Nothing bad happens while you're away.</strong> The animals rest when your child does. No penalties, no decay, no &ldquo;your goat missed you&rdquo;. Coming back after a month is exactly like coming back after lunch.</li>
         <li><strong>Children set the pace.</strong> The maths has no time limit. Open the gate for a total of 30 seconds to welcome visitors, then count the value box. Staying open longer earns the same amount.</li>
       </ul>
-      <p>After the coins go into the wallet, your child can choose <strong>Stop and save</strong>, <strong>Stay on the farm</strong> or <strong>Another day</strong>. Staying gives them time to pet animals or choose <strong>Farm menu → Arrange the farm</strong>. The <strong>Finish for today</strong> button brings them back when they’re ready.</p>
+      <p>After counting the coins, choose <strong>Stop and save</strong> or <strong>Stay on the farm</strong>. Staying gives children time to pet animals or choose <strong>Farm menu → Arrange the farm</strong>. Use <strong>Finish for today</strong> when ready.</p>
     </section>
 
     <section class="guide-section" id="chores">
       <h2>4. Morning chores</h2>
       <figure>
-        <img class="shot" src="../assets/shots/careboard.png" alt="The care board: Feeding, Fresh water, Mucking out and Egg collecting shown as four large cards with animal faces" loading="lazy" width="1280" height="800">
-        <figcaption>The care board on the barn. The child picks the order &mdash; the board just keeps track.</figcaption>
+        <img class="shot" src="../assets/shots/careboard.webp" alt="Today’s jobs for the goat pen and hen house" loading="lazy" width="1280" height="800">
+        <figcaption>Choose any available job beside an animal. The board keeps track of finished jobs.</figcaption>
       </figure>
       <p>Each morning the care board lists what the animals need. Your child chooses what to do first &mdash; the order is genuinely theirs.</p>
       <div class="chore-card">
@@ -129,51 +133,59 @@
     <section class="guide-section" id="tasks">
       <h2>5. Inside the tasks</h2>
       <figure>
-        <img class="shot" src="../assets/shots/sharing.png" alt="A feeding task: six chickens named Marigold, Pepper, Dot, Henny, Olive and Peck each get one handful of grain from a basket of five" loading="lazy" width="1280" height="800">
-        <figcaption>A feeding task. The child moves real pieces &mdash; nothing is multiple choice.</figcaption>
+        <img class="shot" src="../assets/shots/sharing.webp" alt="Four scoops in a bowl that holds ten. How many more will fit?" loading="lazy" width="1280" height="800">
+        <figcaption>A feeding job. Enter an amount or use the scoops to work it out.</figcaption>
       </figure>
-      <p>When a chore needs deciding, the world softens behind a big, uncluttered tray and the child works with their hands: dragging scoops, laying eggs in rows, placing counters on tens frames, hopping along stepping stones, balancing a scale. The manipulatives are the same ones a good classroom uses &mdash; chosen because they build the picture the maths later hangs on.</p>
+      <p>Children can enter an amount and choose <strong>Check</strong>, or work with objects such as scoops, trays and counters. Some tasks invite them to choose between groups or arrange pieces instead.</p>
       <ul>
         <li><strong>Every prompt can be heard:</strong> the speaker button reads it aloud, and holding any label reads that too.</li>
-        <li><strong>Help is offered, never forced.</strong> If the child pauses a while, a quiet <em>Want a hand?</em> appears. <em>Help me</em> is always available in the corner. Hints show a way of seeing it, not the answer.</li>
-        <li><strong>Mistakes are safe.</strong> Feedback names the arrangement (&ldquo;these two piles aren't the same yet&rdquo;), never the child. There is no red, no buzzer, no &ldquo;wrong&rdquo;. Everything can be put back and rearranged.</li>
-        <li><strong>&ldquo;Leave it for now&rdquo; always works.</strong> A child can step out of any task and come back later &mdash; or not. Refusal is respected, and no animal ever suffers for it.</li>
-        <li><strong>The difficulty is invisible and personal.</strong> Two children doing the same chore get different tasks, each pitched at their own edge. Early on, tasks are all objects and pictures; numerals arrive only once the ideas beneath them are secure.</li>
+        <li><strong>Show me</strong> offers help with the current task. If a child gets stuck, the game can offer a clue or break a problem into smaller steps.</li>
+        <li><strong>Children can change their minds.</strong> They can rearrange the pieces or enter another amount.</li>
+        <li><strong>Come back later</strong> pauses a job. <strong>Not today</strong> lets the child put that task aside.</li>
+        <li><strong>Practice adapts.</strong> Two keepers feeding the same animal may see different quantities and different questions.</li>
       </ul>
     </section>
 
     <section class="guide-section" id="gates">
       <h2>6. Gates open</h2>
       <figure>
-        <img class="shot" src="../assets/shots/visitors.png" alt="Visitors walking the farm paths between pens, seen from above, with hearts above some of them" loading="lazy" width="1280" height="800">
-        <figcaption>Visitors pottering. Hearts show what they love.</figcaption>
+        <img class="shot" src="../assets/shots/visitors.webp" alt="Guests on the entrance path between Bramble and the keeper" loading="lazy" width="1280" height="800">
+        <figcaption>Visitors follow the paths to the animal homes.</figcaption>
       </figure>
       <p>With the chores done, your child opens the gates and visitors wander in &mdash; families, grandmas, small enthusiasts. They potter along the paths, admire the animals, and show little hearts over what they enjoy. A farm that is well kept, well stocked and nicely decorated draws more visitors, so the morning's work visibly matters.</p>
-      <p>Visitors finish their visits and leave along the paths. Closing the gate sends everyone home. The value box is ready after 30 seconds of total gate-open time, including time away with the gate open. Choose <strong>Today’s jobs</strong> to tidy the path or top up the troughs while visitors look around. Morning care sets the takings. Leaving the farm running longer earns no extra tips or pocket money.</p>
+      <p>The value box is ready after 30 seconds of total gate-open time, including time away with the gate open. Leaving the gate open for longer earns no extra tips.</p>
+      <h3>Keeping the path clear</h3>
+      <p>Visitors can drop a cup, wrapper or piece of paper. Choose <strong>Tidy the paths</strong> in Today’s jobs or beside the litter. The view zooms in as the keeper holds the dustpan. Drag the brush towards the pan, slide the pan sideways, or tap a piece for help sweeping it up.</p>
+      <figure>
+        <img class="shot" src="../assets/shots/sweep.webp" alt="The keeper holding the dustpan on the entrance path while visitors walk by" width="1280" height="800" loading="lazy">
+        <figcaption>Any litter left overnight becomes a job to finish before the gate can open the next morning.</figcaption>
+      </figure>
     </section>
 
     <section class="guide-section" id="closing">
       <h2>7. Closing time &amp; the value box</h2>
       <figure>
-        <img class="shot" src="../assets/shots/valuebox.png" alt="The value box: £5, £1, 20p and 10p coins counted one at a time — Counted so far: 4 — That's £6.30 altogether" loading="lazy" width="1280" height="800">
-        <figcaption>The value box. One coin at a time, into the wallet.</figcaption>
+        <img class="shot" src="../assets/shots/valuebox.webp" alt="The value box with £5, 50p and 20p counted up to £5.70" loading="lazy" width="1280" height="800">
+        <figcaption>£5, 50p and 20p make £5.70. Choose Into the wallet to put it away.</figcaption>
       </figure>
       <p>By the gate stands the <strong>value box</strong>. Visitors drop in what they thought their day was worth &mdash; some leave a lot, some a little, some nothing at all, and that is fine. At closing time your child opens the box and counts it: each coin named and moved, a running count, a total in pounds and pence, then into the wallet.</p>
       <p>How the counting is presented grows with the child &mdash; counting single coins at first, then grouping by coin value, then working with the total. It is the most natural money practice in the game, and it happens every single day.</p>
     </section>
 
     <section class="guide-section" id="eggs">
-      <h2>8. Eggs and the stall</h2>
-      <p>The morning's eggs fill a basket &mdash; how full depends on how well the hens are kept. At the farm stall they sell at today's posted price, and the sale is real multiplication: this many eggs at this price each. The better the care, the fuller the basket; the fuller the basket, the bigger the sums. Produce is the farm's quiet way of connecting effort, quantity and money.</p>
+      <h2>8. Eggs, milk and wool</h2>
+      <p>Collect eggs into the basket and take them to the farm office to sell at the posted price. To run a stall of your own, choose <strong>Make an egg stall</strong> after a job. Pick a sign, pack an order and set it on the counter for a visitor to collect.</p>
+      <p>After caring for a pen, look in <strong>Today’s jobs</strong> for optional produce work. Choose <strong>Bottle goat milk</strong> to fill two bottles per goat. Once sheep arrive, choose <strong>Roll the wool</strong> to roll two balls per fleece. Milk is available daily and wool every three farm days. Unfinished batches keep until sold.</p>
+      <p>Choose <strong>Sell at the farm stall</strong> to work out what the batch is worth. At 10p a bottle, Bramble’s two bottles earn 20p in farm coins.</p>
     </section>
 
     <section class="guide-section" id="spending">
       <h2>9. The shop &amp; the wholesaler</h2>
       <figure>
-        <img class="shot" src="../assets/shots/shop.png" alt="The farm shop: farmer cap £1.50, yellow wellies £2.50, straw hat £3.50, rainbow scarf £4.00, with the wallet showing £6.30" loading="lazy" width="1280" height="800">
+        <img class="shot" src="../assets/shots/shop.webp" alt="Keeper preview and farm shop hats, with £5.70 in the wallet" loading="lazy" width="1280" height="800">
         <figcaption>The farm shop. Wants, prices and a wallet that has to cover them.</figcaption>
       </figure>
-      <p>Money earned is money to decide about. The <strong>farm shop</strong> sells outfits for the keeper and decorations for the farm; the <strong>wholesaler</strong> takes orders for feed and supplies the animals actually need. Paying happens with coins the child assembles themselves &mdash; and wanting the £4.00 scarf when the wallet holds £2.60 is a maths lesson no worksheet can teach.</p>
+      <p>Tap the wallet after morning jobs to see the shop. A farmer cap costs £3.95, so a keeper with £5.70 can buy it and have £1.75 left. The wholesaler at the office takes orders for feed and bedding.</p>
       <ul>
         <li>Prices are honest and stable; there are no artificial &ldquo;sales&rdquo; and no pressure to buy.</li>
         <li>Everything in the shop is cosmetic or useful &mdash; nothing the maths ever depends on is sold.</li>
@@ -193,11 +205,13 @@
     <section class="guide-section" id="growing">
       <h2>11. Growing the farm</h2>
       <figure>
-        <img class="shot" src="../assets/shots/pond.png" alt="The keeper stands by a completed pond with a diving board, duck house and gate, with the red barn to the right" loading="lazy" width="1920" height="1017">
-        <figcaption>The pond, built and waiting for ducks.</figcaption>
+        <img class="shot" src="../assets/shots/plan.webp" alt="Choosing a meadow for the duck pond on the farm map" loading="lazy" width="1280" height="800">
+        <figcaption>Tap a number to see how the new home fits into the farm.</figcaption>
       </figure>
       <p>Progress in Little Acres is shown as <strong>the farm itself changing</strong> &mdash; never as points or levels. Stars over the gate reflect the farm's reputation with visitors. Steady care and steady saving unlock real changes: a new pen, new animals to look after and, in time, the big one &mdash; a pond of the child's own, and ducks to live on it. Each expansion brings new chores, new visitors and new maths, all folded into the same calm day.</p>
-      <p>Look for the question mark at an empty pen, or choose <strong>Animal homes</strong> in Today’s jobs or the Farm menu. A new keeper starts with Bramble the goat, Hazel the rabbit and Marigold the hen. From Day 3, choose <strong>Pebble’s new home</strong> on the morning board to build a free hutch and welcome a fourth animal. The offer stays available in Animal homes. More guinea pigs arrive with completed visits. After the hutch is built, sheep can arrive after three completed visits and donkeys after six. The duck pond costs £25 in farm coins once the maths milestone opens. Buying or moving decorations is always optional.</p>
+      <p>New keepers start with Bramble the goat and Marigold the hen. Open <strong>Animal homes</strong> in Today’s jobs or the Farm menu to see who is coming next. Finish mornings of care to welcome the chicks, then Hazel the rabbit and more animals over time.</p>
+      <p>Choose <strong>Plan this home</strong> in advance or pick a spot when the animal arrives. The map shows places that fit. Choose a number, check the preview and select <strong>Use this spot</strong>. The chicks stay beside the hen house so Marigold can visit. A companion joining an existing pen shares its home.</p>
+      <p>With £25 in farm coins, choose <strong>Build the pond</strong>. Pick a spot before paying. The ducks move in when you confirm the purchase.</p>
     </section>
 
     <section class="guide-section" id="settings">
@@ -215,7 +229,7 @@
     <section class="guide-section" id="grown-ups">
       <h2>13. The grown-ups' area</h2>
       <figure>
-        <img class="shot" src="../assets/shots/grownups.png" alt="The grown-ups' area: profile management for Ada and Verity, display currency choices (GBP, USD, EUR, SATS), and session guidance" loading="lazy" width="1280" height="800">
+        <img class="shot" src="../assets/shots/grownups.webp" alt="The grown-ups’ area with keeper profiles and optional pocket money settings" loading="lazy" width="1280" height="800">
         <figcaption>The grown-ups' area: quiet, plain, and behind your PIN.</figcaption>
       </figure>
       <p>Behind the PIN gate is a plain, adult space:</p>
@@ -223,7 +237,7 @@
         <li><strong>Profiles</strong> &mdash; add, rename or remove keepers.</li>
         <li><strong>Display currency</strong> &mdash; pounds by default; dollars, euros or sats if you prefer. Amounts are stored the same either way.</li>
         <li><strong>Session guidance</strong> &mdash; the game's own advice on healthy sessions: one farm day, ten to fifteen minutes, stopping mid-day always safe.</li>
-        <li><strong>Your child's progress, in plain words.</strong> What is secure, what is growing, roughly where the farm is heading &mdash; written as sentences, not scores. There are no percentages here because there are none anywhere.</li>
+        <li><strong>Maths coverage</strong> shows examples of practice and lets you choose a times table or number bonds to 5, 10 or 20. You can print a weekly note for each keeper.</li>
         <li><strong>Time on the farm</strong> &mdash; days played and time spent, stated simply.</li>
         <li><strong>Pocket money &amp; support</strong> &mdash; see the next section.</li>
       </ul>
@@ -233,7 +247,7 @@
       <h2>14. Pocket money, honestly</h2>
       <p>Little Acres is free and complete. There is nothing to unlock with real money, and no way to spend any inside the game. Two optional, clearly separated arrangements live in the grown-ups' area:</p>
       <h3>Your child's pocket money (stays in your household)</h3>
-      <p>If you like, set an amount your household gives your child when the farm does well &mdash; the farm's visitor takings, measured against a good day, scale it, and it is capped at your figure. It wobbles like a real tip jar: a day when visitors leave little is worth little. The handover is broken into real coins so it can be counted out across the kitchen table. This money is yours to your child; <strong>it never comes near us</strong>, and the game works identically with the whole thing switched off.</p>
+      <p>Set an optional amount in Grown-ups. Visitor takings affect what the child earns, and the share spent in the farm shop reduces what is left to hand over. You decide what to pay at home. The game handles no real money.</p>
       <h3>Supporting the project (entirely separate)</h3>
       <p>The project runs on the same arrangement as the farm: value for value. There is a box, it opens empty, it suggests no figure, and it names time and talent as answers as good as money. Nothing is ever taken automatically, zero is always a real answer, and no feature anywhere depends on it.</p>
       <div class="callout callout-meadow">
@@ -288,26 +302,26 @@
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <h3>Little Acres</h3>
-      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
+      <p>The first world of Proovit, an open-source maths project by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
       <ul>
-        <li><a href="./">User guide</a></li>
+        <li><a href="../guide/">User guide</a></li>
         <li><a href="../worlds/">The six worlds</a></li>
         <li><a href="../safety/">Safety &amp; privacy</a></li>
       </ul>
     </div>
     <div>
-      <h3>For you</h3>
+      <h3>For grown-ups</h3>
       <ul>
         <li><a href="../parents/">Parents</a></li>
         <li><a href="../home-education/">Home educators</a></li>
         <li><a href="../schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings.</p>
+    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

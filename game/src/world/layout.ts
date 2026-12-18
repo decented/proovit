@@ -120,12 +120,8 @@ export const habitats: readonly HabitatLayout[] = [
 ] as const
 
 /**
- * The duck-pond habitat that replaces the expansion plot once the pond is
- * built (duck capstone). Deliberately NOT in `habitats`: the starter scene
- * shows only the teasing plot there, and the world builds this habitat's
- * furniture on `setExpansionBuilt(true)`. Its rect is inscribed in the plot's
- * obstacle circle (r 4.5 at the same centre), so the keeper keeps walking
- * around the water while ducks paddle inside it.
+ * The default pond, moved to the keeper’s chosen meadow on purchase.
+ * Its obstacle circle keeps the keeper on the bank while ducks paddle.
  */
 export const duckPondLayout: HabitatLayout = {
   habitatId: 'duck-pond',
@@ -285,7 +281,7 @@ const green = landmarks.green
 const goatPath = [green, { x: -4, z: 4.6 }, { x: -6.4, z: 4 }] as const
 const barnPath = [green, { x: -1.5, z: -4 }, { x: -3.5, z: -13.8 }] as const
 const coopPath = [barnPath[2], { x: 1, z: -12.6 }, { x: 4.8, z: -12 }] as const
-const rabbitPath = [green, { x: 4, z: 3.6 }, { x: 7.4, z: 2 }] as const
+export const rabbitPath = [green, { x: 4, z: 3.6 }, { x: 7.4, z: 2 }] as const
 export const officePath = [officeJunction, { x: 5, z: 19.6 }, { x: 7.35, z: 18.95 }] as const
 export const paymentPath = [gateJunction, { x: landmarks.valueBox.x - .65, z: gateJunction.z }] as const
 
@@ -359,9 +355,9 @@ export function fenceObstacles(h: HabitatLayout, spacing = 1.1, radius = 0.55): 
  * fences, trees and buildings but nothing whatever about the paths, so spikes
  * of meadow grew straight up through the gravel.
  */
-export function pathObstacles(spacing = 0.8, radius = PATH_WIDTH / 2): ObstacleCircle[] {
+export function pathObstacles(spacing = 0.8, radius = PATH_WIDTH / 2, lines = pathPolylines): ObstacleCircle[] {
   const out: ObstacleCircle[] = []
-  for (const poly of pathPolylines) {
+  for (const poly of lines) {
     for (let i = 0; i < poly.length - 1; i++) {
       const a = poly[i]!
       const b = poly[i + 1]!
@@ -431,9 +427,9 @@ export function troughObstacles(h: HabitatLayout): ObstacleCircle[] {
  * the holding benches and every trough. (The guinea garden's hutch is added by
  * the world once there are guinea pigs; see `hutchObstacles`.)
  */
-export function penPropObstacles(): ObstacleCircle[] {
+export function penPropObstacles(pens = habitats): ObstacleCircle[] {
   const out: ObstacleCircle[] = []
-  for (const h of habitats) {
+  for (const h of pens) {
     out.push(...troughObstacles(h))
     const { at, yaw } = furniturePlace(h)
     if (h.habitatId === 'goat-pen') {
@@ -513,21 +509,20 @@ export function entranceObstacles(): ObstacleCircle[] {
 }
 
 /** All static steering obstacles: fences, buildings, trees, furniture. */
-export function staticObstacles(): ObstacleCircle[] {
+export function staticObstacles(plan: FarmPlan = fullFarm): ObstacleCircle[] {
   const out: ObstacleCircle[] = []
-  for (const h of habitats) out.push(...fenceObstacles(h))
+  for (const h of plan.pens) out.push(...fenceObstacles(h))
   out.push({ x: landmarks.barn.x, z: landmarks.barn.z, r: 3.4 })
   out.push({ x: landmarks.office.x, z: landmarks.office.z, r: 2.1 })
   out.push({ x: landmarks.valueBox.x, z: landmarks.valueBox.z, r: 0.6 })
-  out.push({
-    x: landmarks.expansionPlot.x,
-    z: landmarks.expansionPlot.z,
+  if (plan.pond) out.push({
+    ...plan.pond.center,
     r: landmarks.expansionPlotRadius,
   })
   for (const t of treePositions) out.push({ x: t.x, z: t.z, r: 0.55 })
-  out.push(...penPropObstacles())
+  out.push(...penPropObstacles(plan.pens))
   out.push(...entranceObstacles())
-  out.push(...brooderObstacles())
+  if (plan.chicks) out.push(...brooderObstacles().map(o => ({ ...o, z: o.z + plan.dz })))
   return out
 }
 
@@ -590,3 +585,102 @@ export function inwardGatePoint(h: HabitatLayout, dist: number): Pt {
   const o = outwardGatePoint(h, dist)
   return { x: h.gate.x * 2 - o.x, z: h.gate.z * 2 - o.z }
 }
+
+/** A child picks a meadow. The farm supplies the fence, a gate facing the
+ * approach and a connected path. Only these identifiers go into the save. */
+interface Meadow {
+  id: string
+  x: number
+  z: number
+  fits: readonly string[]
+  approach: readonly Pt[]
+}
+
+const small = ['sheep', 'donkey', 'guinea-pig']
+const large = [...small, 'rabbit', 'duck']
+export const meadows: readonly Meadow[] = [
+  { id: 'green', x: 13, z: 2, fits: large, approach: [green, rabbitPath[1]] },
+  { id: 'brook', x: -17, z: -15, fits: large, approach: [barnPath[2], { x: -8.6, z: -14.4 }] },
+  { id: 'oak', x: -9, z: 15.3, fits: small, approach: [spineMid] },
+  { id: 'office', x: 9, z: 11.4, fits: small, approach: [spineMid] },
+  { id: 'garden', x: -15.8, z: -5.35, fits: ['guinea-pig'], approach: [barnPath[1]] },
+  { id: 'hill', x: 14, z: -24, fits: large, approach: [barnPath[2], { x: 2, z: -16 }, { x: 3, z: -21 }] },
+  { id: 'sunset', x: -19.5, z: 23.5, fits: large, approach: [officeJunction, { x: -6, z: 21 }] },
+  { id: 'sunrise', x: 24, z: 21, fits: large, approach: [officeJunction, { x: 5, z: 22 }, { x: 14, z: 24 }, { x: 18, z: 24 }] },
+]
+
+function moved(h: HabitatLayout, centre: Pt): HabitatLayout {
+  const flip = Math.sign(h.center.x * centre.x)
+  const shift = (p: Pt) => ({ x: centre.x + flip * (p.x - h.center.x), z: centre.z + p.z - h.center.z })
+  return { ...h, center: { x: centre.x, z: centre.z }, gate: shift(h.gate),
+    troughPos: shift(h.troughPos), viewPoint: shift(h.viewPoint) }
+}
+
+export type HomeSites = Readonly<Record<string, string>>
+
+/** Keep enough large meadows free for both the pond and rabbit run. */
+export function siteChoices(species: string, sites: HomeSites): string[] {
+  if (species === 'chick') return ['near', 'far']
+  const used = new Set(Object.entries(sites).filter(([key]) => key !== species).map(([, id]) => id))
+  const free = meadows.filter(m => !used.has(m.id))
+  const needed = ['duck', 'rabbit'].filter(key => !sites[key]).length
+  const reserve = small.includes(species) && free.filter(m => m.fits.includes('duck')).length <= needed + 1
+  const choices = free.filter(m => m.fits.includes(species) && !(reserve && m.fits.includes('duck')))
+  const original = habitatBySpecies.get(species)
+  const preferred = choices.find(m => m.x === original?.center.x && m.z === original.center.z)
+  return (preferred ? [preferred, ...choices.filter(m => m !== preferred)] : choices).map(m => m.id)
+}
+
+/** One layout per farm. A pre-planner save retains every occupied home. */
+export function planFarm(species: readonly string[], choices: HomeSites = {}) {
+  const occupied = new Set(species)
+  const sites: Record<string, string> = {}
+  const pens: HabitatLayout[] = []
+  const paths: (readonly Pt[])[] = [pathPolylines[0]!, barnPath, officePath, paymentPath]
+  const branches: (readonly Pt[])[] = []
+  const all = [...habitats, duckPondLayout]
+  // Honour explicit choices before assigning a default to a new arrival.
+  for (const h of all) {
+    const key = h.speciesId
+    if (occupied.has(key) && choices[key] && siteChoices(key, sites).includes(choices[key]!)) sites[key] = choices[key]!
+  }
+  let pond: HabitatLayout | undefined
+  for (const h of all) {
+    const key = h.speciesId
+    if (!occupied.has(key) && !(key === 'chicken' && occupied.has('cockerel'))) continue
+    if (key === 'goat' || key === 'chicken') {
+      pens.push(h)
+      paths.push(key === 'goat' ? goatPath : coopPath)
+      continue
+    }
+    const site = sites[key] ?? siteChoices(key, sites)[0]
+    const meadow = meadows.find(m => m.id === site)
+    if (!meadow) continue
+    sites[key] = meadow.id
+    const pen = moved(h, meadow)
+    if (key === 'duck') {
+      pond = pen
+      pen.viewPoint = outwardGatePoint(pen, 2.2)
+    } else pens.push(pen)
+    const branch = [...meadow.approach, pen.viewPoint]
+    paths.push(branch)
+    branches.push(branch)
+  }
+  // Both positions share the hen house wall, including the hen's little ramp.
+  const chicks = occupied.has('chick')
+  if (chicks) sites.chick = choices.chick === 'far' ? 'far' : 'near'
+  const dz = sites.chick === 'far' ? -2.5 : 0
+  const brooder = dz ? moved(brooderLayout, { x: brooderLayout.center.x, z: brooderLayout.center.z + dz }) : brooderLayout
+  const shift = (p: Pt) => ({ x:p.x, z:p.z + dz })
+  const hatch = { width: henHatch.width, at: shift(henHatch.at),
+    coopSide: shift(henHatch.coopSide), brooderSide: shift(henHatch.brooderSide) }
+  const fenced = chicks ? [...pens, brooder] : pens
+  const homes = pond ? [...fenced, pond] : fenced
+  const bySpecies = new Map(homes.map(h => [h.speciesId, h]))
+  const coop = bySpecies.get('chicken')
+  if (coop) bySpecies.set('cockerel', coop)
+  return { sites, pens, fenced, pond, chicks, brooder, dz, hatch, lamp: shift(underLamp), paths, branches,
+    bySpecies, byId: new Map(homes.map(h => [h.habitatId, h])) }
+}
+export type FarmPlan = ReturnType<typeof planFarm>
+export const fullFarm = planFarm([...habitatBySpecies.keys()])

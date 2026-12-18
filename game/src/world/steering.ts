@@ -4,8 +4,7 @@
  */
 
 import {
-  brooderLayout,
-  habitats,
+  fullFarm, type FarmPlan,
   insideHabitat,
   inwardGatePoint,
   landmarks,
@@ -14,9 +13,6 @@ import {
   type ObstacleCircle,
   type Pt,
 } from './layout'
-
-/** Every fenced pen a walk must go round or in by its gate, the brooder included. */
-const pens: readonly HabitatLayout[] = [...habitats, brooderLayout]
 
 export interface SteerResult {
   pos: Pt
@@ -505,6 +501,7 @@ export function standingSpotNear(
   obstacles: readonly ObstacleCircle[],
   maxDist = stopDist,
   bodyRadius = 0.3,
+  pens = fullFarm.fenced,
 ): Pt {
   const d = dist(from, anchor)
   const back = d > 1e-3 ? Math.atan2(from.x - anchor.x, from.z - anchor.z) : 0
@@ -584,15 +581,15 @@ interface Blocker {
   habitat: HabitatLayout | null
 }
 
-function blockers(): Blocker[] {
-  const out: Blocker[] = pens.map((h) => ({ rect: habitatRect(h, 0), habitat: h }))
+function blockers(plan: FarmPlan): Blocker[] {
+  const out: Blocker[] = plan.fenced.map((h) => ({ rect: habitatRect(h, 0), habitat: h }))
   const circle = (c: Pt, r: number): Blocker => ({
     rect: { x0: c.x - r, x1: c.x + r, z0: c.z - r, z1: c.z + r },
     habitat: null,
   })
   out.push(circle(landmarks.barn, 3.4))
   out.push(circle(landmarks.office, 2.1))
-  out.push(circle(landmarks.expansionPlot, landmarks.expansionPlotRadius))
+  if (plan.pond) out.push(circle(plan.pond.center, landmarks.expansionPlotRadius))
   return out
 }
 
@@ -651,9 +648,9 @@ function segmentIntersectsRect(a: Pt, b: Pt, r: Rect): boolean {
  * corner(s) — the classic one/two-corner rectangle detour — then recurse so a
  * detour leg cannot cut a different blocker.
  */
-function routeSegment(a: Pt, b: Pt, depth: number): Pt[] {
+function routeSegment(a: Pt, b: Pt, depth: number, avoid: Blocker[]): Pt[] {
   if (depth >= MAX_DETOUR_DEPTH) return [b]
-  for (const blocker of blockers()) {
+  for (const blocker of avoid) {
     const h = blocker.habitat
     if (h && (insideHabitat(h, a, 0.2) || insideHabitat(h, b, 0.2))) continue // gate legs, not detours
     // An endpoint may sit inside the standard clearance band (e.g. a tap
@@ -711,7 +708,7 @@ function routeSegment(a: Pt, b: Pt, depth: number): Pt[] {
     const pts = [a, ...best, b]
     const out: Pt[] = []
     for (let i = 0; i < pts.length - 1; i++) {
-      out.push(...routeSegment(pts[i]!, pts[i + 1]!, depth + 1))
+      out.push(...routeSegment(pts[i]!, pts[i + 1]!, depth + 1, avoid))
     }
     return out
   }
@@ -722,19 +719,19 @@ function routeSegment(a: Pt, b: Pt, depth: number): Pt[] {
  * Plan waypoints for a keeper walk. Crossing a fence line still routes via
  * that habitat's gate gap (two-leg walk, architecture §world); every
  * open-ground leg additionally detours AROUND the fenced pens, the barn, the
- * office and the expansion plot — straight-line steering into any of those is
+ * office and any pond — straight-line steering into any of those is
  * what used to pin the keeper until the stuck watchdog gave up short.
  */
-export function routeTo(from: Pt, target: Pt): Pt[] {
-  for (const h of pens) {
+export function routeTo(from: Pt, target: Pt, plan = fullFarm): Pt[] {
+  for (const h of plan.fenced) {
     const fromIn = insideHabitat(h, from, 0.2)
     const targetIn = insideHabitat(h, target, 0.2)
     if (fromIn === targetIn) continue
     const outward = outwardGatePoint(h, 1.0)
     const inward = inwardGatePoint(h, 1.0)
     return fromIn
-      ? [inward, outward, ...routeTo(outward, target)]
-      : [...routeTo(from, outward), inward, target]
+      ? [inward, outward, ...routeTo(outward, target, plan)]
+      : [...routeTo(from, outward, plan), inward, target]
   }
-  return routeSegment(from, target, 0)
+  return routeSegment(from, target, 0, blockers(plan))
 }

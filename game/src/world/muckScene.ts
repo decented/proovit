@@ -53,6 +53,7 @@ export class MuckSceneSystem implements MuckSceneApi {
     obstacles: readonly ObstacleCircle[],
     opts: MuckSceneOpts,
     private readonly onEnded: () => void,
+    homes = habitatById,
   ) {
     const m = feel.world.muck
     this.count = opts.count
@@ -61,7 +62,7 @@ export class MuckSceneSystem implements MuckSceneApi {
       onPileScooped: (i) => opts.events?.onPileScooped?.(i),
     })
 
-    const habitat = habitatById.get(opts.habitatId) ?? [...habitatById.values()][0]!
+    const habitat = homes.get(opts.habitatId) ?? [...homes.values()][0]!
     const spots = scatterMuckPiles({ habitat, count: opts.count, seed: opts.seed, obstacles })
     for (let i = 0; i < spots.length; i++) {
       const pile = buildMuckPile()

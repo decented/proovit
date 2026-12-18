@@ -6,30 +6,34 @@
 <title>Safety &amp; privacy — Little Acres</title>
 <meta name="description" content="How Little Acres protects children: no data collection by Proovit, no accounts, no ads, no in-app purchases, no dark patterns, optional AI extras that stay off unless a grown-up adds their own key, and one thing about spoken labels worth knowing — with the full detail a parent, teacher or DPO would want.">
 <link rel="stylesheet" href="../assets/site.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+<link rel="icon" href="../assets/barn.svg">
+<link rel="stylesheet" href="../assets/fonts.css">
+<script defer src="../assets/menu.js"></script>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="../index.html">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
-      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
-    </a>
-    <a class="nav-link" href="../guide/">User guide</a>
-    <a class="nav-link" href="../parents/">Parents</a>
-    <a class="nav-link" href="../home-education/">Home education</a>
-    <a class="nav-link" href="../schools/">Schools</a>
-    <a class="nav-link" href="../worlds/">Worlds</a>
-    <a class="nav-link" href="./" aria-current="page">Safety &amp; privacy</a>
-    <a class="btn btn-primary btn-small" href="../play/">Play free</a>
+    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
+    <div class="nav-links" id="links">
+      <a class="nav-link" href="../guide/">User guide</a>
+      <a class="nav-link" href="../parents/">Parents</a>
+      <a class="nav-link" href="../home-education/">Home education</a>
+      <a class="nav-link" href="../schools/">Schools</a>
+      <a class="nav-link" href="../worlds/">Worlds</a>
+      <a class="nav-link" href="../safety/" aria-current="page">Safety &amp; privacy</a>
+    </div>
+    <a class="btn btn-primary btn-small play" href="../play/">Play free</a>
   </div>
 </nav>
 
 <header class="page-hero">
   <div class="wrap">
     <p class="eyebrow">Safety &amp; privacy</p>
-    <h1>The safest data is data that doesn't exist</h1>
+    <h1>Safety and privacy on the farm</h1>
     <p class="lede">Most children's software protects data by policy. Little Acres protects it by architecture: there are no accounts, no Proovit servers and no telemetry, so there is nothing for us to breach, sell, subpoena or apologise for. There is one optional exception, which stays off until a grown-up switches it on, and it is described in full below. This page is the whole picture &mdash; including the parts you should still think about.</p>
   </div>
 </header>
@@ -54,8 +58,8 @@
           <p>No usage tracking, no crash reporting, no advertising SDKs, no fonts or scripts fetched from other companies, no cookies used for anything but the game itself. There is no &ldquo;data we share with partners&rdquo; section because Proovit has no partners. If a household turns on the optional AI extras, it talks to the AI provider it chose directly, with its own key; Proovit is not in the middle. On a device with no built-in voice, the browser's maker may receive the words it reads aloud (see <a href="#voice">Spoken labels</a>).</p>
         </div>
         <div class="card">
-          <h3>Verifiable, not just promised</h3>
-          <p>The entire game is open source under the MIT licence, and <a href="https://github.com/decented/proovit">the code is on GitHub</a>. Any parent, teacher, DPO or journalist can read it &mdash; or ask someone technical to &mdash; and confirm every claim on this page. Trust backed by inspection beats trust backed by a policy PDF.</p>
+          <h3>Check the source</h3>
+          <p>The <a href="https://github.com/decented/proovit">game code on GitHub</a> is available under the MIT licence. Families and schools can check how the game saves progress and which features use the internet.</p>
         </div>
       </div>
       <div class="callout callout-meadow">
@@ -201,26 +205,26 @@
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <h3>Little Acres</h3>
-      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
+      <p>The first world of Proovit, an open-source maths project by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
       <ul>
         <li><a href="../guide/">User guide</a></li>
         <li><a href="../worlds/">The six worlds</a></li>
-        <li><a href="./">Safety &amp; privacy</a></li>
+        <li><a href="../safety/">Safety &amp; privacy</a></li>
       </ul>
     </div>
     <div>
-      <h3>For you</h3>
+      <h3>For grown-ups</h3>
       <ul>
         <li><a href="../parents/">Parents</a></li>
         <li><a href="../home-education/">Home educators</a></li>
         <li><a href="../schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings.</p>
+    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

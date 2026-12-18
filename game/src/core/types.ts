@@ -894,7 +894,8 @@ export interface GameDayState {
     openedUtc: number | null;
   };
   visitorWaterDone?: boolean;
-  pathToolsReady?: boolean;
+  /** Pieces dropped on the entrance path, including those already swept up. */
+  pathDrops?: import('./session/paths').ScrapId[];
   pathLitterInPan?: string[];
   pathTidied?: boolean;
   optionalTasksDone: number;
@@ -1257,6 +1258,9 @@ export interface EggStallProject {
 export interface WorldSave {
   /** New keeper project. Older farms retain their established arrival schedule. */
   starterHutch?: 'planned' | { builtAfterVisits: number };
+  /** Farm map spot by resident species. Older farms keep their original locations. */
+  homeSites?: Record<string, string>;
+  batches?: Partial<Record<import('./economy/produce').Goods, import('./economy/produce').Batch>>;
   /**
    * Arrivals through mornings of care (progression slice 1): the visit count
    * at which the last animal arrived, so the next one is counted from it.

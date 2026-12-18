@@ -1,7 +1,6 @@
 /**
- * The farm-park scene: ground, paths, three visibly distinct habitats, barn,
- * office, gate + value box, trees, decoration slots, and the locked
- * duck-pond expansion plot. Day-phase lighting grades over
+ * The farm scene draws the paths and homes in the keeper’s plan alongside
+ * the barn, office, gate, value box and trees. Day-phase lighting grades over
  * `tuning.feel.lighting`; every colour comes from `tuning.feel.palette`.
  */
 
@@ -11,22 +10,19 @@ import type { DayPhase, EggStallProject } from '@core/types'
 import { createRng } from '@core/rng'
 import { feel } from '@tuning/index'
 import {
-  brooderLayout,
+  fullFarm,
   brooderWallLines,
   decorationSlots,
   duckPondLayout,
-  henHatch,
   GROUND_HALF,
   benchPosition,
   furniturePlace,
   nestBoxPlaces,
   holdingBenches,
-  habitats,
   landmarks,
   outwardGatePoint,
   PATH_WIDTH,
   pathObstacles,
-  pathPolylines,
   staticObstacles,
   treePositions,
   troughYaw,
@@ -37,10 +33,8 @@ import {
 import { P } from './palette'
 import {
   buildBarn,
-  buildEmptyPenSign,
   buildCoopHouse,
   buildDuckPond,
-  buildExpansionPlot,
   buildGateAndValueBox,
   buildGoatPlatform,
   buildHutch,
@@ -76,7 +70,6 @@ export interface HabitatRefs {
   messPatches: THREE.Mesh[]
   gateAnchor: THREE.Object3D
   hutch?: THREE.Group
-  emptySign?: THREE.Group
 }
 
 export interface StaticInteractable {
@@ -117,8 +110,7 @@ export interface FarmScene {
     items: readonly { instanceId: string; itemId: string; x: number; z: number; rot: number }[],
   ): void
   /**
-   * Duck capstone: swap the teasing plot (rope, sign, dry basin) for the
-   * built duck-pond habitat (water, reeds, trough) — idempotent both ways.
+   * Add water, reeds and the trough at the chosen pond site.
    * When first built, registers `habitatRefs['duck-pond']` so chore visuals
    * (trough feed/water, mess patches, cleanliness) work like any other pen.
    * Returns the new habitat's gate anchor when (and only when) a fresh
@@ -171,7 +163,8 @@ const SPINNER_RATE = 0.8
 /** Oak, blossom, pine and birch, placed so each side of the park has its own mix. */
 const treeKinds = [0, 0, 2, 1, 0, 1, 3, 0, 2] as const
 
-export function buildFarmScene(): FarmScene {
+export function buildFarmScene(plan = fullFarm): FarmScene {
+  const { pens: habitats, brooder: brooderLayout, paths: pathPolylines } = plan
   const scene = new THREE.Scene()
   const haze = new THREE.Color(P.skyHorizon)
   scene.background = haze
@@ -207,8 +200,8 @@ export function buildFarmScene(): FarmScene {
   }
 
   // Ground + paths
-  scene.add(buildGround(GROUND_HALF))
-  scene.add(buildPaths(pathPolylines))
+  scene.add(buildGround(GROUND_HALF, plan))
+  scene.add(buildPaths(pathPolylines, plan))
 
   const staticInteractables: StaticInteractable[] = []
 
@@ -225,7 +218,7 @@ export function buildFarmScene(): FarmScene {
       const dx = (rng.next() * 2 - 1) * (h.halfW - 1.4)
       const dz = (rng.next() * 2 - 1) * (h.halfD - 1.4)
       // At the pond that would be open water: the mud gathers on the bank instead.
-      const toBank = h === duckPondLayout ? POND_BANK_M / Math.hypot(dx, dz) : 1
+      const toBank = h.speciesId === 'duck' ? POND_BANK_M / Math.hypot(dx, dz) : 1
       patch.position.set(h.center.x + dx * toBank, 0.004, h.center.z + dz * toBank)
       patch.visible = false
       messPatches.push(patch)
@@ -279,7 +272,7 @@ export function buildFarmScene(): FarmScene {
   const habitatRefs = new Map<string, HabitatRefs>()
   for (const h of habitats) {
     // The hen house's fence leaves a gap for the mother hen's hatch.
-    const fence = buildHabitatFence(h, undefined, h.habitatId === 'chicken-coop' ? [henHatch] : [])
+    const fence = buildHabitatFence(h, undefined, h.habitatId === 'chicken-coop' && plan.chicks ? [plan.hatch] : [])
     scene.add(fence)
     mountPenGate(h)
 
@@ -291,7 +284,6 @@ export function buildFarmScene(): FarmScene {
 
     let furniture: THREE.Group | null = null
     if (h.habitatId === 'goat-pen') furniture = buildGoatPlatform()
-    else if (h.habitatId === 'rabbit-run') furniture = buildHutch()
     else if (h.habitatId === 'chicken-coop') furniture = buildCoopHouse()
     if (h.speciesId === 'guinea-pig' || h.speciesId === 'rabbit') {
       furniture = buildHutch()
@@ -313,17 +305,8 @@ export function buildFarmScene(): FarmScene {
     const gateAnchor = new THREE.Object3D()
     gateAnchor.position.set(h.gate.x, 0, h.gate.z)
     scene.add(gateAnchor)
-    const futurePen = ['guinea-pig','sheep','donkey'].includes(h.speciesId)
-    const emptySign = futurePen ? buildEmptyPenSign() : undefined
-    if (emptySign) {
-      const outside = outwardGatePoint(h,.32)
-      emptySign.position.set(outside.x-h.gate.x,0,h.gateWidth/2+.34)
-      emptySign.rotation.y = .65
-      gateAnchor.add(emptySign)
-    }
     const hutch = h.speciesId === 'guinea-pig' && furniture ? furniture : undefined
-    if (hutch) hutch.visible = false
-    habitatRefs.set(h.habitatId, { layout: h, trough, messPatches, gateAnchor, emptySign, hutch })
+    habitatRefs.set(h.habitatId, { layout: h, trough, messPatches, gateAnchor, hutch })
     staticInteractables.push({
       id: `habitat:${h.habitatId}`,
       object: gateAnchor,
@@ -335,19 +318,15 @@ export function buildFarmScene(): FarmScene {
   // The brooder beside the hen house: its low wall, a little gate, the lamp,
   // feeder, drinker and straw, and a sign while it waits for its chicks.
   const brooder = buildBrooder()
-  scene.add(buildBrooderWall(brooderLayout, brooderWallLines()), brooder.root)
-  mountPenGate(brooderLayout)
-  {
+  if (plan.chicks) {
+    brooder.root.position.z += plan.dz
+    scene.add(buildBrooderWall(brooderLayout, brooderWallLines(brooderLayout)), brooder.root)
+    mountPenGate(brooderLayout)
     const h = brooderLayout
     const gateAnchor = new THREE.Object3D()
     gateAnchor.position.set(h.gate.x, 0, h.gate.z)
     scene.add(gateAnchor)
-    const emptySign = buildEmptyPenSign()
-    const outside = outwardGatePoint(h, 0.32)
-    emptySign.position.set(h.gateWidth / 2 + 0.34, 0, outside.z - h.gate.z)
-    emptySign.rotation.y = -0.65
-    gateAnchor.add(emptySign)
-    habitatRefs.set(h.habitatId, { layout: h, trough: brooder.feeder, messPatches: [], gateAnchor, emptySign })
+    habitatRefs.set(h.habitatId, { layout: h, trough: brooder.feeder, messPatches: [], gateAnchor })
     staticInteractables.push({
       id: `habitat:${h.habitatId}`,
       object: gateAnchor,
@@ -411,24 +390,12 @@ export function buildFarmScene(): FarmScene {
     anchorHeightM: 1.6,
   })
 
-  // Locked expansion plot (duck-pond tease)
-  const plot = buildExpansionPlot(landmarks.expansionPlotRadius - 0.6)
-  plot.position.set(landmarks.expansionPlot.x, 0, landmarks.expansionPlot.z)
-  scene.add(plot)
-  staticInteractables.push({
-    id: 'expansion-plot',
-    object: plot,
-    rangeM: worldFeel.interactionRangeM['expansion-plot'],
-    anchorHeightM: 1.5,
-  })
-
   // Built duck pond (replaces the tease once the unlock is bought)
   let pondBuilt = false
   let pondGroup: THREE.Group | null = null
   const setExpansionBuilt = (built: boolean): THREE.Object3D | null => {
     if (built === pondBuilt) return null
     pondBuilt = built
-    plot.visible = !built
     if (!built) {
       if (pondGroup) pondGroup.visible = false
       return null
@@ -437,14 +404,13 @@ export function buildFarmScene(): FarmScene {
       pondGroup.visible = true
       return null
     }
-    // First build: pond basin fills, rope and sign go, and the pond becomes
-    // a real habitat — trough, mess patches and a gate anchor like any pen.
+    // The pond has a trough, mess patches and a gate anchor like any pen.
     pondGroup = buildDuckPond(landmarks.expansionPlotRadius - 0.6)
-    pondGroup.position.set(landmarks.expansionPlot.x, 0, landmarks.expansionPlot.z)
+    const h = plan.pond ?? duckPondLayout
+    pondGroup.position.set(h.center.x, 0, h.center.z)
     scene.add(pondGroup)
 
     // No pen gate: nothing fences the pond, and a gate alone looks lost.
-    const h = duckPondLayout
     const trough = buildTrough(h)
     trough.root.position.set(h.troughPos.x, 0, h.troughPos.z)
     trough.root.rotation.y = troughYaw(h)
@@ -487,14 +453,14 @@ export function buildFarmScene(): FarmScene {
   let grass: THREE.InstancedMesh | null = null
   let meadow: THREE.Mesh | null = null
   const grassAvoid = [
-    ...staticObstacles(),
+    ...staticObstacles(plan),
     { x: stall.counter.position.x, z: stall.counter.position.z, r: 0.9 },
     // The paths. Without these the scatter knew about fences, trees and
     // buildings but nothing about the gravel, so spikes of meadow grass grew
     // straight up through the middle of every path in the park.
     // A little wider than the path itself, whose edge wanders into the grass.
-    ...pathObstacles(0.8, PATH_WIDTH / 2 + 0.25),
-    ...[...habitats, brooderLayout].map((h) => ({ x: h.center.x, z: h.center.z, r: Math.max(h.halfW, h.halfD) })),
+    ...pathObstacles(0.8, PATH_WIDTH / 2 + 0.25, plan.paths),
+    ...plan.fenced.map((h) => ({ x: h.center.x, z: h.center.z, r: Math.max(h.halfW, h.halfD) })),
   ]
   const applyGrassTier = (tier: 'high' | 'low'): void => {
     if (grass) {
@@ -507,7 +473,7 @@ export function buildFarmScene(): FarmScene {
       scene.remove(meadow)
       meadow.geometry.dispose()
     }
-    meadow = buildMeadowLife(tier === 'high' ? 1 : feel.quality.plantShareLow)
+    meadow = buildMeadowLife(tier === 'high' ? 1 : feel.quality.plantShareLow, plan)
     scene.add(meadow)
     const count = tier === 'high' ? feel.quality.grassTuftsHigh : feel.quality.grassTuftsLow
     grass = buildGrassTufts(count, GROUND_HALF, createRng('grass', tier), grassAvoid)

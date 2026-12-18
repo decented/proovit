@@ -18,7 +18,7 @@ import type { TaskIntent, TaskInstance } from '@core/types';
 import type { WorldSnapshot } from '@core/ports';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
 import type { AuthoredTemplate } from '@core/generator/authoring';
-import { buildEggSaleTask } from '@core/economy/produceTask';
+import { buildProduceSaleTask } from '@core/economy/produceTask';
 import { buildSettlement } from '@core/economy/settlement';
 import { buildSettlementSlotTask } from '@core/economy/settlementTask';
 import { animalRegistry } from '@content/animals';
@@ -114,8 +114,8 @@ describe('the answer currency follows the prompt (N-82)', () => {
   });
 
   it('the egg stall and the till are answered in pounds, as the shop is', () => {
-    const sale = buildEggSaleTask({
-      eggs: 6, priceMinor: 30, dayNumber: 4, intent: { ...intent('mult.fact.6x3'), purpose: 'wholesaler' }, world,
+    const sale = buildProduceSaleTask({
+      quantity: 6, priceMinor: 30, dayNumber: 4, intent: { ...intent('mult.fact.6x3'), purpose: 'wholesaler' }, world,
       currencies: currencyRegistry, resolveString, generatorBuild: 'test',
     });
     expect(sale).not.toBeNull();

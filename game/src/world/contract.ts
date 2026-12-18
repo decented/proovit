@@ -40,6 +40,7 @@ export type InteractableId =
   | 'radio';
 
 export interface WorldEvents {
+  onLitterDrop(id: import('@core/session/paths').ScrapId): void;
   onStallCollection(): void;
   /** Keeper arrived within interaction range of something (or left: null). */
   onProximity(target: InteractableId | null): void;

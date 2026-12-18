@@ -60,8 +60,8 @@ If a screen feels busy, urgent, or school-like, it is wrong.
 ### Typography
 - Font stack: `system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
   sans-serif` — highly legible ordinary sans (accessibility brief D6; no
-  novelty or "dyslexia" font). Georgia is Proovit-website branding, not
-  child-game UI.
+  novelty or "dyslexia" font). The public website uses Fredoka for headings
+  and Nunito for body text.
 - Base 18px, line-height 1.5, left-aligned, short sentences. Headings are
   the same family, weight 700 (800 for dialog and panel titles, as on the
   front door's sign, N-76), at 1.3–1.6× — never decorative fonts.

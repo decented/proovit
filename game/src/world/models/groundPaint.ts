@@ -11,15 +11,13 @@
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
 import {
-  duckPondLayout,
+  fullFarm,
   GROUND_HALF,
   gateApproach,
-  habitats,
   landmarks,
   outwardGatePoint,
   inwardGatePoint,
   PATH_WIDTH,
-  pathPolylines,
   treePositions,
   troughScale,
   type Pt,
@@ -129,7 +127,8 @@ class Painting {
   }
 }
 
-function paintPark(): Uint8Array {
+function paintPark(plan = fullFarm): Uint8Array {
+  const { fenced: habitats, paths: pathPolylines } = plan
   const art = new Painting()
   const spot = (p: Pt, radius: number, fade: number, most = 1): void => art.worn(p, p, radius, fade, most)
 
@@ -164,7 +163,7 @@ function paintPark(): Uint8Array {
   }
   stands(landmarks.barn, 2.6, 1.0, 0.3)
   stands(landmarks.office, 1.5, 0.8, 0.3)
-  stands(duckPondLayout.center, 2.9, 0.8, 0.12)
+  if (plan.pond) stands(plan.pond.center, 2.9, 0.8, 0.12)
 
   const out = new Uint8Array(SIZE * SIZE * 4)
   const [light, mid, dark] = [G.light, P.meadow, G.dark].map((hex) => {
@@ -287,7 +286,7 @@ function paintTile(): Uint8Array {
 // ---------------------------------------------------------------------------
 
 /** Painted once per visit: the layout never changes while the game runs. */
-let park: Uint8Array | null = null
+
 let tile: Uint8Array | null = null
 
 function texture(data: Uint8Array, size: number, repeat: boolean): THREE.DataTexture {
@@ -372,15 +371,16 @@ export function grassMaterial(): THREE.MeshLambertMaterial {
   return own
 }
 
-let material: THREE.MeshLambertMaterial | null = null
+const paints = new WeakMap<typeof fullFarm, THREE.MeshLambertMaterial>()
 
 /**
  * One material for the ground and the paths on it. It reads both paintings by
  * world position, so a path and the worn grass beside it meet without a seam.
  */
-export function groundMaterial(): THREE.MeshLambertMaterial {
+export function groundMaterial(plan = fullFarm): THREE.MeshLambertMaterial {
+  const material = paints.get(plan)
   if (material) return material
-  const painting = texture((park ??= paintPark()), SIZE, false)
+  const painting = texture(paintPark(plan), SIZE, false)
   painting.colorSpace = THREE.SRGBColorSpace
   const own = new THREE.MeshLambertMaterial()
   const uniforms = {
@@ -416,8 +416,8 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
   own.addEventListener('dispose', () => painting.dispose())
   onMaterialsDisposed(() => {
     own.dispose()
-    if (material === own) material = null
+    paints.delete(plan)
   })
-  material = own
+  paints.set(plan, own)
   return own
 }

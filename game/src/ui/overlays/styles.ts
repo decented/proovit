@@ -107,6 +107,57 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
   box-shadow: 0 3px 0 ${focus}; text-shadow: 0 1px 0 ${focus};
 }
 .la-overlay__body > * + * { margin-top: 14px; }
+.la-plan .la-overlay__body { display: grid; grid-template-columns: 1.22fr 1fr; gap: 18px; align-items: center; }
+.la-plan-map { position: relative; aspect-ratio: 1; background: radial-gradient(ellipse, #cce69b, #a1ce7d);
+  box-shadow: inset 0 0 0 2px #64934a44; border-radius: 18px; overflow: hidden; }
+.la-plan-map > svg { width: 100%; height: 100%; position: absolute; }
+.la-plan-map polyline { stroke: #ffdf9f; stroke-width: 1.7; stroke-linejoin: round; fill: none; }
+.la-plan-map rect { fill: #95c175; stroke: #755331; stroke-width: .35; }
+.la-plan-map circle { fill: #6dad54; stroke: #529348; stroke-width: .22; }
+.la-plan-map .pond { fill: #82d9ed; }
+.la-plan-map .preview { fill: #fff1a6; stroke: ${action}; stroke-dasharray: 1 .5; }
+.la-plan-map .pond.preview { fill: #88dbf8; }
+.la-plan-map .new-path { stroke: #fff1a6; }
+.la-plan-controls { display: grid; gap: 14px; }
+.la-plan-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.la-plan-choices .la-btn { padding: 6px 14px; min-height: 48px; }
+.la-plan .la-btn[aria-pressed=true] { background: ${p.uiGood}; color: white; outline: 3px solid ${p.uiPanel}; }
+.la-plan .la-btn:focus-visible { outline: 4px solid ${focus}; }
+.la-plan-symbol, .la-plan .la-plan-pin { position: absolute; transform: translate(-50%, -50%); }
+.la-plan-symbol { color: #493826; pointer-events: none; }
+.la-btn[hidden] { display: none; }
+.la-crates { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.la-crates > div { display: flex; gap: 9px; align-items: end; padding: 16px 10px 8px; background: #e5cb95;
+  border-radius: 12px; border: 2px solid ${rim}; border-bottom-width: 9px; }
+.la-crates span { height: 60px; width: 42px; border: 3px dashed #88663c; border-radius: 16px 16px 8px 8px; }
+.la-crates .la-milk::before { content: ''; display: block; width: 22px; height: 9px; margin: -11px auto 0;
+  background: #54769a; border-radius: 4px; }
+.la-crates .la-milk.packed { background: linear-gradient(#fffefa 36%, #82bad2 37% 76%, #fffefa 77%); border: 3px solid #54769a; }
+.la-crates .la-wool { height: 52px; width: 52px; border-radius: 50%; }
+.la-crates .la-wool.packed { border: 3px solid #91664d; background:
+  radial-gradient(ellipse at 60% 40%, transparent 35%, #fff9 38%, transparent 46%, #fff8 49%, transparent 56%),
+  repeating-linear-gradient(40deg, #fffcef 0 6px, #d6be96 7px 9px); }
+.la-plan .la-plan-pin { justify-content: center; gap: 2px; width: 48px; height: 48px; min-height: 48px; min-width: 0; padding: 0; border-radius: 50%; }
+.la-plan .la-plan-pin { margin: 0; background: transparent; border: 0; box-shadow: none; }
+.la-plan .la-plan-pin[aria-pressed=true] { background: transparent; outline: 0; }
+.la-plan .la-plan-pin b { display: grid; place-items: center; background: ${p.uiPanel}; color: ${p.uiInk};
+  box-shadow: 0 3px 0 #79553955; border: 2px solid ${rim}; border-radius: 50%; width: 34px; height: 34px; }
+.la-plan .la-plan-pin[aria-pressed=true] b { background: ${p.uiGood}; color: white; border-color: white; }
+.la-plan .la-plan-pin:focus-visible { outline: 4px solid ${focus}; }
+.la-plan .la-plan-pin:hover { transform: translate(-50%, -50%); }
+@media (max-width: 730px) {
+  .la-plan .la-overlay__body { grid-template-columns: 1fr; gap: 0; }
+  .la-plan-map { width: min(100%, 370px); justify-self: center; }
+  .la-plan-controls { gap: 8px; margin-top: 8px; }
+  .la-plan-controls p { margin: 0; }
+  .la-plan-choices { order: 1; gap: 4px; }
+  .la-plan-choices .la-btn { padding-inline: 9px; font-size: .95em; }
+  .la-plan .la-overlay__header { margin-bottom: 8px; gap: 4px; }
+  .la-plan .la-overlay__title { font-size: 1.08em; padding-inline: 8px; }
+  .la-plan .la-overlay__panel { padding: 10px; }
+  .la-plan { padding: 8px; }
+  .la-plan-symbol .la-icon { width: 19px; height: 19px; }
+}
 
 .la-pet-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .la-pet-picker select, .la-pet-picker input { font: inherit; max-width: 100%; min-height: 48px;
@@ -399,14 +450,12 @@ button.la-fitrow { cursor: pointer; }
 .la-hud--farm .la-hud__sounds,
 .la-hud--farm .la-hud__fullscreen { display: none; }
 
-.la-sweep.la-overlay { background: transparent; padding: 0; }
-.la-sweep .la-overlay__panel { display: flex; flex-direction: column; height: 100%; max-height: 100%;
-  max-width: none; background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; }
-.la-sweep .la-overlay__header { margin: 8px auto 0; background: ${p.uiPanel}; padding: 2px 12px; border-radius: 12px; }
-.la-sweep .la-overlay__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.la-sweep .la-overlay__body > * { margin: 0; }
-.la-sweep .la-sweep-guide { align-self: center; max-width: calc(100% - 16px); background: ${p.uiPanel}; padding: 3px 12px; border-radius: 10px; text-align: center; }
-.la-sweep-area { position: relative; flex: 1; min-height: 96px; touch-action: none; user-select: none; cursor: grab; overflow: hidden; }
+.la-sweep { position: absolute; inset: 0; z-index: 40; }
+.la-sweep > .la-btn { position: absolute; left: 12px; top: 12px; }
+.la-sweep-guide { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  background: ${p.uiPanel}; padding: 7px 14px; border-radius: 14px; width: max-content;
+  max-width: calc(100% - 24px); text-align: center; pointer-events: none; }
+.la-sweep-area { position: absolute; inset: 0; touch-action: none; user-select: none; cursor: grab; }
 .la-sweep-area:active { cursor: grabbing; }
 .la-sweep-target { position: absolute; transform: translate(-50%,-50%); width: 48px; height: 48px;
   border-radius: 50%; border: 0; background: transparent; cursor: inherit; }
@@ -414,11 +463,6 @@ button.la-fitrow { cursor: pointer; }
 /* Over the meadow the ring stands on the same paper halo as the HUD's. */
 .la-sweep-target:focus-visible, .la-petworld__bar .la-btn:focus-visible { outline-offset: 2px; box-shadow: 0 0 0 8px ${p.uiPanel}; }
 .la-sweep-target:disabled { visibility: hidden; }
-.la-sweep-foot { align-self: center; border-radius: 12px; min-height: 52px; padding: 3px 12px; display: flex; align-items: center; justify-content: center;
-  flex-wrap: wrap; gap: 8px; background: ${p.uiPanel}; font-weight: 600; }
-.la-sweep-foot .la-btn { min-height: 48px; padding: 5px 12px; margin: 0; }
-.la-sweep-foot .la-btn[hidden] { display: none; }
-
 /* ——— Petting in the farm view (N-52): small HUD buttons, the farm stays the picture ——— */
 .la-petworld.la-overlay { background: transparent; padding: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .la-petworld:focus { outline: none; }

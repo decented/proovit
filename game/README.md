@@ -100,9 +100,22 @@ The shipped **duck** (pond expansion plot) is exactly this recipe — see the
 `eggsPerNestRange`; `src/core/economy/produce.ts` turns those into a basket
 sized by animal trust, and `produceTask.ts` builds the sale's multiplication
 from the real basket and the day's price board. A new laying species needs
-only its registry entry. A different *kind* of produce (milk, wool) needs a
-second item kind in the supplies map and its own strings — the basket, stall
-and sale-task machinery are already generic over count × price.
+only its registry entry.
+
+Milk and wool use `batchFor`, `packOne` and `sellBatch`. Each recipe in
+`feel.produce` sets the species, habitat, units per animal, interval in farm
+days and unit price in pence. The keeper can pack a batch once that pen is
+cared for. A partly packed or unsold batch stays in the save. All three
+products use the same price calculation and validated sale task.
+
+### 2c. Plan a new home
+
+`src/world/layout.ts` maps the species in a save to their actual homes.
+Give each new species compatible meadows and a default. The selection map,
+fences, visitor routes and keeper movement all read the resulting plan.
+Only the chosen meadow identifiers are stored. A planned home appears
+when the animal arrives. See `tests/farm-growth.test.ts` for layout and
+overnight cleanup checks.
 
 ### 3. Add a shop item
 

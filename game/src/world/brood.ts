@@ -102,7 +102,7 @@ export class ChickBrood {
   private readonly v = new THREE.Vector3()
   private readonly one = new THREE.Vector3(1, 1, 1)
 
-  constructor() {
+  constructor(private readonly offsetZ = 0) {
     this.mesh = sculptInstances(chickModel, BROOD_MAX)
     this.mesh.name = 'brood'
     this.mesh.castShadow = true
@@ -115,6 +115,7 @@ export class ChickBrood {
       this.mesh.setColorAt(i, c.setRGB(k, k, Math.min(1, k * (0.96 + tone.next() * 0.08))))
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    this.mesh.position.z = this.offsetZ
     // Room for the whole brooder, so culling never drops a chick in a corner.
     this.mesh.boundingSphere = new THREE.Sphere(
       new THREE.Vector3(brooderLayout.center.x, 0.2, brooderLayout.center.z),
@@ -151,12 +152,12 @@ export class ChickBrood {
 
   /** The mother hen has settled at this spot under the lamp (null: she has not). */
   setMother(at: Pt | null): void {
-    this.mother = at ? { ...at } : null
+    this.mother = at ? { ...at, z: at.z - this.offsetZ } : null
   }
 
   /** Who else is in the brooder this frame; chicks step out of their way. */
   setBodies(bodies: readonly ObstacleCircle[]): void {
-    this.bodies = bodies
+    this.bodies = this.offsetZ ? bodies.map(b => ({ ...b, z: b.z - this.offsetZ })) : bodies
   }
 
   /** Fed: every chick comes to the feeder for a peck. */

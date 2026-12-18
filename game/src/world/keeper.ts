@@ -6,6 +6,7 @@
  * `tuning.feel.movement`.
  */
 
+import { fullFarm } from './layout'
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
 import { FEET_Y, GROUND_HALF, landmarks, type ObstacleCircle, type Pt } from './layout'
@@ -71,10 +72,16 @@ export class KeeperSystem {
     scene: THREE.Scene,
     private readonly obstacles: readonly ObstacleCircle[],
     look?: unknown,
+    private readonly plan = fullFarm,
   ) {
     this.rig = buildKeeper(look)
     this.rig.root.position.set(this.pos.x, FEET_Y, this.pos.z)
     scene.add(this.rig.root)
+  }
+
+  restorePosition(p: Pt): void {
+    this.pos = { ...p }
+    this.rig.root.position.set(p.x, FEET_Y, p.z)
   }
 
   get position(): Pt {
@@ -139,7 +146,7 @@ export class KeeperSystem {
    */
   walkToPoint(target: Pt): Promise<boolean> {
     this.settleWalkPromise(false) // supersede any in-flight walk — never leave a hanging promise
-    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF))
+    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF), this.plan)
     this.briskLeg = dist(this.pos, target) > feel.movement.runThresholdDistance
     return new Promise((resolve) => {
       this.walkResolve = resolve

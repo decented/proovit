@@ -7,6 +7,7 @@
  * little coin arc into the value box on the way.
  */
 
+import { scraps, type ScrapId } from '@core/session/paths'
 import * as THREE from 'three'
 import { releaseSculpts } from './sculpt'
 import { createRng } from '@core/rng'
@@ -14,7 +15,7 @@ import type { DayPhase, Rng } from '@core/types'
 import { feel } from '@tuning/index'
 import { EmoteSystem, type EmoteKind } from './emotes'
 import {
-  habitats,
+  planFarm, type FarmPlan,
   gateApproach,
   FEET_Y,
   landmarks,
@@ -23,7 +24,7 @@ import {
   visitorDwellIndices,
   visitorLoop,
   officePath,
-  pasturePaths,
+  rabbitPath,
   type ObstacleCircle,
   type Pt,
 } from './layout'
@@ -33,24 +34,33 @@ import type { PersonMode } from './personMotion'
 import { angleLerp, dist, newGiveWayState, smoothingK, stepGivingWay, type Body } from './steering'
 import { worldFeel } from './worldFeel'
 
-function visitorRoutes(occupied: ReadonlySet<string>) {
+// Use exactly the branches painted into this keeper's meadow. Walk each
+// spur both ways, so an early departure can follow the same path home.
+function visitorRoutes(plan: FarmPlan) {
   const loop: Pt[] = []
   const dwell = new Set<number>()
-  for (const [index, point] of visitorLoop.entries()) {
-    if (visitorDwellIndices.includes(index)) dwell.add(loop.length)
+  const visited = new Set<readonly Pt[]>()
+  const stops = [...plan.byId.values()]
+  for (const [i, point] of visitorLoop.entries()) {
+    if (point === rabbitPath[1] || point === rabbitPath[2]) continue
+    if (visitorDwellIndices.includes(i)) dwell.add(loop.length)
     loop.push(point)
-    // Stop at each occupied paddock on the outward leg; retrace its gravel spur.
-    if (index !== 1 && index !== 7) continue
-    for (const [species, path] of Object.entries(pasturePaths)) {
-      if (!occupied.has(species) || point !== path[0]) continue
-      dwell.add(loop.length)
-      loop.push(path[1], point)
+    for (const path of plan.branches) {
+      const start = path[0]!
+      // The two southern paths join the entrance spine.
+      const spur = start === officePath[0]
+      if ((start !== point && !(spur && i === 0)) || visited.has(path)) continue
+      visited.add(path)
+      const out = path.slice(spur ? 0 : 1)
+      loop.push(...out)
+      dwell.add(loop.length - 1)
+      loop.push(...out.slice(0, -1).reverse(), point)
     }
   }
   const collection = [loop[0]!, ...officePath, ...officePath.slice(0, -1).reverse(), ...loop]
-  return { loop, dwell, collection, offset: collection.length - loop.length }
+  return { loop, dwell, collection, stops, offset: collection.length - loop.length }
 }
-const starterRoutes = visitorRoutes(new Set())
+const starterRoutes = visitorRoutes(planFarm(['goat','chicken']))
 const collectionIndex = officePath.length
 /** How long a wave, a cheer or a pointing arm lasts. */
 const GESTURE_S = 2.2
@@ -88,6 +98,7 @@ class VisitorActor {
   private readonly giveWay = newGiveWayState()
 
   /** Which arrival party this visitor came in with — they leave with it too. */
+  scrap?: ScrapId
   readonly partyId: number
 
   constructor(readonly visitorId: string, seed: number, partyId = 0, child?: boolean, private readonly collect?: () => boolean, private readonly orderReady?: () => boolean, partyMember = 0, partySize = 1, getRoutes = () => starterRoutes) {
@@ -245,7 +256,7 @@ class VisitorActor {
   private nearestHabitat() {
     let best = null
     let bestD = Infinity
-    for (const h of habitats) {
+    for (const h of this.paths.stops) {
       const d = dist(this.pos, h.viewPoint)
       if (d < bestD) {
         bestD = d
@@ -314,17 +325,13 @@ interface CoinArc {
 }
 
 export class VisitorsSystem {
+  onDrop?: (id: ScrapId) => void
   collectOrder: (() => void) | null = null
   private actors: VisitorActor[] = []
   private routes = starterRoutes
-  private pastureKey = ''
 
-  setPastures(species: readonly string[]): void {
-    const occupied = Object.keys(pasturePaths).filter(id => species.includes(id))
-    const key = occupied.join(',')
-    if (key === this.pastureKey) return
-    this.pastureKey = key
-    this.routes = visitorRoutes(new Set(occupied))
+  setPastures(species: readonly string[], plan?: FarmPlan): void {
+    this.routes = visitorRoutes(plan ?? planFarm(species))
   }
   private moodLevel = 0.5
   private seed = 1
@@ -473,6 +480,7 @@ export class VisitorsSystem {
           this.collectOrder()
           return true
         } : undefined, m === 0 ? () => !!this.collectOrder : undefined, m, size, () => this.routes)
+      actor.scrap = scraps[i]
       this.actors.push(actor)
       this.scene.add(actor.rig.root)
     }
@@ -508,6 +516,11 @@ export class VisitorsSystem {
       near.length = 0
       if (this.keeperHere) near.push(this.keeperBody)
       for (const o of this.actors) if (o !== a && o.mode !== 'gone') near.push(o.circle)
+      // A visitor loses a piece only as they actually walk past the keeper's path.
+      if (a.scrap && a.mode === 'pottering' && a.pos.z <= 18 && a.pos.z >= 16 && Math.abs(a.pos.x) < 1) {
+        this.onDrop?.(a.scrap)
+        a.scrap = undefined
+      }
       a.neighbours = near
       a.update(
         dt,

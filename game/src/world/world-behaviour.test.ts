@@ -467,3 +467,20 @@ describe('scene dispose', () => {
     expect(disposedMat.size).toBe(materials.size)
   })
 })
+
+it('drops litter only when guests actually walk along the entrance path', () => {
+  const visitors = new VisitorsSystem(new THREE.Scene(), stubEmotes())
+  const drops: string[] = []
+  visitors.onDrop = id => drops.push(id)
+  visitors.setVisitors(5, .5, 21)
+  visitors.setArrivalsOpen(false)
+  visitors.setDayPhase('gatesOpen')
+  for (let i = 0; i < 200; i++) visitors.update(.1, false)
+  expect(drops).toEqual([])
+  visitors.setArrivalsOpen(true)
+  visitors.update(.1, false)
+  expect(drops).toEqual([])
+  for (let i = 0; i < 1000; i++) visitors.update(.1, false)
+  expect(drops.sort()).toEqual(['cup', 'paper', 'wrapper'])
+  visitors.dispose()
+})

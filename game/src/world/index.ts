@@ -28,10 +28,8 @@ import {
   brooderLayout,
   decorationObstacles,
   decorationSlots,
-  duckPondLayout,
   eggStallObstacles,
-  habitats,
-  habitatById,
+  fullFarm, type FarmPlan,
   holdingBenches,
   hutchObstacles,
   insideHabitat,
@@ -72,7 +70,8 @@ export interface SweepView {
 }
 
 export interface WorldExtras {
-  setPathLitter(visible: boolean, collected: readonly string[], toolsReady: boolean): void
+  setFarmPlan(plan: FarmPlan): void
+  setPathLitter(litter: readonly import('./pathSweep').ScrapId[]): void
   openPathSweep(): SweepView | null
   /**
    * Petting in the farm view (N-52): the camera closes in on the pair, the
@@ -176,6 +175,25 @@ class World implements WorldApi {
 
   private qualityPolicy: { tier: 'high' | 'low'; probing: boolean } | null = null
   private core: RendererCore | null = null
+  private plan = fullFarm
+
+  /** Only a new home changes the ground, fences and path network. Rebuild
+   * those together between jobs, keeping the renderer and its canvas. */
+  setFarmPlan(plan: FarmPlan): void {
+    this.plan = plan
+    const core = this.core
+    const host = core?.canvas.parentElement
+    if (!core || !host) return
+    const keeper = this.keeper?.position
+    const guide = this.guide?.position()
+    this.releaseFarm()
+    this.buildFarm(host, core)
+    if (keeper && this.keeper && isStandable(keeper, this.obstacles)) {
+      this.keeper.restorePosition(keeper)
+    }
+    if (guide) void this.guide?.walkToPoint(guide)
+    this.setOverlayActive(this.overlayActive)
+  }
   private farm: FarmScene | null = null
   private cameraRig: CameraRig | null = null
   private keeper: KeeperSystem | null = null
@@ -242,7 +260,11 @@ class World implements WorldApi {
     // it belongs on the low tier — or a household that chose Simple — never
     // renders a single heavyweight frame.
     if (this.qualityPolicy) core.setQualityPolicy(this.qualityPolicy.tier, this.qualityPolicy.probing)
-    const farm = buildFarmScene()
+    this.buildFarm(host, core)
+  }
+
+  private buildFarm(host: HTMLElement, core: RendererCore): void {
+    const farm = buildFarmScene(this.plan)
     this.pathSweep = new PathSweep(farm.scene)
     const cameraRig = new CameraRig()
     const emotes = new EmoteSystem()
@@ -251,19 +273,20 @@ class World implements WorldApi {
     // ONE live array, shared by reference with the keeper's steering: the
     // static circles up front, then a refreshed tail of placed-item circles
     // (refreshPlacedObstacles) — so the keeper walks round the child's bench.
-    const obstacles: ObstacleCircle[] = staticObstacles()
+    const obstacles: ObstacleCircle[] = staticObstacles(this.plan)
     this.obstacles = obstacles
     this.staticObstacleCount = obstacles.length
-    const keeper = new KeeperSystem(farm.scene, obstacles, this.keeperLook)
-    const guide = new GuideSystem(farm.scene, landmarks.guideSpawn)
-    const animals = new AnimalsSystem(farm.scene, emotes)
+    const keeper = new KeeperSystem(farm.scene, obstacles, this.keeperLook, this.plan)
+    const guide = new GuideSystem(farm.scene, landmarks.guideSpawn, this.plan)
+    const animals = new AnimalsSystem(farm.scene, emotes, this.plan)
     animals.soundHook = (p) => this.soundHook?.(p)
     // The same live list: whatever stands inside a pen is solid to its animals too (N-83).
     animals.setScenery(obstacles)
-    const brood = new ChickBrood()
+    const brood = new ChickBrood(this.plan.dz)
     brood.soundHook = (p) => this.soundHook?.(p)
     farm.scene.add(brood.mesh)
     const visitors = new VisitorsSystem(farm.scene, emotes)
+    visitors.onDrop = id => this.events.onLitterDrop?.(id)
     visitors.soundHook = (p) => this.soundHook?.(p)
     const coinTarget = new THREE.Vector3()
     farm.valueBoxCoinTarget.getWorldPosition(coinTarget)
@@ -352,6 +375,12 @@ class World implements WorldApi {
   }
 
   destroy(): void {
+    this.releaseFarm()
+    this.core?.dispose()
+    this.core = null
+  }
+
+  private releaseFarm(): void {
     this.radio?.dispose()
     this.radio = null
     this.petting?.close()
@@ -372,13 +401,11 @@ class World implements WorldApi {
     this.visitors?.dispose()
     this.emotes?.dispose()
     this.farm?.dispose()
-    this.core?.dispose()
     disposeMaterials()
     disposePartGeometries()
     disposeSculpts()
     this.tapMarker = null
     this.tapMarkerAge = Infinity
-    this.core = null
     this.farm = null
     this.cameraRig = null
     this.keeper = null
@@ -413,7 +440,7 @@ class World implements WorldApi {
       this.brood.setMother(this.animals.motherSettledAt())
       // While a job is open, every chick stands still to be counted.
       const k = this.keeper.position
-      const near = Math.hypot(k.x - brooderLayout.center.x, k.z - brooderLayout.center.z) < feel.brooder.peepRadiusM
+      const near = Math.hypot(k.x - this.plan.brooder.center.x, k.z - this.plan.brooder.center.z) < feel.brooder.peepRadiusM
       // Chicks make room for the keeper and for their mother on her feet; when
       // she settles they huddle under her, so then she is no one to avoid.
       const bodies: ObstacleCircle[] = [{ x: k.x, z: k.z, r: feel.movement.keeperRadiusM }]
@@ -431,6 +458,7 @@ class World implements WorldApi {
     this.farm.updatePenGates(dt, this.keeper.position)
     this.farm.followShadow(this.keeper.position)
     this.cameraRig.update(dt, this.keeper.worldPosition, this.reducedMotion)
+    if (this.sweeping) this.pathSweep?.holdPan(this.keeper)
     this.drawSweepTargets?.()
     if (this.nameTags) {
       const { w, h } = this.core?.viewport ?? { w: 1, h: 1 }
@@ -583,7 +611,7 @@ class World implements WorldApi {
     void this.keeper.walkToPoint(
       isStandable(wanted, this.obstacles)
         ? wanted
-        : standingSpotNear(this.keeper.position, wanted, 0.9, this.obstacles),
+        : standingSpotNear(this.keeper.position, wanted, 0.9, this.obstacles, 0.9, 0.3, this.plan.fenced),
     )
   }
 
@@ -665,7 +693,7 @@ class World implements WorldApi {
   }
 
   nearestResident(habitatId: string): string | null {
-    const habitat = habitatById.get(habitatId)
+    const habitat = this.plan.byId.get(habitatId)
     if (!habitat || !this.keeper || !this.animals) return null
     let nearest: string | null = null
     let best = Infinity
@@ -742,14 +770,6 @@ class World implements WorldApi {
     const mother = chicks.length > 0 ? motherHenOf(animalViews) : undefined
     this.animals.setMother(mother?.animalId ?? null)
     this.nameTags?.sync(animalViews)
-    for (const h of [...habitats, brooderLayout]) {
-      const ref = this.farm?.habitatRefs.get(h.habitatId)
-      if (!ref?.emptySign) continue
-      const occupied = allViews.some(a => a.speciesId === h.speciesId)
-      if (ref.hutch) ref.hutch.visible = occupied
-      if (occupied) ref.emptySign.removeFromParent()
-      else if (!ref.emptySign.parent) ref.gateAnchor.add(ref.emptySign)
-    }
     this.refreshPlacedObstacles()
     const canHold = animalViews.some(a => a.speciesId === 'guinea-pig')
     for (const [species, def] of Object.entries(holdingBenches)) {
@@ -758,7 +778,7 @@ class World implements WorldApi {
         this.interactables.register({id:def.id,object:bench,rangeM:worldFeel.interactionRangeM.habitat,anchorHeightM:1})
       } else this.interactables.unregister(def.id)
     }
-    this.visitors?.setPastures(animalViews.map(a => a.speciesId))
+    this.visitors?.setPastures(animalViews.map(a => a.speciesId), this.plan)
     this.interactables.unregisterByPrefix('animal:')
     for (const view of animalViews) {
       const object = this.animals.objectOf(view.animalId)
@@ -830,7 +850,7 @@ class World implements WorldApi {
     // Items change here, so the radio re-checks that its spot is still free.
     if (this.radio?.visible) this.radio.moveTo(this.radioSpot())
     if (this.radio) live.push(...this.radio.obstacles())
-    const guinea = habitatById.get('guinea-garden')
+    const guinea = this.plan.byId.get('guinea-garden')
     if (guinea && this.farm?.habitatRefs.get('guinea-garden')?.hutch?.visible) live.push(...hutchObstacles(guinea))
     this.animals?.setScenery(live)
   }
@@ -967,18 +987,18 @@ class World implements WorldApi {
     const t = feel.placement
     if (Math.abs(p.x) > GROUND_HALF - t.fenceMarginM) return false
     if (Math.abs(p.z) > GROUND_HALF - t.fenceMarginM) return false
-    const pens = this.expansionBuilt ? [...habitats, duckPondLayout] : habitats
+    const pens = this.plan.byId.values()
     for (const h of pens) {
       if (insideHabitat(h, p, -t.obstacleClearanceM)) return false
     }
-    for (const o of staticObstacles()) {
+    for (const o of staticObstacles(this.plan)) {
       if (Math.hypot(p.x - o.x, p.z - o.z) < o.r + t.obstacleClearanceM) return false
     }
     // The egg stall's place is kept for it, built or not.
     if (dist(p, landmarks.eggStall) < 0.7 + t.obstacleClearanceM) return false
     // So is the radio's home spot (N-84), shown or not.
     if (dist(p, feel.radio.at) < feel.radio.obstacleRadiusM + t.obstacleClearanceM) return false
-    for (const o of pathObstacles()) {
+    for (const o of pathObstacles(undefined, undefined, this.plan.paths)) {
       if (Math.hypot(p.x - o.x, p.z - o.z) < t.pathClearanceM) return false
     }
     for (const it of this.placedItems) {
@@ -1040,12 +1060,13 @@ class World implements WorldApi {
     }
   }
 
-  setPathLitter(visible: boolean, collected: readonly string[], toolsReady: boolean): void {
+  setPathLitter(litter: readonly import('./pathSweep').ScrapId[]): void {
     const path = this.pathSweep
-    if (!path || !this.interactables || this.sweeping) return
-    path.root.visible = visible
-    if (visible) {
-      path.restore(collected,toolsReady)
+    if (!path || !this.interactables) return
+    if (this.sweeping) return path.addLitter(litter)
+    path.root.visible = litter.length > 0
+    if (litter.length) {
+      path.showLitter(litter)
       if (!this.interactables.has('path-litter')) this.interactables.register({
         id:'path-litter', object:path.root, rangeM:2.2, anchorHeightM:.4,
       })
@@ -1057,7 +1078,8 @@ class World implements WorldApi {
     if (!path || !core || !rig || !path.root.visible) return null
     this.sweeping = true
     rig.focusOnGround(path.root.position, this.reducedMotion)
-    void this.keeper?.walkToPoint({x:path.root.position.x - .95, z:path.root.position.z - 1.05})
+    path.setToolsReady(true)
+    this.keeper?.setStance({pose:'crouch', at:path.stance(), yaw:0, lift:0})
     // The sweep controls own input, while the normal farm loop keeps visitors
     // walking and follows the camera as it moves in towards the litter.
     core.setOverlayActive(false)
@@ -1068,7 +1090,8 @@ class World implements WorldApi {
       close:() => {
         this.drawSweepTargets = null
         this.sweeping = false
-        this.keeper?.cancelWalk()
+        this.keeper?.setStance(null)
+        path.setToolsReady(false)
         rig.focusOnGround(null, this.reducedMotion)
         core.setOverlayActive(this.overlayActive)
       },
@@ -1139,7 +1162,7 @@ class World implements WorldApi {
     // range that they can always reach what they came for.
     const within = Math.min(range * 0.85, range - feel.movement.arriveRadius - 0.05)
     const stop = Math.min(dist(from, p), Math.max(0.6, within))
-    return this.keeper.walkToPoint(standingSpotNear(from, p, stop, this.obstacles, range))
+    return this.keeper.walkToPoint(standingSpotNear(from, p, stop, this.obstacles, range, 0.3, this.plan.fenced))
   }
 
   setRunning(running: boolean): void {
@@ -1177,8 +1200,6 @@ class World implements WorldApi {
     if (!this.farm || !this.interactables) return
     const gateAnchor = this.farm.setExpansionBuilt(this.expansionBuilt)
     if (this.expansionBuilt) {
-      // The tease is over: the plot interactable gives way to the pond pen.
-      this.interactables.unregister('expansion-plot')
       if (gateAnchor && !this.interactables.has('habitat:duck-pond')) {
         this.interactables.register({
           id: 'habitat:duck-pond',
@@ -1202,6 +1223,7 @@ class World implements WorldApi {
       () => {
         if (this.muckScene === scene) this.muckScene = null
       },
+      this.plan.byId,
     )
     this.muckScene = scene
     return scene

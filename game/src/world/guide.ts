@@ -12,6 +12,7 @@
  * rig's own motion does the walking, waving and looking about.
  */
 
+import { fullFarm } from './layout'
 import * as THREE from 'three'
 import { feel } from '@tuning/index'
 import { buildGuide, type VisitorRig } from './models/characters'
@@ -40,10 +41,10 @@ export class GuideSystem {
   private desiredFacing = 0
   private gestureTimer = 0
 
-  constructor(scene: THREE.Scene, spawn: Pt) {
+  constructor(scene: THREE.Scene, spawn: Pt, private readonly plan = fullFarm) {
     this.rig = buildGuide()
     this.group = this.rig.root
-    this.obstacles = staticObstacles()
+    this.obstacles = staticObstacles(plan)
     this.pos = { ...spawn }
     this.group.position.set(spawn.x, FEET_Y, spawn.z)
     scene.add(this.group)
@@ -68,7 +69,7 @@ export class GuideSystem {
    */
   walkToPoint(target: Pt): Promise<boolean> {
     this.settleArrival(false) // supersede any in-flight walk — never leave a hanging promise
-    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF))
+    this.waypoints = routeTo(this.pos, clampToGround(target, GROUND_HALF), this.plan)
     this.stuckSeconds = 0
     return new Promise((resolve) => {
       this.resolveArrival = resolve

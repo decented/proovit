@@ -964,6 +964,8 @@ export const feel = {
    * maths accuracy, and the basket ceiling is what stops it being farmable.
    */
   produce: {
+    milk: { species: 'goat', habitat: 'goat-pen', units: 2, interval: 1, priceMinor: 10 },
+    wool: { species: 'sheep', habitat: 'sheep-meadow', units: 2, interval: 3, priceMinor: 20 },
     /** Round prices the stall pays per egg — one is picked per day, by seed. */
     eggPricesMinor: [5, 10, 20] as const,
     /** Basket ceiling: keeps the sale's multiplication inside a child's range. */

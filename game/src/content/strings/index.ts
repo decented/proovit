@@ -82,7 +82,7 @@ function entryFor(key: string, slots?: Record<string, string | number>): StringC
  * never touched.
  */
 const COUNT_NOUNS = [
-  'scoop', 'bag', 'day', 'egg', 'bundle', 'bucket', 'handful', 'nest', 'tray', 'carrot', 'coin', 'piece', 'poo',
+  'bottle', 'ball', 'scoop', 'bag', 'day', 'egg', 'bundle', 'bucket', 'handful', 'nest', 'tray', 'carrot', 'coin', 'piece', 'poo',
   'cup', 'crate', 'stack', 'hole', 'jug', 'group', 'trip', 'pail', 'stall', 'row', 'week', 'order', 'post', 'stone',
   'pace', 'block', 'chick', 'armful', 'basket', 'barrow', 'bowl', 'bin', 'pen', 'trough', 'visitor', 'minute', 'hop', 'jump',
   'stride', 'pair', 'one', 'star', 'lot', 'count', 'goat', 'rabbit', 'chicken', 'duck', 'hen', 'animal', 'box', 'bunch',

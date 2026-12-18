@@ -6,7 +6,7 @@ This licence applies to the following material in this repository:
 
   - art and images: the sculpted model data in game/src/world/sculpt/data/,
     the pictures in game/src/**/art/, game/public/icons/, game/docs/art-review/
-    and site/assets/shots/;
+    and the images in site/assets/ and site/assets/shots/;
   - writing: everything in research/, everything in site/ (the page text), and
     the documents in game/docs/.
 

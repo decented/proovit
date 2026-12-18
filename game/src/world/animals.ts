@@ -14,12 +14,10 @@ import { feel } from '@tuning/index'
 import { relaxCrowd, type CrowdMember } from './crowd'
 import { EmoteSystem, type EmoteKind } from './emotes'
 import {
-  brooderLayout,
   clampToHabitat,
   propsInside,
-  habitatBySpecies,
+  fullFarm,
   henHatch,
-  underLamp,
   fenceObstacles,
   feedingPlace,
   type HabitatLayout,
@@ -135,7 +133,7 @@ export class AnimalActor {
    */
   private readonly phaseOffset: number
 
-  constructor(view: AnimalView, habitat: HabitatLayout, index: number) {
+  constructor(view: AnimalView, habitat: HabitatLayout, index: number, private readonly plan = fullFarm) {
     this.view = view
     this.habitat = habitat
     this.area = habitat
@@ -185,21 +183,21 @@ export class AnimalActor {
 
   /** In the brooder just now, settled over the chicks: where she sits. */
   settledAt(): Pt | null {
-    return this.area === brooderLayout && this.visits && this.visits.settled > 0 && this.route.length === 0 ? { ...this.pos } : null
+    return this.area === this.plan.brooder && this.visits && this.visits.settled > 0 && this.route.length === 0 ? { ...this.pos } : null
   }
 
   /** Back through the hatch to her own pen, if she is out in the brooder. */
   private comeHome(): void {
     if (this.area === this.habitat) return
     if (this.visits) this.visits.settled = 0
-    this.route = [henHatch.brooderSide, henHatch.at, henHatch.coopSide]
+    this.route = [this.plan.hatch.brooderSide, this.plan.hatch.at, this.plan.hatch.coopSide]
     this.area = this.habitat
     this.wanderTarget = null
   }
 
   private goToBrooder(): void {
-    this.route = [henHatch.coopSide, henHatch.at, henHatch.brooderSide]
-    this.area = brooderLayout
+    this.route = [this.plan.hatch.coopSide, this.plan.hatch.at, this.plan.hatch.brooderSide]
+    this.area = this.plan.brooder
     this.wanderTarget = null
     this.mode = 'wander'
   }
@@ -406,7 +404,7 @@ export class AnimalActor {
           const settle = !home && this.visits !== null && this.visits.settled === 0 && this.rng.next() < feel.brooder.motherSettleShare
           const area = this.area
           this.wanderTarget = settle
-            ? { x: underLamp.x - 0.15, z: underLamp.z + 0.25 }
+            ? { x: this.plan.lamp.x - 0.15, z: this.plan.lamp.z + 0.25 }
             : clampToHabitat(area, spot
             ? { x: spot.x + (this.rng.next() * 2 - 1) * 0.9, z: spot.z + (this.rng.next() * 2 - 1) * 0.9 }
             : {
@@ -531,8 +529,8 @@ export class AnimalActor {
       }
     }
     // Up and over the sill on the ramps.
-    const off = Math.abs(this.pos.x - henHatch.at.x)
-    const onRamp = Math.abs(this.pos.z - henHatch.at.z) < 0.4 && off < HATCH_RAMP
+    const off = Math.abs(this.pos.x - this.plan.hatch.at.x)
+    const onRamp = Math.abs(this.pos.z - this.plan.hatch.at.z) < 0.4 && off < HATCH_RAMP
     this.rootY = onRamp && this.route.length > 0 ? HATCH_SILL * (1 - off / HATCH_RAMP) : 0
     this.rig.root.position.set(this.pos.x, this.rootY, this.pos.z)
     this.rig.root.rotation.y = this.yaw
@@ -633,6 +631,7 @@ export class AnimalsSystem {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly emotes: EmoteSystem,
+    private readonly plan = fullFarm,
   ) {}
 
   setAnimals(views: readonly AnimalView[]): void {
@@ -648,9 +647,9 @@ export class AnimalsSystem {
         if (view.mood === 'cheerful' && (before === 'mopey' || before === 'perking')) existing.queueJoy()
         existing.view = view
       } else {
-        const habitat = habitatBySpecies.get(view.speciesId)
+        const habitat = this.plan.bySpecies.get(view.speciesId)
         if (!habitat) continue // unknown species with no habitat: skip gracefully
-        const actor = new AnimalActor(view, habitat, index)
+        const actor = new AnimalActor(view, habitat, index, this.plan)
         this.actors.set(view.animalId, actor)
         this.scene.add(actor.rig.root)
       }
@@ -698,7 +697,7 @@ export class AnimalsSystem {
   /** The mother hen while she is in the brooder (settled or not), for the chicks to make room. */
   motherInBrooder(): { at: Pt; r: number; settled: boolean } | null {
     for (const a of this.actors.values()) {
-      if (a.isMother && a.area === brooderLayout && a.inCrowd) return { at: a.pos, r: a.bodyRadius, settled: a.settledAt() !== null }
+      if (a.isMother && a.area === this.plan.brooder && a.inCrowd) return { at: a.pos, r: a.bodyRadius, settled: a.settledAt() !== null }
     }
     return null
   }
@@ -811,7 +810,7 @@ export class AnimalsSystem {
         scenery: goal ? withoutEnclosing(goal, solid, actor.sceneryRadius) : solid,
         yieldsToKeeper: !actor.beingPetted,
         // The duck's petting spot is on the bank, outside its pen.
-        bounds: actor.beingPetted ? (p) => p : (p) => clampToHabitat(area, p, area === brooderLayout ? 0.3 : 0.35),
+        bounds: actor.beingPetted ? (p) => p : (p) => clampToHabitat(area, p, area === this.plan.brooder ? 0.3 : 0.35),
       }
       const list = byArea.get(area) ?? []
       list.push({ actor, member })

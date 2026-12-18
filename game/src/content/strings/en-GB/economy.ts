@@ -8,6 +8,17 @@ import type { StringCatalogue } from '../index';
  * open to a voice review.
  */
 export const economy: StringCatalogue = {
+  'goods.milk': { text: 'Bottle goat milk', iconId: 'goat' },
+  'goods.wool': { text: 'Roll the wool', iconId: 'sheep' },
+  'goods.pack.milk': { text: 'Fill a bottle', iconId: 'water-drop' },
+  'goods.pack.wool': { text: 'Roll a ball', iconId: 'sheep' },
+  'goods.hint.milk': { text: 'Each goat has given enough milk for two bottles. The stall pays {price} a bottle.' },
+  'goods.hint.wool': { text: 'Roll two balls of wool from each fleece. The stall pays {price} a ball.' },
+  'goods.progress': { text: '{count} of {total} packed' },
+  'goods.sell': { text: 'Sell at the farm stall', iconId: 'coin' },
+  'goods.sold': { text: 'The stall paid {amount} into your farm wallet.', iconId: 'coin' },
+  'tasks.stall.milk.total': { text: 'The stall pays {price} for each bottle of milk. How much for {count} bottles?', iconId: 'goat' },
+  'tasks.stall.wool.total': { text: 'The stall pays {price} per ball of wool. How much for {count} balls?', iconId: 'sheep' },
   // --- Wallet & value box ----------------------------------------------
   'economy.wallet.label': { text: 'Wallet', iconId: 'coin' },
   'economy.valuebox.label': { text: 'Value box', iconId: 'box' },

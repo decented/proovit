@@ -11,6 +11,8 @@ interface CareBoardDeps {
   audio: AudioPromptService;
   firstMorning?: boolean;
   hutch?: { ready: boolean; open(): void };
+  packing?: { key: StringKey; open(): void }[];
+  sweep?: { done: boolean; open(): void };
   onAnimalHomes?: () => void;
   onChoose(choreId: ChoreId, habitat: string): void;
   project?: { key: StringKey; open: () => void };
@@ -104,6 +106,9 @@ export function createCareBoard(deps: CareBoardDeps) {
     },
   });
   body.append(invite);
+  if (deps.sweep) body.append(deps.sweep.done
+    ? iconLabel({ key: 'sweep.done', audio: deps.audio, tag: 'p' })
+    : button({ key: 'session.optional.tidy', kind: 'primary', audio: deps.audio, onPress: deps.sweep.open }));
   if (deps.hutch) {
     if (deps.hutch.ready) body.append(button({ key: 'hutch.visit', audio: deps.audio, onPress: deps.hutch.open }));
     else body.append(iconLabel({ key: 'hutch.promise', audio: deps.audio, tag: 'p' }));
@@ -121,14 +126,15 @@ export function createCareBoard(deps: CareBoardDeps) {
       void deps.audio.speak('gates.reminder.body');
     }
   }
+  for (const job of deps.packing ?? []) actions.append(button({key: job.key, audio: deps.audio, onPress: job.open}));
   if (deps.project) actions.append(button({key:deps.project.key, audio:deps.audio, onPress:deps.project.open}));
   actions.append(finish);
   return {
     el: root,
     update(chores: readonly ChoreState[]) {
-      const done = chores.filter(c => c.status === 'done').length;
-      progress.textContent = t('care.board.progress', { done, total: chores.length });
-      const message = deps.gate ? 'chore.board.alldone' : deps.firstMorning ? 'care.board.firstMorning' : 'care.board.chooseCell';
+      const done = chores.filter(c => c.status === 'done').length + (deps.sweep?.done ? 1 : 0);
+      progress.textContent = t('care.board.progress', { done, total: chores.length + (deps.sweep ? 1 : 0) });
+      const message = deps.sweep && !deps.sweep.done ? 'sweep.morning' : deps.gate ? 'chore.board.alldone' : deps.firstMorning ? 'care.board.firstMorning' : 'care.board.chooseCell';
       invite.replaceChildren(iconLabel({ key: message, audio: deps.audio }));
       wrap.replaceChildren(jobsTable(chores, deps));
     },

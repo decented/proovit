@@ -11,8 +11,9 @@ import { describe, expect, it } from 'vitest';
 import type { GameDayState, TaskIntent, WorldSave } from '@core/types';
 import type { WorldSnapshot } from '@core/ports';
 import { feel } from '@tuning/index';
+import { createSessionDirector, buildChores } from '@core/session/director';
 import {
-  applyEggCollection,
+  applyEggCollection, batchFor, packOne, sellBatch,
   basketCount,
   basketValueMinor,
   eggPriceMinorFor,
@@ -20,7 +21,7 @@ import {
   emptyBasket,
   EGG_ITEM_KIND,
 } from '@core/economy/produce';
-import { buildEggSaleTemplate, buildEggSaleTask } from '@core/economy/produceTask';
+import { buildProduceSaleTemplate, buildProduceSaleTask } from '@core/economy/produceTask';
 import { animalRegistry, chickenDef, starterSpecies } from '@content/animals';
 import { gbp } from '@content/currencies';
 import { createWallet } from '@core/economy/wallet';
@@ -164,7 +165,7 @@ describe("the stall's price board", () => {
 
 describe('the sale task', () => {
   it('is pinned to the real basket and the real price', () => {
-    const template = buildEggSaleTemplate(13, 10, 4);
+    const template = buildProduceSaleTemplate(13, 10, 4);
     expect(template).not.toBeNull();
     const eggs = template!.variables.find((v) => v.name === 'eggs')!;
     const price = template!.variables.find((v) => v.name === 'price')!;
@@ -177,12 +178,12 @@ describe('the sale task', () => {
   });
 
   it('declines to make a multiplication out of one egg', () => {
-    expect(buildEggSaleTemplate(1, 10, 4)).toBeNull();
-    expect(buildEggSaleTemplate(0, 10, 4)).toBeNull();
-    expect(buildEggSaleTemplate(12, 0, 4)).toBeNull();
+    expect(buildProduceSaleTemplate(1, 10, 4)).toBeNull();
+    expect(buildProduceSaleTemplate(0, 10, 4)).toBeNull();
+    expect(buildProduceSaleTemplate(12, 0, 4)).toBeNull();
   });
 
-  it('builds an instance whose answer IS the money that lands in the wallet', () => {
+  it.each(['eggs', 'milk', 'wool'] as const)('uses the wallet amount for the %s sale', kind => {
     const atomId = 'mult.concept.repeated-addition';
     const intent: TaskIntent = {
       cueItemId: `${atomId}#story`,
@@ -207,8 +208,8 @@ describe('the sale task', () => {
       currencyCode: 'GBP',
       locationId: null,
     };
-    const instance = buildEggSaleTask({
-      eggs: 12,
+    const instance = buildProduceSaleTask({
+      quantity: 12, kind,
       priceMinor: 10,
       dayNumber: 4,
       intent,
@@ -219,6 +220,32 @@ describe('the sale task', () => {
     });
     expect(instance).not.toBeNull();
     expect(instance!.canonicalAnswer).toBe(basketValueMinor(12, 10));
-    expect(instance!.promptTextKey).toBe('tasks.stall.eggs.total');
+    expect(instance!.promptTextKey).toBe(`tasks.stall.${kind}.total`);
+  });
+});
+
+describe('produce from the pens', () => {
+  it.each(['milk', 'wool'] as const)('packs %s after care and sells each batch just once', kind => {
+    const recipe = feel.produce[kind];
+    const save = makeSave();
+    save.animals = [{ ...save.animals[0]!, speciesId: recipe.species }];
+    const morning = createSessionDirector().startDay(save.profileId);
+    morning.chores = buildChores(1, [recipe.habitat]);
+    expect(batchFor(save, morning, kind)).toBeUndefined();
+    for (const c of morning.chores) c.status = 'done';
+    expect(batchFor({ ...save, animals: [] }, morning, kind)).toBeUndefined();
+    const partial = packOne(save, morning, kind);
+    expect(sellBatch(partial, kind)).toBe(partial);
+    const later = { ...morning, dayNumber: 2 };
+    const loaded = JSON.parse(JSON.stringify(partial));
+    expect(batchFor(loaded, later, kind)).toEqual({ packed: 1, quantity: 2, day: 1 });
+    const packed = packOne(loaded, later, kind);
+    expect(packOne(packed, later, kind)).toBe(packed);
+    const sold = sellBatch(packed, kind);
+    expect(sold.wallet.balanceMinor).toBe(kind === 'milk' ? 20 : 40);
+    expect(sellBatch(sold, kind)).toBe(sold);
+    const next = kind === 'milk' ? 2 : 4;
+    expect(batchFor(sold, { ...morning, dayNumber: next - 1 }, kind)).toBeUndefined();
+    expect(batchFor(sold, { ...morning, dayNumber: next }, kind)?.packed).toBe(0);
   });
 });

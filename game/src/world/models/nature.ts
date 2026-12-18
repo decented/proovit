@@ -10,16 +10,14 @@ import { createRng } from '@core/rng'
 import { feel } from '@tuning/index'
 import {
   decorationSlots,
-  duckPondLayout,
+  fullFarm,
   FEET_Y,
   GROUND_HALF,
-  habitats,
   insideHabitat,
   landmarks,
   outwardGatePoint,
   PATH_WIDTH,
   pathObstacles,
-  pathPolylines,
   treePositions,
   type Pt,
 } from '../layout'
@@ -49,10 +47,10 @@ const model = (data: unknown): SculptData => data as SculptData
 // ---------------------------------------------------------------------------
 
 /** The park's floor: flat, because everyone walks at y = 0. The paint gives it life. */
-export function buildGround(half: number): THREE.Mesh {
+export function buildGround(half: number, plan = fullFarm): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(half * 2, half * 2)
   geo.rotateX(-Math.PI / 2)
-  const mesh = new THREE.Mesh(geo, groundMaterial())
+  const mesh = new THREE.Mesh(geo, groundMaterial(plan))
   mesh.receiveShadow = true
   mesh.name = 'ground'
   return mesh
@@ -67,11 +65,11 @@ export function buildPath(polyline: readonly Pt[], width = PATH_WIDTH): THREE.Me
 }
 
 /** Every path in the park as one mesh. */
-export function buildPaths(polylines: readonly (readonly Pt[])[]): THREE.Mesh {
-  return pathMesh(polylines, PATH_WIDTH)
+export function buildPaths(polylines: readonly (readonly Pt[])[], plan = fullFarm): THREE.Mesh {
+  return pathMesh(polylines, PATH_WIDTH, plan)
 }
 
-function pathMesh(polylines: readonly (readonly Pt[])[], width: number): THREE.Mesh {
+function pathMesh(polylines: readonly (readonly Pt[])[], width: number, plan = fullFarm): THREE.Mesh {
   const corners: number[] = []
   const index: number[] = []
   for (const line of polylines) {
@@ -99,7 +97,7 @@ function pathMesh(polylines: readonly (readonly Pt[])[], width: number): THREE.M
   geo.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3))
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3))
   geo.setIndex(index)
-  const mesh = new THREE.Mesh(geo, groundMaterial())
+  const mesh = new THREE.Mesh(geo, groundMaterial(plan))
   mesh.receiveShadow = true
   mesh.name = 'path'
   return mesh
@@ -308,28 +306,30 @@ const VERGE = GROUND_HALF - 0.7
 
 interface Spot { kind: Plant; x: number; z: number; turn: number; size: number }
 
-/** Clear of every path, pen, building, sign, seat and place to set something down. */
-function open(x: number, z: number, margin: number): boolean {
-  if (Math.max(Math.abs(x), Math.abs(z)) > VERGE) return false
-  if ([...habitats, duckPondLayout].some((h) => insideHabitat(h, { x, z }, -margin - 0.35))) return false
-  return clearings.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + margin)
-}
+function growMeadow(plan = fullFarm): Spot[] {
+  const { paths: pathPolylines, fenced: habitats } = plan
+  /** Clear of every path, pen, building, sign, seat and place to set something down. */
+  function open(x: number, z: number, margin: number): boolean {
+    if (Math.max(Math.abs(x), Math.abs(z)) > VERGE) return false
+    if ([...plan.byId.values()].some((h) => insideHabitat(h, { x, z }, -margin - 0.35))) return false
+    return clearings.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + margin)
+  }
 
-const clearings = [
-  ...pathObstacles(),
-  ...habitats.map((h) => ({ ...outwardGatePoint(h, 0.6), r: 1.5 })),
-  { ...landmarks.barn, r: 4 },
-  { ...landmarks.office, r: 3.4 },
-  { x: landmarks.office.x - 3, z: landmarks.office.z, r: 1.8 },
-  { ...landmarks.valueBox, r: 1.1 },
-  { ...landmarks.gate, r: 2.6 },
-  { ...landmarks.guideHome, r: 0.9 },
-  { ...landmarks.guideSpawn, r: 0.9 },
-  { ...landmarks.expansionPlot, r: landmarks.expansionPlotRadius },
-  ...Object.values(decorationSlots).map((p) => ({ ...p, r: 1.1 })),
-]
+  const clearings = [
+    ...pathObstacles(.8, PATH_WIDTH / 2, plan.paths),
+    ...habitats.map((h) => ({ ...outwardGatePoint(h, 0.6), r: 1.5 })),
+    { ...landmarks.barn, r: 4 },
+    { ...landmarks.office, r: 3.4 },
+    { x: landmarks.office.x - 3, z: landmarks.office.z, r: 1.8 },
+    { ...landmarks.valueBox, r: 1.1 },
+    { ...landmarks.gate, r: 2.6 },
+    { ...landmarks.guideHome, r: 0.9 },
+    { ...landmarks.guideSpawn, r: 0.9 },
+    ...(plan.pond ? [{ ...plan.pond.center, r: landmarks.expansionPlotRadius }] : []),
+    ...Object.values(decorationSlots).map((p) => ({ ...p, r: 1.1 })),
+  ]
 
-function growMeadow(): Spot[] {
+
   const rng = createRng('meadow', 'flowers')
   const spots: Spot[] = []
   const between = (a: number, b: number): number => a + (b - a) * rng.next()
@@ -390,9 +390,9 @@ function growMeadow(): Spot[] {
  * Everything small that grows or lies about, as one mesh. `share` keeps that
  * much of it, thinned evenly.
  */
-export function buildMeadowLife(share: number): THREE.Mesh {
+export function buildMeadowLife(share: number, plan = fullFarm): THREE.Mesh {
   let keep = 0
-  const spots = growMeadow().filter(() => {
+  const spots = growMeadow(plan).filter(() => {
     keep += share
     if (keep < 1) return false
     keep -= 1

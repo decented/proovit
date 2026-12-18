@@ -1,3 +1,6 @@
+import type { KeeperSystem } from './keeper'
+import { reach } from './reach'
+import { feel } from '@tuning/index'
 import * as THREE from 'three'
 import { grp } from './models/parts'
 import { FEET_Y, type Pt } from './layout'
@@ -64,10 +67,37 @@ export class PathSweep {
     this.root.updateMatrixWorld(true)
   }
 
+  /** In free play, only fallen litter is visible. */
+  showLitter(ids: readonly ScrapId[]) {
+    this.restore([], false)
+    for (const [id, piece] of this.pieces) piece.visible = ids.includes(id)
+  }
+
+  // Keep the brush, pan and partially moved pieces where the keeper left them.
+  addLitter(ids: readonly ScrapId[]) {
+    for (const id of ids) this.pieces.get(id)!.visible = true
+  }
+
+  slidePan(z: number) {
+    this.pan.position.z = THREE.MathUtils.clamp(z, -.53, .53)
+    for (const id of this.panIds) this.collect(id)
+  }
+
+  stance(): Pt {
+    return { x: this.pan.position.z - .19, z: this.root.position.z - this.pan.position.x - .79 }
+  }
+
+  holdPan(keeper: KeeperSystem) {
+    keeper.moveStance(this.stance())
+    const grip = this.pan.localToWorld(this.point.set(.56, .18, 0))
+    reach(keeper.rig, 1, grip, feel.petting.armStretchMax)
+  }
+
   restBrush() { this.brush.rotation.y = 0; this.placeBrush({x:-1.05,z:.63}) }
   placeBrush(p: Pt) { this.brush.position.set(p.x,0,p.z) }
 
   setToolsReady(ready: boolean) {
+    this.pan.visible = this.brush.visible = ready
     this.pan.position.z = ready ? panPoint.z : -.60
     if (ready) this.restBrush()
     else this.brush.position.set(panPoint.x-.01,.06,-.60)
@@ -85,7 +115,7 @@ export class PathSweep {
   private collect(id: ScrapId) {
     this.panIds.add(id)
     const index = scrapIds.indexOf(id)
-    this.pieces.get(id)!.position.set(panPoint.x + (index===1 ? .1 : -.08),.035,panPoint.z+(index-1)*.175)
+    this.pieces.get(id)!.position.set(panPoint.x + (index===1 ? .1 : -.08),.035,this.pan.position.z+(index-1)*.175)
   }
 
   position(id: ScrapId | 'pan'): Pt {
@@ -103,10 +133,10 @@ export class PathSweep {
       const x=from.x+dx*i/steps, z=from.z+dz*i/steps
       for (const [id, mesh] of this.pieces) {
         const p = mesh.position
-        if (this.panIds.has(id) || Math.abs(p.x-x)>.155 || Math.abs(p.z-z)>.22) continue
+        if (!mesh.visible || this.panIds.has(id) || Math.abs(p.x-x)>.155 || Math.abs(p.z-z)>.22) continue
         p.x = THREE.MathUtils.clamp(p.x+dx/steps,-1.31,1.29)
         p.z = THREE.MathUtils.clamp(p.z+dz/steps,-.68,.68)
-        if (Math.abs(p.x-panPoint.x)<.28 && Math.abs(p.z-panPoint.z)<.29) {
+        if (Math.abs(p.x-panPoint.x)<.28 && Math.abs(p.z-this.pan.position.z)<.29) {
           this.collect(id)
           collected.push(id)
         }

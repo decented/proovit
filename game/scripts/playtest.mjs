@@ -151,7 +151,7 @@ async function playFocus(context, origin, focus) {
     });
     assert.ok(visibleAtEntry, 'Question and answer controls should be on screen when the job opens');
   }
-  assert.equal(first.intent.atomId, bonds ? 'bonds.to10.1plus9' : 'mult.fact.2x9');
+  assert.equal(first.intent.atomId, bonds ? 'bonds.to10.1plus9' : 'mult.fact.9x10');
   assert.ok(first.intent.selectionReasonCodes.includes(bonds ? 'BOND_PRACTICE' : 'TABLE_PRACTICE'));
   if (bonds) {
     await answer(first.taskInstance,1);
@@ -180,7 +180,7 @@ async function playFocus(context, origin, focus) {
     await answer(ordinary.taskInstance);
     await button('Save and finish for now').waitFor();
     const inverse = await startJob();
-    assert.equal(inverse.taskInstance.canonicalExpression, '27 / 9');
+    assert.equal(inverse.taskInstance.canonicalExpression, '45 / 9');
     assert.ok(inverse.intent.selectionReasonCodes.includes('TABLE_PRACTICE'));
     await click('Not today');
     await waitForWorld(page, w => w.dayState.restTablePractice);
@@ -195,12 +195,12 @@ async function playFocus(context, origin, focus) {
   assert.equal(await table.inputValue(), focus);
   const report = page.getByRole('table',{name:bonds ? 'Number bonds to 10' : 'Practice with the 9 times table'});
   const evidence = report.getByRole(bonds ? 'row' : 'cell').filter({
-    has:page.getByText(bonds ? '1 + 9' : '2 × 9',{exact:true}),
+    has:page.getByText(bonds ? '1 + 9' : '10 × 9',{exact:true}),
   });
   const map = page.locator('article').filter({has:report});
   const reference = map.getByRole('link',{name:bonds ? 'DfE Year 1 · addition and subtraction' : 'DfE Year 4 · multiplication and division'});
   assert.ok((await reference.getAttribute('href')).includes('gov.uk/government/publications/'));
-  assert.match(await evidence.innerText(), bonds ? /with in-game help/ : /Answered 18 on the first try/);
+  assert.match(await evidence.innerText(), bonds ? /with in-game help/ : /Answered 90 on the first try/);
   await click(bonds ? 'Clear number bond practice' : 'Clear table practice');
   await page.getByRole('status').filter({hasText:'Rowan follows the farm'}).waitFor();
   if (!bonds && process.argv.includes('--stall')) {
@@ -269,20 +269,21 @@ async function playFocus(context, origin, focus) {
     await click('Today’s jobs');
     const groupJob = await startJob('Finch');
     assert.ok(groupJob.intent.selectionReasonCodes.includes('GROUP_FOCUS'));
-    assert.equal(groupJob.intent.atomId, 'mult.fact.2x11');
+    assert.equal(groupJob.intent.atomId, 'mult.fact.10x11');
     const groupTask = groupJob.taskInstance;
     await answer(groupTask, 1);
     assert.ok(!(await form.getByRole('button',{name:'Hear the clue'}).isVisible()));
-    await answer(groupTask, 13 - groupTask.canonicalAnswer);
+    const addedFactors = 10 + 11;
+    await answer(groupTask, addedFactors - groupTask.canonicalAnswer);
     const clue = form.locator('.mg-retry-clue');
     await clue.getByText(/Where do you finish/).waitFor();
     const pieces = await clue.locator('.mg-clue-group i').count();
-    assert.ok(pieces === 2 || pieces === 11);
+    assert.ok(pieces === 10 || pieces === 11);
     await clue.getByRole('button',{name:'Hear the clue'}).press('Enter');
     await form.locator('input').fill('3');
     await waitForWorld(page, w => {
       const progress = w.dayState.resumePoint?.answerProgress;
-      return progress?.draft === '3' && progress.retryClueAnswer === 13 && progress.misses === 2;
+      return progress?.draft === '3' && progress.retryClueAnswer === addedFactors && progress.misses === 2;
     }, 'Finch');
     await page.reload();
     await page.getByRole('button',{name:/Finch.*farm/,pressed:true}).waitFor();
@@ -297,7 +298,7 @@ async function playFocus(context, origin, focus) {
     await group.click();
     const note = page.locator('article').filter({has:page.getByRole('heading',{name:'Group practice note'})});
     await note.waitFor();
-    assert.match(await note.getByRole('listitem').filter({hasText:'Finch'}).innerText(), /Reached 22 with in-game help/);
+    assert.match(await note.getByRole('listitem').filter({hasText:'Finch'}).innerText(), /Reached 110 with in-game help/);
     assert.match(await note.getByRole('listitem').filter({hasText:'Rook'}).innerText(), /No readable completed job/);
     assert.ok(!(await note.innerText()).includes('Rowan'));
     console.log('Passed assigned group table, keeper selection and individual observations');

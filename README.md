@@ -57,13 +57,14 @@ things out loud" in Settings avoids this.
 
 | What | Licence |
 |---|---|
-| Code (`game/src`, `game/scripts`, the scripts in `game/art`, `site/assets/site.css`) | MIT, see [`LICENSE`](LICENSE) (and [`game/LICENSE`](game/LICENSE)) |
+| Code (`game/src`, `game/scripts`, the scripts in `game/art`, the styles and JavaScript in `site/assets/`) | MIT, see [`LICENSE`](LICENSE) (and [`game/LICENSE`](game/LICENSE)) |
+| Website fonts (Fredoka and Nunito) | SIL Open Font License, see [font licences](site/assets/fonts/) |
 | Art and images (the sculpted models, icons, screenshots and hero images) | CC BY 4.0, see [`LICENSE-CONTENT`](LICENSE-CONTENT) |
 | Writing (`research/`, the text of `site/`, `game/docs/`) | CC BY 4.0, see [`LICENSE-CONTENT`](LICENSE-CONTENT) |
 | Everything else (tests, build and config files, HTML entry points, the service worker) | MIT, see [`LICENSE`](LICENSE) |
 
-All the art is generated from the scripts in `game/art`; no outside artwork
-is used. The AI transport code is ported from
+The game models and website meadow are generated with scripts in
+`game/art`. The website’s barn mark and icons are original SVG drawings. The AI transport code is ported from
 [decented/fathom](https://github.com/decented/fathom), which is MIT.
 
 ## Contributing and security

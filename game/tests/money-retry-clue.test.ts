@@ -13,7 +13,7 @@ import type { WorldSnapshot } from '@core/ports';
 import type { MinigameHost } from '@ui/minigames/contract';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
 import type { AuthoredTemplate } from '@core/generator/authoring';
-import { buildEggSaleTask } from '@core/economy/produceTask';
+import { buildProduceSaleTask } from '@core/economy/produceTask';
 import { buildSettlement } from '@core/economy/settlement';
 import { buildSettlementSlotTask } from '@core/economy/settlementTask';
 import { animalRegistry } from '@content/animals';
@@ -93,8 +93,8 @@ describe('the clue after two misses on a job answered in pounds', () => {
   it('a tray of pound coins and the egg basket get the group-and-add clue', () => {
     const tray = build('money-tray-total', { denomValue: 200, coinCount: 3, total: 600 });
     expect(clueShown(tray)).toContain(GROUP_AND_ADD);
-    const basket = buildEggSaleTask({
-      eggs: 6, priceMinor: 30, dayNumber: 4, intent: { ...intent('mult.fact.6x3'), purpose: 'wholesaler' }, world,
+    const basket = buildProduceSaleTask({
+      quantity: 6, priceMinor: 30, dayNumber: 4, intent: { ...intent('mult.fact.6x3'), purpose: 'wholesaler' }, world,
       currencies: currencyRegistry, resolveString, generatorBuild: 'test',
     })!;
     const text = clueShown(basket);

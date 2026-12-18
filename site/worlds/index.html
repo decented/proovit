@@ -6,30 +6,34 @@
 <title>The six worlds — Little Acres &amp; what comes next</title>
 <meta name="description" content="Little Acres is the first of six planned worlds sharing one adaptive maths engine: Starbase, Dragon Academy, Railway Island, Dinosaur Expedition and Monster Hotel are coming.">
 <link rel="stylesheet" href="../assets/site.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+<link rel="icon" href="../assets/barn.svg">
+<link rel="stylesheet" href="../assets/fonts.css">
+<script defer src="../assets/menu.js"></script>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="../index.html">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
-      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
-    </a>
-    <a class="nav-link" href="../guide/">User guide</a>
-    <a class="nav-link" href="../parents/">Parents</a>
-    <a class="nav-link" href="../home-education/">Home education</a>
-    <a class="nav-link" href="../schools/">Schools</a>
-    <a class="nav-link" href="./" aria-current="page">Worlds</a>
-    <a class="nav-link" href="../safety/">Safety &amp; privacy</a>
-    <a class="btn btn-primary btn-small" href="../play/">Play free</a>
+    <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
+    <div class="nav-links" id="links">
+      <a class="nav-link" href="../guide/">User guide</a>
+      <a class="nav-link" href="../parents/">Parents</a>
+      <a class="nav-link" href="../home-education/">Home education</a>
+      <a class="nav-link" href="../schools/">Schools</a>
+      <a class="nav-link" href="../worlds/" aria-current="page">Worlds</a>
+      <a class="nav-link" href="../safety/">Safety &amp; privacy</a>
+    </div>
+    <a class="btn btn-primary btn-small play" href="../play/">Play free</a>
   </div>
 </nav>
 
 <header class="page-hero">
   <div class="wrap">
     <p class="eyebrow">The plan</p>
-    <h1>One learning engine. Six different games.</h1>
+    <h1>One farm to play, five more worlds planned</h1>
     <p class="lede">Not every child dreams of a farm. Some want a spaceship, a dragon, a railway, a dig site or a hotel full of monsters. The plan is six genuinely different worlds &mdash; different fantasies, different objects, different play &mdash; all sharing the same invisible adaptive engine, so a child picks the world that fits and their learning follows them.</p>
   </div>
 </header>
@@ -38,7 +42,7 @@
 
   <section class="section">
     <div class="wrap">
-      <div class="card-grid" style="grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));">
+      <div class="card-grid" style="grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr));">
 
         <article class="world-card">
           <div class="world-art" aria-hidden="true">
@@ -229,26 +233,26 @@
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <h3>Little Acres</h3>
-      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+      <a class="wordmark" href="../"><img src="../assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
+      <p>The first world of Proovit, an open-source maths project by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
       <ul>
         <li><a href="../guide/">User guide</a></li>
-        <li><a href="./">The six worlds</a></li>
+        <li><a href="../worlds/">The six worlds</a></li>
         <li><a href="../safety/">Safety &amp; privacy</a></li>
       </ul>
     </div>
     <div>
-      <h3>For you</h3>
+      <h3>For grown-ups</h3>
       <ul>
         <li><a href="../parents/">Parents</a></li>
         <li><a href="../home-education/">Home educators</a></li>
         <li><a href="../schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings.</p>
+    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

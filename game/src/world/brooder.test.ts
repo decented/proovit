@@ -94,14 +94,14 @@ describe('the brooder beside the hen house', () => {
     expect(new Set(holes.map((h) => h[0]!.toFixed(3))).size).toBe(5)
   })
 
-  it('is built into the farm: wall, lamp glow, gate interactable and an empty sign', () => {
+  it('is built into the farm: wall, lamp glow, gate interactable and a working light', () => {
     const farm = buildFarmScene()
     expect(farm.scene.getObjectByName('fence-brooder')).toBeTruthy()
     expect(farm.scene.getObjectByName('brooder')).toBeTruthy()
     expect(farm.scene.getObjectByName('brooder-glow')).toBeTruthy()
     expect(farm.staticInteractables.some((s) => s.id === 'habitat:brooder')).toBe(true)
     const refs = farm.habitatRefs.get('brooder')!
-    expect(refs.emptySign).toBeTruthy()
+    expect(refs.layout).toEqual(brooderLayout)
     farm.brooder.setLit(false)
     expect(farm.brooder.glow.visible).toBe(false)
     farm.dispose()

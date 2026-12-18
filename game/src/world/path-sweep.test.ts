@@ -47,3 +47,19 @@ it('projects a scrap and brush stroke through the same farm camera, then restore
   rig.update(1 / 60,keeper,true)
   expect(rig.camera.position.distanceTo(before)).toBeLessThan(.001)
 })
+
+it('adds a new drop mid-stroke without resetting the pan or sweeping up invisible pieces', () => {
+  const path = new PathSweep(new Scene())
+  path.showLitter(['cup'])
+  path.setToolsReady(true)
+  path.slidePan(.38)
+  const pan = path.position('pan')
+  const paper = { ...path.position('paper') }
+  expect(path.stroke(paper, pan)).toEqual([])
+  expect(path.stroke({ ...path.position('cup') }, pan)).toContain('cup')
+  const caught = { ...path.position('cup') }
+  path.addLitter(['paper'])
+  expect(path.position('pan').z).toBe(.38)
+  expect({ ...path.position('cup') }).toEqual(caught)
+  expect(path.stroke(paper, pan)).toEqual(['paper'])
+})

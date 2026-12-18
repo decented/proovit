@@ -18,6 +18,8 @@ interface AnimalHomesOptions {
   formatMoney(pence: number): string
   dayNumber?: number
   onBuildHutch?(def: AnimalDef): void
+  onPlan?(def: AnimalDef): void
+  planned?: string
   onMeet?(animalId: string): void
   onBuild(def: AnimalDef): void
   onBack(): void
@@ -94,6 +96,9 @@ export function createAnimalHomes(opts: AnimalHomesOptions) {
     } else if (save.starterHutch === 'planned' && queued.has(def.speciesId)) {
       row.append(iconLabel({ key: 'hutch.afterBuild', audio, tag: 'p' }))
     } else if (queued.has(def.speciesId)) {
+      if (next?.step.speciesId === def.speciesId && opts.onPlan) {
+        row.append(button({ key: opts.planned ? 'plan.again' : 'plan.next', audio, onPress: () => opts.onPlan?.(def) }))
+      }
       if (!nextLines(def, false)) row.append(iconLabel({ key: 'homes.later', slots: { animals }, audio, tag: 'p' }))
     } else if (def.unlockRequirements) {
       const price = def.unlockRequirements.priceMinor

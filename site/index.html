@@ -6,332 +6,139 @@
 <title>Little Acres — a farm game that quietly teaches maths</title>
 <meta name="description" content="Little Acres is a free, gentle 3D farm game for children of about 7–9. Underneath every chore and sale is a serious adaptive maths engine. No ads, no accounts, no subscription — ever.">
 <link rel="stylesheet" href="assets/site.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,3 29,13 29,29 3,29 3,13' fill='%23b5563e'/%3E%3Cpolygon points='16,1 31,13 27,13 16,4.5 5,13 1,13' fill='%238e4230'/%3E%3Crect x='12' y='18' width='8' height='11' rx='1' fill='%23f7ecd2'/%3E%3C/svg%3E">
+<link rel="icon" href="assets/barn.svg">
+<link rel="stylesheet" href="assets/fonts.css">
+<script defer src="assets/menu.js"></script>
 </head>
 <body>
 
 <nav class="site-nav" aria-label="Main">
   <div class="wrap">
-    <a class="wordmark" href="index.html">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,3 29,13 29,29 3,29 3,13" fill="#b5563e"/><polygon points="16,1 31,13 27,13 16,4.5 5,13 1,13" fill="#8e4230"/><rect x="12" y="18" width="8" height="11" rx="1" fill="#f7ecd2"/></svg>
-      <span><span class="name">Little Acres</span><span class="from">A Proovit game</span></span>
-    </a>
-    <a class="nav-link" href="guide/">User guide</a>
-    <a class="nav-link" href="parents/">Parents</a>
-    <a class="nav-link" href="home-education/">Home education</a>
-    <a class="nav-link" href="schools/">Schools</a>
-    <a class="nav-link" href="worlds/">Worlds</a>
-    <a class="nav-link" href="safety/">Safety &amp; privacy</a>
-    <a class="btn btn-primary btn-small" href="play/">Play free</a>
+    <a class="wordmark" href="./"><img src="assets/barn.svg" alt="" width="52" height="47">Little Acres</a>
+    <button type="button" class="menu-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
+    <div class="nav-links" id="links">
+      <a class="nav-link" href="guide/">User guide</a>
+      <a class="nav-link" href="parents/">Parents</a>
+      <a class="nav-link" href="home-education/">Home education</a>
+      <a class="nav-link" href="schools/">Schools</a>
+      <a class="nav-link" href="worlds/">Worlds</a>
+      <a class="nav-link" href="safety/">Safety &amp; privacy</a>
+    </div>
+    <a class="btn btn-primary btn-small play" href="play/">Play free</a>
   </div>
 </nav>
 
-<header class="hero">
-  <div class="wrap">
-    <div class="hero-chips">
-      <span class="chip chip-live">Free forever</span>
-      <span class="chip">No ads</span>
-      <span class="chip">No accounts</span>
-      <span class="chip">Works offline</span>
-      <span class="chip">Open source</span>
-    </div>
-    <h1>Run a little farm.<br>Learn a lot of maths.</h1>
-    <p class="lede">Little Acres is a gentle 3D farm game for children of about 7&ndash;9. They feed the goats, collect the eggs, open the gates and count the takings &mdash; while a serious adaptive maths engine quietly chooses every task. Nothing on the surface ever says maths.</p>
-    <div class="cta-row">
-      <a class="btn btn-primary" href="play/">Play free in your browser</a>
-      <a class="btn btn-quiet" href="guide/">Read the guide for grown-ups</a>
-    </div>
-  </div>
-  <div class="hero-scene" aria-hidden="true">
-    <svg viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice" role="img" aria-label="">
-      <!-- sun -->
-      <circle cx="1230" cy="52" r="34" fill="#f8d878"/>
-      <!-- clouds -->
-      <g class="cloud" fill="#ffffff" opacity="0.85">
-        <ellipse cx="220" cy="60" rx="52" ry="16"/>
-        <ellipse cx="258" cy="48" rx="34" ry="13"/>
-      </g>
-      <g class="cloud cloud-far" fill="#ffffff" opacity="0.6">
-        <ellipse cx="640" cy="34" rx="40" ry="12"/>
-        <ellipse cx="670" cy="26" rx="26" ry="10"/>
-      </g>
-      <!-- far hill -->
-      <polygon points="0,190 260,130 520,175 820,120 1140,170 1440,135 1440,300 0,300" fill="#6b9a58"/>
-      <polygon points="260,130 400,152 520,175 380,168" fill="#77a763" opacity="0.7"/>
-      <polygon points="820,120 990,145 1140,170 960,160" fill="#77a763" opacity="0.7"/>
-      <!-- near hill -->
-      <polygon points="0,240 320,195 700,235 1050,190 1440,230 1440,300 0,300" fill="#4e7f42"/>
-      <polygon points="320,195 500,215 700,235 470,228" fill="#5b8f4e" opacity="0.7"/>
-      <!-- tree -->
-      <polygon points="196,208 210,208 208,168 198,168" fill="#7a5236"/>
-      <polygon points="203,92 246,170 160,170" fill="#3f6b36"/>
-      <polygon points="203,74 238,138 168,138" fill="#4e7f42"/>
-      <polygon points="203,60 230,110 176,110" fill="#5b8f4e"/>
-      <!-- barn -->
-      <g>
-        <polygon points="980,120 1120,120 1120,215 980,215" fill="#b5563e"/>
-        <polygon points="972,124 1050,62 1128,124" fill="#8e4230"/>
-        <rect x="1032" y="168" width="36" height="47" rx="3" fill="#7a3a2a"/>
-        <rect x="1040" y="132" width="20" height="16" rx="2" fill="#f7ecd2"/>
-      </g>
-      <!-- hay bale -->
-      <rect x="1150" y="188" width="34" height="26" rx="4" fill="#e0c268"/>
-      <!-- fence -->
-      <g fill="#8a6a4a">
-        <rect x="60" y="252" width="8" height="30" rx="2"/>
-        <rect x="150" y="250" width="8" height="32" rx="2"/>
-        <rect x="240" y="252" width="8" height="30" rx="2"/>
-        <rect x="330" y="250" width="8" height="32" rx="2"/>
-        <rect x="60" y="258" width="278" height="6" rx="3"/>
-        <rect x="60" y="272" width="278" height="6" rx="3"/>
-      </g>
-      <!-- animals: goat, chickens, rabbit -->
-      <g>
-        <rect x="480" y="252" width="34" height="20" rx="7" fill="#e8e2d4"/>
-        <rect x="506" y="240" width="14" height="16" rx="5" fill="#e8e2d4"/>
-        <rect x="484" y="270" width="6" height="10" rx="2" fill="#cfc7b4"/>
-        <rect x="502" y="270" width="6" height="10" rx="2" fill="#cfc7b4"/>
-      </g>
-      <g fill="#fdf9ef">
-        <ellipse cx="600" cy="268" rx="10" ry="8"/>
-        <circle cx="608" cy="258" r="5"/>
-        <ellipse cx="646" cy="272" rx="9" ry="7"/>
-        <circle cx="653" cy="263" r="4.5"/>
-      </g>
-      <polygon points="609,252 613,258 605,258" fill="#d98a3d"/>
-      <g fill="#efe9db">
-        <ellipse cx="850" cy="266" rx="12" ry="9"/>
-        <ellipse cx="858" cy="252" rx="4" ry="9"/>
-        <ellipse cx="848" cy="252" rx="4" ry="9"/>
-      </g>
-      <!-- path -->
-      <polygon points="700,300 760,300 745,235 715,235" fill="#cbb489"/>
-    </svg>
-  </div>
-</header>
-
 <main>
+  <header class="hero">
+    <svg class="sky" viewBox="0 0 1440 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="white" opacity=".8">
+        <path d="M683 140q-15-9 7-24 13-8 26-5 9-30 41-28 15-43 58-41 47 4 52 49 32-3 44 21 35-3 41 18 3 10-23 10Z"/>
+        <path d="M-34 114q27-68 77-23 40-2 41 28 39-3 45 21H-34Z"/>
+        <path d="M571 250q2-19 33-19 4-24 31-23 6-22 28-22 28 0 32 29 28-4 33 20 19 1 20 15Z"/>
+      </g>
+    </svg>
+    <img class="meadow" src="assets/meadow.webp" fetchpriority="high" alt="Bramble the goat, a rabbit, a hen and two chicks in a sunny meadow by the red barn" width="2880" height="1280">
+    <div class="wrap">
+      <div class="intro">
+        <p class="kicker"><svg viewBox="0 0 28 26" width="25" height="24" aria-hidden="true"><path fill="#7ba83b" d="M14 17Q2 19 1 5q12 0 13 12"/><path fill="currentColor" d="M13 22Q10 2 26 1q0 13-10 14l.4 8q-3 2-3.4-1"/></svg>A Proovit game</p>
+        <h1>A little farm.<br><span>A lot of <span class="maths">maths.<svg viewBox="0 0 240 22" aria-hidden="true"><path fill="#ffb527" d="M4 15C55 2 180-6 236 12Q242 20 227 17C147 9 83 14 9 22Q-3 22 4 15"/></svg></span></span></h1>
+        <p class="lede">A gentle 3D farm game for ages 7–9. Feed the animals, collect eggs and count the takings, with maths tucked into farm life.</p>
+        <div class="actions">
+          <a class="btn btn-primary play" href="play/">Play for free</a>
+          <a class="btn btn-quiet" href="#how-it-works"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>How it works</a>
+        </div>
+      </div>
+    </div>
+    <svg class="wave" viewBox="0 0 1440 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24Q170 54 378 26T777 27T1163 30T1440 18V64H0Z"/></svg>
+  </header>
+  <ul class="wrap promises" id="promises">
+    <li>
+      <svg viewBox="0 0 48 48" stroke="#ba730f" aria-hidden="true"><circle cx="24" cy="25" r="19" fill="#efa532"/><circle cx="24" cy="22" r="19" fill="#ffd560"/><path d="m24 10 4 8 9 1-7 7 2 8-8-4-8 4 2-8-7-7 9-1Z" fill="#fff5cd"/></svg>
+      <div><strong>Free forever</strong>No in-app purchases</div>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48" stroke="#33784d" aria-hidden="true"><path fill="#8cce88" d="M24 3Q36 10 42 9v12q0 16-18 23Q6 37 6 21V9Q13 10 24 3Z"/><path d="m15 23 6 6 12-13" fill="none" stroke="white" stroke-width="5"/></svg>
+      <div><strong>No ads or accounts</strong>Just open and play</div>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48" stroke="#3578a6" aria-hidden="true"><path fill="#98d9f5" d="M12 38a10 10 0 0 1-2-20A14 14 0 0 1 38 19a10 10 0 0 1-2 19Z"/><path d="M24 15v15m-6-6 6 6 6-6" stroke-width="3.6" fill="none"/></svg>
+      <div><strong>Works offline</strong>After the first load</div>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48" stroke="#b74439" aria-hidden="true"><path fill="#f88570" d="M24 42C-17 15 13-5 24 12 36-5 65 15 24 42Z"/><path d="M10 19q0-5 5-6" stroke="#ffe3cb" stroke-width="4"/></svg>
+      <div><strong>At their own pace</strong>No timers or streaks</div>
+    </li>
+  </ul>
 
-  <!-- The day -->
   <section class="section" id="how-it-works">
     <div class="wrap">
-      <p class="eyebrow">How it works</p>
-      <h2>One farm day, four unhurried parts</h2>
-      <p class="lede measure">A day on the farm takes about ten to fifteen minutes &mdash; a natural session with a beginning, a middle and an end. The game saves silently as it goes, so stopping is always safe.</p>
+      <h2>A day on the farm</h2>
+      <p class="lede">A farm day takes about 10–15 minutes. One job is plenty for a first visit.</p>
+      <div class="tour">
+        <details name="day" open>
+          <summary>Morning jobs</summary>
+          <p>Start with Bramble the goat and Marigold the hen. Pick a job on the board, then work out how much feed or water they need.</p>
+          <img class="shot" src="assets/shots/careboard.webp" width="1280" height="800" loading="lazy" alt="Today’s jobs for the goat pen and hen house">
+        </details>
+        <details name="day">
+          <summary>Pack farm produce</summary>
+          <p>Collect eggs, bottle goat milk or roll wool into balls. Work out how much the stall will pay.</p>
+          <img class="shot" src="assets/shots/eggs.webp" width="1280" height="800" loading="lazy" alt="Counting eggs into the basket">
+        </details>
+        <details name="day">
+          <summary>Welcome visitors</summary>
+          <p>Open the gate and sweep up litter as visitors explore. Anything left on the path becomes a job for tomorrow morning.</p>
+          <img class="shot" src="assets/shots/visitors.webp" width="1280" height="800" loading="lazy" alt="Visitors walking into the farm">
+        </details>
+        <details name="day">
+          <summary>Grow your farm</summary>
+          <p>Choose spots for new animal homes as the farm grows. Spend your farm coins on decorations or save up for a duck pond.</p>
+          <img class="shot" src="assets/shots/plan.webp" width="1280" height="800" loading="lazy" alt="Choosing a spot for a new animal home">
+        </details>
+        <a href="guide/">Read the full guide →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section band-paper-deep" id="the-maths">
+    <div class="wrap split">
+      <img class="shot" src="assets/shots/arrays.webp" width="1280" height="800" loading="lazy" alt="Arranging water jugs in six rows of two">
+      <div>
+        <p class="eyebrow">Inside a job</p>
+        <h2>Where the maths hides</h2>
+        <p>Six rows of jugs, two in each row. How many jugs will fill the rack? A child can count the pieces, work in pairs or go straight to 6 × 2.</p>
+        <p id="evidence">Little Acres uses earlier answers to choose the next job. It brings ideas back over time and offers clues when a child gets stuck. Taking longer carries no penalty.</p>
+        <a href="guide/#grown-ups">Explore the grown-ups’ maths map →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="for-you">
+    <div class="wrap">
+      <h2>For grown-ups</h2>
       <div class="card-grid">
-        <div class="card">
-          <span class="chip chip-live">Morning</span>
-          <h3>The chores</h3>
-          <p>Feed every pen, fetch fresh water, muck out, collect the eggs. Each chore opens a hands-on task &mdash; sharing scoops fairly, laying eggs into tray rows, clearing and re-strawing a pen.</p>
-        </div>
-        <div class="card">
-          <span class="chip chip-live">Midday</span>
-          <h3>Gates open</h3>
-          <p>Visitors potter in to meet the animals. A well-kept farm draws more of them, and they show what they love. The child watches their morning's work matter.</p>
-        </div>
-        <div class="card">
-          <span class="chip chip-live">Closing time</span>
-          <h3>The value box</h3>
-          <p>Visitors leave what they thought the day was worth. The child counts the coins into the wallet &mdash; real money handling, one coin at a time.</p>
-        </div>
-        <div class="card">
-          <span class="chip chip-live">After hours</span>
-          <h3>Their own time</h3>
-          <p>Spend or save: the farm shop, the wholesaler's feed order, outfits for their keeper, decorations to place anywhere they like. Every purchase is a money decision.</p>
-        </div>
+        <a class="card card-link" href="parents/"><h3>Parents →</h3><p>Set up a keeper, see what your child has tried and find ideas for playing together.</p></a>
+        <a class="card card-link" href="home-education/"><h3>Home educators →</h3><p>Choose a times table or number bonds and try a printable kitchen-table activity.</p></a>
+        <a class="card card-link" href="schools/"><h3>Schools →</h3><p>Share a device, choose a group focus and print a note for each keeper.</p></a>
       </div>
+      <div class="honesty" id="status"><p>Little Acres is playable and open source. Family playtesting and checks on long-term learning are still ahead. <a href="safety/">Read about safety and privacy</a>, including optional voice and AI features.</p></div>
     </div>
   </section>
-
-  <!-- Screenshots -->
-  <section class="section band-paper-deep">
-    <div class="wrap">
-      <p class="eyebrow">Straight from the game</p>
-      <h2>Warm, calm, and never school-like</h2>
-      <p class="lede measure">Friendly, with one clear thing to do at a time. These screenshots are real, not mock-ups, but they come from an earlier build of the game: the world has since been redrawn with sculpted models, so it looks softer than this.</p>
-      <div class="shot-row">
-        <figure>
-          <img class="shot" src="assets/shots/careboard.png" alt="The care board overlay in the game, offering feeding, fresh water, mucking out and egg collecting as large friendly cards" loading="lazy" width="1280" height="800">
-          <figcaption>The morning care board: what would you like to do first?</figcaption>
-        </figure>
-        <figure>
-          <img class="shot" src="assets/shots/sharing.png" alt="A sharing task: six named chickens each get one handful of grain, counted from a basket" loading="lazy" width="1280" height="800">
-          <figcaption>Feeding six chickens &mdash; multiplication, disguised as breakfast.</figcaption>
-        </figure>
-        <figure>
-          <img class="shot" src="assets/shots/visitors.png" alt="An overhead view of the farm with visitors walking the paths between pens, hearts appearing above them" loading="lazy" width="1280" height="800">
-          <figcaption>Gates open: visitors potter about the paths.</figcaption>
-        </figure>
-        <figure>
-          <img class="shot" src="assets/shots/valuebox.png" alt="The value box at closing time: coins worth £5, £1, 20p and 10p counted one at a time to £6.30" loading="lazy" width="1280" height="800">
-          <figcaption>Closing time: counting what today's visitors left.</figcaption>
-        </figure>
-      </div>
+  <section class="section band-meadow" id="worlds">
+    <div class="wrap" id="get-started">
+      <h2>Ready to meet Bramble?</h2>
+      <div class="actions"><a class="btn btn-primary play" href="play/">Play for free</a><a href="worlds/">See all six planned worlds →</a></div>
     </div>
   </section>
-
-  <!-- Where the maths hides -->
-  <section class="section" id="the-maths">
-    <div class="wrap">
-      <div class="split">
-        <div>
-          <p class="eyebrow">The invisible engine</p>
-          <h2>Where the maths hides</h2>
-          <p>Every chore, sale and settlement embeds a task chosen for <em>this</em> child, right now, by an adaptive engine built on the learning-science evidence. The child never sees it. They see a farm that needs them.</p>
-          <div class="table-scroll">
-          <table class="plain-table">
-            <thead><tr><th>On the farm</th><th>Underneath</th></tr></thead>
-            <tbody>
-              <tr><td>Sharing feed between the goats</td><td>Division as equal sharing; multiplication as equal groups</td></tr>
-              <tr><td>Laying eggs into tray rows</td><td>Arrays &mdash; the picture behind the times tables</td></tr>
-              <tr><td>Mucking out and fresh straw</td><td>Subtraction and take-away, then counting on</td></tr>
-              <tr><td>Counting the value box</td><td>Money, coin values, addition, place value</td></tr>
-              <tr><td>Buying from the farm shop</td><td>Paying with coins, comparing prices, change</td></tr>
-              <tr><td>Ordering feed from the wholesaler</td><td>Multiplication with real quantities</td></tr>
-              <tr><td>Tens frames, stepping stones, fact triangles, balance scales</td><td>Number bonds, number lines, fact families, equality</td></tr>
-            </tbody>
-          </table>
-          </div>
-        </div>
-        <figure>
-          <img class="shot" src="assets/shots/arrays.png" alt="An egg tray task: lay the eggs in 5 rows with 3 in each row, on a grid that can be turned" loading="lazy" width="1280" height="800">
-          <figcaption>Five rows of three: an array the child builds with their hands. &ldquo;Turn the grid&rdquo; shows why 5&nbsp;&times;&nbsp;3 = 3&nbsp;&times;&nbsp;5.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <!-- Evidence -->
-  <section class="section band-paper-deep" id="evidence">
-    <div class="wrap">
-      <p class="eyebrow">Built on the evidence</p>
-      <h2>Serious pedagogy, invisibly applied</h2>
-      <div class="card-grid">
-        <div class="card">
-          <h3>Concepts before facts</h3>
-          <p>Understanding comes first: arrays, number bonds, sharing and number lines before any fact is drilled. The engine cannot introduce a fact until the ideas beneath it are secure &mdash; a mastery approach that the Education Endowment Foundation's <a href="https://educationendowmentfoundation.org.uk/education-evidence/teaching-learning-toolkit/mastery-learning">teaching and learning toolkit</a> rates as effective.</p>
-        </div>
-        <div class="card">
-          <h3>Spaced retrieval, done properly</h3>
-          <p>The scheduler tracks every fact a child meets and brings it back just before it would fade &mdash; the spacing effect, one of the most replicated findings in learning science (<a href="https://journals.sagepub.com/doi/abs/10.1177/2372732215624708">Kang, 2016</a>). Practice is little and often because that is what makes facts stick.</p>
-        </div>
-        <div class="card">
-          <h3>No levels, no labels</h3>
-          <p>There is no &ldquo;maths age&rdquo;, no placement test and no single score. The learner model builds up evidence about each idea separately, and slow answers are never punished &mdash; needing more time is not the same as not knowing.</p>
-        </div>
-        <div class="card">
-          <h3>Mistakes that teach</h3>
-          <p>When something isn't right, the game names the arrangement, not the child: &ldquo;These two piles aren't the same yet.&rdquo; It recognises common misconceptions and responds to the thinking behind them. The word &ldquo;wrong&rdquo; never appears.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Promises -->
-  <section class="section" id="promises">
-    <div class="wrap">
-      <div class="split">
-        <div>
-          <p class="eyebrow">The promises</p>
-          <h2>What Little Acres will never do</h2>
-          <p>The manipulative tricks common in children's apps are banned here by design &mdash; enforced in code, not just in policy.</p>
-          <ul class="cross-list" style="margin-top:1.2rem;">
-            <li>No visible timers, ever &mdash; nothing on the farm rushes a child</li>
-            <li>No streaks, and no guilt for time away &mdash; the animals rest when your child does</li>
-            <li>No leaderboards or competition</li>
-            <li>No loot boxes or random rewards</li>
-            <li>No ads, no in-app purchases, no data collection by us</li>
-            <li>No &ldquo;wrong!&rdquo;, no red crosses, no scores on the screen</li>
-          </ul>
-        </div>
-        <div>
-          <h3 style="font-size:1.35rem; margin-bottom:0.4rem;">And what it always does</h3>
-          <ul class="tick-list" style="margin-top:1.2rem;">
-            <li>Free, for every family and every school, for ever</li>
-            <li>Everything stays on your device &mdash; no accounts, no cloud (unless a grown-up adds their own key for the optional <a href="safety/#ai-extras">AI extras</a>, or a device with no built-in voice reads aloud through its browser's online voice; see <a href="safety/#voice">spoken labels</a>)</li>
-            <li>Plays offline once loaded; installs like an app</li>
-            <li>Audio on every label &mdash; hold anything to hear it read aloud</li>
-            <li>Large targets, adjustable text, reduced motion, no flashing</li>
-            <li>Open source (MIT) &mdash; anyone may <a href="https://github.com/decented/proovit">inspect exactly what it does</a></li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Audiences -->
-  <section class="section band-meadow" id="for-you">
-    <div class="wrap">
-      <p class="eyebrow">Who it's for</p>
-      <h2>Made for the people who'll actually use it</h2>
-      <p class="lede measure">Low numeracy is a long-term problem for adults in the UK (<a href="https://www.nationalnumeracy.org.uk/what-issue">National Numeracy</a>), and about one child in four leaves primary school below the expected maths standard (<a href="https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-2-attainment-national-headlines/2024-25">DfE key stage 2 statistics</a>) &mdash; while the tools built to help sit behind subscriptions. Little Acres is free on principle. Here's what that means for you.</p>
-      <div class="card-grid">
-        <a class="card card-link" href="parents/">
-          <h3>Parents</h3>
-          <p>A calm game your child will choose to play, that happens to be the most carefully-built maths practice they'll get. What you'll see, what they'll learn, and how the pocket-money system works.</p>
-          <p class="go">For parents &rarr;</p>
-        </a>
-        <a class="card card-link" href="home-education/">
-          <h3>Home educators</h3>
-          <p>A mastery-led maths companion that sequences itself, revisits at the right moment, and needs no marking. What it covers, how to weave it into your week, and what it doesn't do yet.</p>
-          <p class="go">For home education &rarr;</p>
-        </a>
-        <a class="card card-link" href="schools/">
-          <h3>Schools</h3>
-          <p>No per-pupil subscription, no accounts to manage, no child data to protect &mdash; because none is collected. Runs on Chromebooks and tablets, deploys from any static server or a USB stick.</p>
-          <p class="go">For schools &rarr;</p>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Worlds teaser -->
-  <section class="section" id="worlds">
-    <div class="wrap">
-      <div class="split">
-        <div>
-          <p class="eyebrow">The bigger plan</p>
-          <h2>One learning engine, six worlds</h2>
-          <p>Little Acres is the first of six planned worlds &mdash; a farm for children who love to nurture. Next comes <strong>Starbase</strong> for the explorers, then dragons, railways, dinosaurs and a hotel full of monsters. Each is a genuinely different game sharing one adaptive engine, so a child picks the fantasy that fits and their learning follows them between worlds.</p>
-          <p style="margin-top:0.8rem;">New worlds are only started once the current one has proved itself with real children &mdash; six shallow games would be worse than one good farm.</p>
-          <p style="margin-top:1.2rem;"><a class="btn btn-quiet" href="worlds/">See all six worlds</a></p>
-        </div>
-        <figure>
-          <img class="shot" src="assets/shots/pond.png" alt="The farm keeper standing by a newly built pond with a duck house, the red barn behind" loading="lazy" width="1920" height="1017">
-          <figcaption>The pond &mdash; a long-term goal a keeper saves up for, and then the ducks arrive.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <!-- Honest status -->
-  <section class="section-tight band-paper-deep" id="status">
-    <div class="wrap">
-      <div class="honesty measure" style="margin:0 auto;">
-        <p><strong>Where the project is, honestly.</strong> Little Acres is built, playable end to end, and covered by over a thousand automated tests &mdash; but it has not yet had its first proper round of family playtests, and we say so rather than pretend otherwise. If you try it with your child, you are among the first, and we'd genuinely love to hear how it goes. Everything about the project, including its unfinished edges, is public.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Final CTA -->
-  <section class="section" id="get-started">
-    <div class="wrap" style="text-align:center;">
-      <h2>The farm is ready when you are</h2>
-      <p class="lede" style="margin-left:auto; margin-right:auto; max-width:38rem;">Free, in your browser, on the device you already have. No sign-up, no card details, no catch &mdash; open the gate and have a look round.</p>
-      <div class="cta-row" style="display:flex; gap:0.9rem; justify-content:center; flex-wrap:wrap;">
-        <a class="btn btn-primary" href="play/">Play Little Acres free</a>
-        <a class="btn btn-quiet" href="guide/">Start with the user guide</a>
-      </div>
-    </div>
-  </section>
-
 </main>
 
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <h3>Little Acres</h3>
-      <p>A gentle farm game with a serious adaptive maths engine inside. The first world of Proovit &mdash; an open-source, community-owned, mastery-led maths platform. Free for everyone, for ever.</p>
+      <a class="wordmark" href="./"><img src="assets/barn.svg" alt="" width="44" height="40">Little Acres</a>
+      <p>The first world of Proovit, an open-source maths project by decented.</p>
     </div>
     <div>
       <h3>Explore</h3>
@@ -342,14 +149,14 @@
       </ul>
     </div>
     <div>
-      <h3>For you</h3>
+      <h3>For grown-ups</h3>
       <ul>
         <li><a href="parents/">Parents</a></li>
         <li><a href="home-education/">Home educators</a></li>
         <li><a href="schools/">Schools</a></li>
       </ul>
     </div>
-    <p class="fine">Little Acres is open source: code under the MIT licence, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a>, <a href="https://github.com/decented/proovit/issues">issues</a> and <a href="https://github.com/decented/proovit/security/advisories/new">private security reports</a> are on GitHub. A decented project. No ads, no accounts, no analytics, no in-app purchases &mdash; these are design commitments, not settings. Built in Britain for anyone, anywhere. British English throughout, because the animals insisted.</p>
+    <p class="fine">Little Acres by the Proovit contributors. Code under MIT, art and writing under CC BY 4.0. <a href="https://github.com/decented/proovit">Source</a> · <a href="https://github.com/decented/proovit/issues">Issues</a> · <a href="https://github.com/decented/proovit/security/advisories/new">Private security reports</a></p>
   </div>
 </footer>
 

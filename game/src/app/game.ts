@@ -100,12 +100,13 @@ import {
 } from '@core/economy/valueForValue';
 import {
   applyEggCollection,
+  goods, batchFor, packOne, sellBatch, type Goods,
   basketCount,
   basketValueMinor,
   eggPriceMinorFor,
   emptyBasket,
 } from '@core/economy/produce';
-import { buildEggSaleTask } from '@core/economy/produceTask';
+import { buildProduceSaleTask } from '@core/economy/produceTask';
 import {
   buildSettlement,
   completeSettlement,
@@ -225,10 +226,13 @@ import { createPathSweep } from '@ui/overlays/pathSweep';
 import { createVisitorTurns } from '@ui/overlays/visitorTurns';
 import { createPetting } from '@ui/overlays/petting';
 import { buildStarterHutch, isPlayerNamed, nameAnimal, namingCareDays, recordCareDay } from '@core/economy/animalGrowth';
-import { holdingBenches, landmarks, type HeldSpecies } from '@world/layout';
+import { holdingBenches, landmarks, planFarm, siteChoices, insideHabitat, pathObstacles, type HeldSpecies } from '@world/layout';
 import { pettingPortrait } from '@world/pettingPortrait';
 import { nextMorningNumber } from '@app/farmDay';
+import { carryLitter, dropScrap, readyForVisitors, sweepScraps, unswept } from '@core/session/paths';
 import { carryValueBox, dayDate, decideDayOnLoad, valueBoxMinor } from '@core/session/calendarDay';
+import { createPacking } from '@ui/overlays/packing';
+import { createHomePlan } from '@ui/overlays/homePlan';
 import { createAnimalHomes } from '@ui/overlays/animalHomes';
 import { createPauseMenu } from '@ui/overlays/pauseMenu';
 import { createDayComplete } from '@ui/overlays/dayComplete';
@@ -1095,6 +1099,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
     playView.append(worldHost, eveningWash.el, uiLayer, captions.el);
 
     const world: LittleAcresWorld = createWorld();
+    const residents = () => [...new Set(save.animals.map(a => a.speciesId))];
+    let farm = planFarm(residents(), save.homeSites);
+    world.setFarmPlan(farm);
     world.soundHook = (patch) => cue.animal(patch);
     world.setReducedMotion(prefsStore.get().reducedMotion);
     prefsStore.subscribe((p) => world.setReducedMotion(p.reducedMotion));
@@ -1179,6 +1186,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     // ---- world sync ----
+    function morningJobsDone(): boolean {
+      return day.phase === 'morning' ? readyForVisitors(day) : jobsAllDone(day.chores);
+    }
+
     function syncWorld(): void {
       // Care and trust are farm-wide for watering. The chore record tells
       // us which physical trough the keeper actually topped up.
@@ -1200,17 +1211,29 @@ export async function startGame(root: HTMLElement): Promise<void> {
         fedToday: a.fedToday,
         troughFilled: wateredSpecies.has(a.speciesId),
       }));
+      const layoutChanged = residents().some(key => !farm.bySpecies.has(key));
+      if (layoutChanged) {
+        farm = planFarm(residents(), { ...farm.sites, ...save.homeSites });
+        save = { ...save, homeSites: { ...save.homeSites, ...farm.sites } };
+        currentInteractable = null;
+        world.setFarmPlan(farm);
+      }
       world.setEggStall(save.eggStall);
       world.setExpansionBuilt(save.unlockedSpecies.includes('duck'));
       world.setDayPhase(day.phase);
-      world.setPathLitter(day.phase === 'gatesOpen' && !day.pathTidied, day.pathLitterInPan ?? [], !!day.pathToolsReady);
+      world.setPathLitter(unswept(day));
       world.setAnimals(views);
       world.setCleanliness(save.habitatCleanliness);
       world.setDecorations(save.inventory.placedDecorations);
       world.setPlacedItems(save.inventory.placedItems ?? []);
       // The egg stall moved (N-47). Anything put down where it now stands is
       // carried to a free spot, once, before the stall can be built over it.
-      const inTheWay = (save.inventory.placedItems ?? []).filter((it) => Math.hypot(it.x - landmarks.eggStall.x, it.z - landmarks.eggStall.z) < 1.4);
+      // A new path or home can cover a decoration. Keep it and find clear grass.
+      const paths = layoutChanged && save.inventory.placedItems?.length ? pathObstacles(undefined, feel.placement.pathClearanceM, farm.paths) : [];
+      const inTheWay = (save.inventory.placedItems ?? []).filter(it =>
+        Math.hypot(it.x - landmarks.eggStall.x, it.z - landmarks.eggStall.z) < 1.4 ||
+        (layoutChanged && [...farm.byId.values()].some(h => insideHabitat(h, it, h.speciesId === 'duck' ? -2 : -feel.placement.obstacleClearanceM))) ||
+        paths.some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r));
       if (inTheWay.length > 0) {
         let placedItems = save.inventory.placedItems ?? [];
         for (const it of inTheWay) {
@@ -1244,7 +1267,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // Phase changes alter what the contextual button offers — recompute.
       hud?.setInteraction(hudInteractionOrNull(currentInteractable));
       // Once the jobs are done the radio is out, and it replaces the farm tune.
-      musicJobsDone = jobsAllDone(day.chores);
+      musicJobsDone = morningJobsDone();
       world.setRadioVisible(radioShown());
       syncMusic();
     }
@@ -2537,7 +2560,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     async function maybeAdvanceMorning(): Promise<void> {
-      if (day.phase === 'morning' && day.chores.every((c) => c.status === 'done')) {
+      if (day.phase === 'morning' && readyForVisitors(day)) {
         guideToGate(true);
       } else if (day.phase === 'morning') {
         openCareBoard();
@@ -2546,8 +2569,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     // ---- care board ----
     function openCareBoard(remind = false): void {
-      const done = day.chores.every(c => c.status === 'done');
+      const done = readyForVisitors(day);
       const api = createCareBoard({
+        packing: packingJobs(() => openCareBoard(remind)),
+        sweep: day.pathDrops?.length ? {
+          done: !unswept(day).length,
+          open: () => { closeOverlay(); runOptionalTask('tidy-paths'); },
+        } : undefined,
         onAnimalHomes: () => showAnimalHomes(undefined, () => openCareBoard(remind)),
         hutch: save.starterHutch === 'planned' ? {
           ready: day.dayNumber >= 3,
@@ -2579,19 +2607,31 @@ export async function startGame(root: HTMLElement): Promise<void> {
             if (arrived && !sessionDisposed && !activeOverlay) petOrExplain(animalId);
           });
         },
-        onBuildHutch: def => {
-          const built = buildStarterHutch(save, day.dayNumber, def);
-          if (built === save) return;
-          save = built;
-          if (day.phase === 'morning' && day.chores.some(c => c.status !== 'done')) {
-            day = { ...day, chores: [...day.chores, ...buildChores(day.dayNumber, [def.habitat], [])] };
-          }
-          syncWorld();
-          showAnimalHomes(def.habitat, back);
-          deliverFeedbackKeys(['hutch.welcome'], {});
-          runGuarded('save-starter-hutch', () => persistWorld());
-        },
-        onBuild:openPondOffer,
+        planned: Object.keys(save.homeSites ?? {}).find(key => !farm.bySpecies.has(key)),
+        onPlan: def => openOverlay(createHomePlan({
+          def, farm, reserved: save.homeSites, audio, onBack: () => showAnimalHomes(habitat, back),
+          onChoose: site => {
+            save = { ...save, homeSites: { ...save.homeSites, ...farm.sites, [def.speciesId]: site } };
+            runGuarded('plan-home', () => persistWorld());
+            showAnimalHomes(habitat, back);
+          },
+        })),
+        onBuildHutch: def => openOverlay(createHomePlan({
+          def, farm, reserved: save.homeSites, audio, onBack: () => showAnimalHomes(habitat, back),
+          onChoose: site => {
+            const built = buildStarterHutch(save, day.dayNumber, def);
+            if (built === save) return;
+            save = { ...built, homeSites: { ...save.homeSites, ...farm.sites, [def.speciesId]: site } };
+            if (day.phase === 'morning' && !readyForVisitors(day)) {
+              day = { ...day, chores: [...day.chores, ...buildChores(day.dayNumber, [def.habitat], [])] };
+            }
+            syncWorld();
+            showAnimalHomes(def.habitat, back);
+            deliverFeedbackKeys(['hutch.welcome'], {});
+            runGuarded('save-starter-hutch', () => persistWorld());
+          },
+        })),
+        onBuild: def => openPondOffer(def, () => showAnimalHomes(habitat, back)),
       }));
     }
 
@@ -2607,12 +2647,19 @@ export async function startGame(root: HTMLElement): Promise<void> {
         ['tidy-paths','session.optional.tidy','sweep.done',day.pathTidied],
         ['top-up-water','session.optional.water','gates.waterDone',day.visitorWaterDone],
       ] as const) {
+        if (id === 'tidy-paths' && !unswept(day).length) {
+          parts.body.append(uiIconLabel({key:'sweep.clear',audio,tag:'p',iconId:'tick-circle'}));
+          continue;
+        }
         if (done) parts.body.append(uiIconLabel({key:doneKey,audio,tag:'p',iconId:'tick-circle'}));
         else parts.body.append(uiButton({key,audio,onPress:() => {
           leave();
           runOptionalTask(id);
           if (id === 'top-up-water') openVisitorJobs();
         }}));
+      }
+      for (const job of packingJobs(openVisitorJobs)) {
+        parts.body.append(uiButton({ key: job.key, audio, onPress: job.open }));
       }
       const box = uiButton({key:'shell.interact.settle',audio,onPress:() => {
         leave();
@@ -2640,7 +2687,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function leaveStallProject(): void {
       closeOverlay();
-      if (day.phase === 'morning' && day.chores.some(c => c.status !== 'done')) openCareBoard();
+      if (day.phase === 'morning' && !readyForVisitors(day)) openCareBoard();
       else syncWorld();
     }
 
@@ -2768,7 +2815,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
      * Once per farm, then never again (persisted on the save).
      */
     function requestOpenGates(): void {
-      if (day.phase !== 'morning' || !day.chores.every((c) => c.status === 'done')) return;
+      if (day.phase !== 'morning' || !readyForVisitors(day)) return;
       if (save.valueTalkSeen) {
         runGuarded('open-gates', () => openGates(), () => syncWorld());
         return;
@@ -2803,9 +2850,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
 
     async function openGates(): Promise<void> {
-      if (day.phase !== 'morning' || !day.chores.every((c) => c.status === 'done')) return;
+      if (day.phase !== 'morning' || !readyForVisitors(day)) return;
       day = director.advancePhase(day); // -> gatesOpen
-      day = { ...day, gateOpen: true };
+      day = { ...day, gateOpen: true, pathDrops: [], pathLitterInPan: [], pathTidied: false };
       day = { ...day, gateVisit:startGateVisit(day,save,shopItems,clock.nowUtcMs()) };
       syncWorld();
       hud?.setObjectiveHint('shell.hud.visitorsAbout');
@@ -2864,29 +2911,31 @@ export async function startGame(root: HTMLElement): Promise<void> {
     /** Optional care while visitors are on the farm. */
     function runOptionalTask(activityId: string): void {
       if (activityId === 'tidy-paths') {
-        if (day.phase !== 'gatesOpen' || day.pathTidied || activeOverlay) return;
+        const litter = unswept(day);
+        if (!litter.length || activeOverlay) return;
+        hud?.setChoreMode(true);
         const activity = createPathSweep({
-          audio, collected:day.pathLitterInPan ?? [], reducedMotion:prefsStore.get().reducedMotion,
-          toolsReady:!!day.pathToolsReady,
-          onPickup: () => {
-            day = {...day, pathToolsReady:true};
-            runGuarded('sweep-tools', () => persistWorld());
-          },
+          audio, litter, reducedMotion: prefsStore.get().reducedMotion,
           onCollect: ids => {
-            day = {...day, pathLitterInPan:[...new Set([...(day.pathLitterInPan ?? []), ...ids])]};
+            day = sweepScraps(day, ids);
+            if (day.pathTidied && day.phase === 'gatesOpen') {
+              day = recordOptionalTask(setCleanliness(day, day.cleanliness + feel.shell.optionalTidyCleanlinessGain));
+            }
+            cue.ui();
             runGuarded('sweep-progress', () => persistWorld());
           },
-          onFinish: () => {
-            day = recordOptionalTask({...setCleanliness(day, day.cleanliness + feel.shell.optionalTidyCleanlinessGain), pathTidied:true});
-            cue.ui();
-            runGuarded('tidy-paths', () => persistWorld());
+          onClose: () => {
+            hud?.setChoreMode(false);
+            closeOverlay();
+            syncWorld();
+            if (day.phase === 'morning') openCareBoard(readyForVisitors(day));
+            else refreshPhaseOffer();
           },
-          onClose: () => { closeOverlay(); syncWorld(); refreshPhaseOffer(); },
         });
         openOverlay(activity);
         const view = world.openPathSweep();
         if (view) activity.start(view);
-        else { closeOverlay(); refreshPhaseOffer(); }
+        else { hud?.setChoreMode(false); closeOverlay(); refreshPhaseOffer(); }
         return;
       } else if (activityId === 'top-up-water') {
         if (day.phase !== 'gatesOpen' || day.visitorWaterDone) return;
@@ -3472,6 +3521,83 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
     }
 
+    function packingJobs(back: () => void) {
+      return goods.filter(kind => batchFor(save, day, kind)).map(kind => ({
+        key: 'goods.' + kind,
+        open() {
+          const batch = batchFor(save, day, kind);
+          if (!batch) return;
+          const { priceMinor } = feel.produce[kind];
+          openOverlay(createPacking({
+            audio, kind, batch, price: walletCurrency.format(priceMinor), onBack: back,
+            onPack() {
+              save = packOne(save, day, kind);
+              runGuarded('pack-goods', () => persistWorld());
+              return save.batches![kind]!;
+            },
+            onSell() {
+              closeOverlay();
+              trade(kind, batch.quantity, priceMinor, () => {
+                const sold = sellBatch(save, kind);
+                if (sold === save) return;
+                save = sold;
+                cue.purchase();
+                syncWorld();
+                runGuarded('sell-goods', () => persistWorld());
+                back();
+                deliverFeedbackKeys(['goods.sold'], { amount: walletCurrency.format(batch.quantity * priceMinor) });
+              }, back);
+            },
+          }));
+        },
+      }));
+    }
+
+    function trade(kind: Goods | 'eggs', quantity: number, priceMinor: number, completeSale: () => void, onDeclined?: () => void) {
+      // The sale is pinned to THIS basket and THIS price board, and is
+      // played like every other maths moment here — in the world, with
+      // the commit as the commitment. When it cannot be built (a single
+      // egg, a template that will not validate) the stall simply pays:
+      // a child is never held at a locked door.
+      const intent = scopedMoneyIntent(
+        (id) => /^mult\.fact\./.test(id),
+        'wholesaler',
+        stallIntentAtom,
+      );
+      let instance: ValidatedTaskInstance | null = null;
+      try {
+        instance = buildProduceSaleTask({
+          quantity, kind,
+          priceMinor,
+          dayNumber: day.dayNumber,
+          intent,
+          world: worldSnapshot(),
+          currencies: currencyRegistry,
+          resolveString,
+          generatorBuild: APP_VERSION,
+        });
+      } catch {
+        instance = null;
+      }
+      if (!instance) {
+        completeSale();
+        return;
+      }
+      const task = instance;
+      mountMinigame(task, intent, (result) => {
+        runGuarded(
+          'stall-task-complete',
+          async () => {
+            await recordActivity(task, result, intent, true);
+            if (result.mathematicallyCorrect) cue.correct();
+            completeSale();
+          },
+          // The sale must still complete when the evidence write fails.
+          () => completeSale(),
+        );
+      }, { onDeclined });
+    }
+
     /**
      * The egg stall — the produce half of the trade loop (economy/produce.ts).
      * Reached through the farm office whenever the basket has something in
@@ -3519,48 +3645,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         audio,
         onSell: () => {
           closeOverlay();
-          // The sale is pinned to THIS basket and THIS price board, and is
-          // played like every other maths moment here — in the world, with
-          // the commit as the commitment. When it cannot be built (a single
-          // egg, a template that will not validate) the stall simply pays:
-          // a child is never held at a locked door.
-          const intent = scopedMoneyIntent(
-            (id) => /^mult\.fact\./.test(id),
-            'wholesaler',
-            stallIntentAtom,
-          );
-          let instance: ValidatedTaskInstance | null = null;
-          try {
-            instance = buildEggSaleTask({
-              eggs,
-              priceMinor,
-              dayNumber: day.dayNumber,
-              intent,
-              world: worldSnapshot(),
-              currencies: currencyRegistry,
-              resolveString,
-              generatorBuild: APP_VERSION,
-            });
-          } catch {
-            instance = null;
-          }
-          if (!instance) {
-            completeSale();
-            return;
-          }
-          const task = instance;
-          mountMinigame(task, intent, (result) => {
-            runGuarded(
-              'stall-task-complete',
-              async () => {
-                await recordActivity(task, result, intent, true);
-                if (result.mathematicallyCorrect) cue.correct();
-                completeSale();
-              },
-              // The sale must still complete when the evidence write fails.
-              () => completeSale(),
-            );
-          });
+          trade('eggs', eggs, priceMinor, completeSale);
         },
         onExit: () => {
           closeOverlay();
@@ -3802,7 +3887,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
      * discretionary; leaving is a first-class exit). The coin build itself
      * is the money maths, recorded as a 'purchase' task like the shop's.
      */
-    function openPondOffer(duck: (typeof animalRegistry)[number]): void {
+    function openPondOffer(duck: (typeof animalRegistry)[number], onBack = closeOverlay): void {
+      openOverlay(createHomePlan({ audio, def: duck, farm, reserved: save.homeSites, onBack,
+        onChoose: site => payForPond(duck, site),
+      }));
+    }
+
+    function payForPond(duck: (typeof animalRegistry)[number], site: string): void {
       const req = duck.unlockRequirements;
       if (!req) return;
       const priceMinor = req.priceMinor;
@@ -3870,6 +3961,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           if (!purchased.ok) return; // stale offer (state machine re-checked)
           save = {
             ...purchased.save,
+            homeSites: { ...save.homeSites, ...farm.sites, duck: site },
             // What was bought, and when, for the grown-ups' area — the exact
             // registry price applyExpansionPurchase just debited.
             purchaseLog: recordPurchase(
@@ -4119,6 +4211,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
         petOrExplain(target.slice('animal:'.length));
         return;
       }
+      if ((target === 'gate' || target === 'valuebox') && day.phase === 'morning' && unswept(day).length) {
+        runOptionalTask('tidy-paths');
+        return;
+      }
       switch (target) {
         case 'radio': openRadioPanel(); break;
         case 'path-litter': runOptionalTask('tidy-paths'); break;
@@ -4156,7 +4252,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           break;
         case 'valuebox':
           if (day.phase === 'gatesOpen') runGuarded('start-settlement', () => startSettlement());
-          else if (day.phase === 'morning' && day.chores.every((c) => c.status === 'done'))
+          else if (day.phase === 'morning' && readyForVisitors(day))
             requestOpenGates();
           else if (day.phase === 'spendSave') finishDay();
           else if (day.phase === 'dayComplete') restingFarmHint(true);
@@ -4165,7 +4261,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           if (day.phase === 'spendSave') finishDay();
           else if (day.phase === 'dayComplete') restingFarmHint(true);
           else if (day.phase === 'morning') {
-            if (day.chores.every((c) => c.status === 'done')) requestOpenGates();
+            if (readyForVisitors(day)) requestOpenGates();
           } else if (day.phase === 'gatesOpen' || day.phase === 'settlement') {
             setGateOpen(day.gateOpen === false);
           }
@@ -4200,7 +4296,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
         };
       }
       if (muckSceneActive) return null;
-      if (target === 'path-litter') return day.phase === 'gatesOpen' && !day.pathTidied
+      if ((target === 'gate' || target === 'valuebox') && day.phase === 'morning' && unswept(day).length) return withPress('session.optional.tidy', 'broom');
+      if (target === 'path-litter') return unswept(day).length
         ? withPress('session.optional.tidy', 'broom') : null;
       if (target.startsWith('habitat:')) {
         const habitat = target.slice('habitat:'.length);
@@ -4259,7 +4356,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
             : withPress('shell.interact.wholesaler', 'catalogue');
         case 'valuebox':
           if (day.phase === 'gatesOpen') return withPress('shell.interact.settle', 'coin');
-          if (day.phase === 'morning' && day.chores.every((c) => c.status === 'done'))
+          if (day.phase === 'morning' && readyForVisitors(day))
             return withPress('shell.interact.openGates', 'gate');
           if (day.phase === 'spendSave') return withPress('shell.interact.closeUp', 'moon');
           return null;
@@ -4268,7 +4365,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           // The gateway itself: open it to start the day's trading, then open
           // and close it as you like while the park is open.
           if (day.phase === 'morning')
-            return day.chores.every((c) => c.status === 'done')
+            return readyForVisitors(day)
               ? withPress('shell.interact.openGates', 'gate')
               : null;
           if (day.phase === 'gatesOpen' || day.phase === 'settlement')
@@ -4344,7 +4441,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     /** Where the evening stands from the save alone (session start, before the count runs). */
     function eveningAtEntry() {
-      if (!jobsAllDone(day.chores)) return eveningPhase(0, null);
+      if (!morningJobsDone()) return eveningPhase(0, null);
       return eveningPhase(eveningRecordFor(save.evening, eveningDate()).playedMs, eveningMinutes);
     }
 
@@ -4363,7 +4460,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const tick = eveningClock.tick({
         nowMs: clock.nowUtcMs(),
         date: eveningDate(),
-        jobsDone: jobsAllDone(day.chores),
+        jobsDone: morningJobsDone(),
         playing: !document.hidden && !showing,
         busy: showing || eveningBusy(),
         minutes: eveningMinutes,
@@ -4432,7 +4529,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const tick = eveningClock.tick({
         nowMs: clock.nowUtcMs(),
         date: eveningDate(),
-        jobsDone: jobsAllDone(day.chores),
+        jobsDone: morningJobsDone(),
         playing: false,
         busy: true,
         minutes: eveningMinutes,
@@ -4475,7 +4572,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const api = createPauseMenu({
         audio, dayNumber:day.dayNumber,
         onAnimalHomes:() => showAnimalHomes(undefined,openPause),
-        onArrange:day.phase === 'morning' && !day.chores.every(c => c.status === 'done')
+        onArrange:day.phase === 'morning' && !readyForVisitors(day)
           ? undefined : () => openShop({standalone:true,arrange:true}),
         onResume: () => closeOverlay(),
         sound: soundButtons(),
@@ -4593,10 +4690,21 @@ export async function startGame(root: HTMLElement): Promise<void> {
         // reaches here (N-56), so a same-date reload never brings a second
         // animal. The waits count mornings of care (N-63): a date whose pen
         // jobs were all done counts, counted box or not.
-        save = welcomeArrivals(save, animalRegistry, ARRIVALS);
+        const welcomed = welcomeArrivals(save, animalRegistry, ARRIVALS);
+        const newcomer = animalRegistry.find(def => !previousSpecies.includes(def.speciesId)
+          && welcomed.unlockedSpecies.includes(def.speciesId) && !farm.byId.has(def.habitat));
+        if (newcomer) {
+          const key = newcomer.speciesId;
+          const reserved = save.homeSites?.[key];
+          const site = reserved && siteChoices(key, farm.sites).includes(reserved) ? reserved
+            : await new Promise<string>(resolve => openOverlay(createHomePlan({
+                def: newcomer, farm, audio, onChoose: spot => { closeOverlay(); resolve(spot); },
+              })));
+          save = { ...welcomed, homeSites: { ...save.homeSites, ...farm.sites, [key]: site } };
+        } else save = welcomed;
         // Money earned is never lost: an uncounted value box keeps its
         // coins into the new day, to be counted with that day's.
-        day = carryValueBox(rotateChoresForUnlocked(next), previousDay);
+        day = carryLitter(carryValueBox(rotateChoresForUnlocked(next), previousDay), previousDay);
       }
       // Gate time wasn't recorded in older saves. Honour their existing box.
       if (day.phase === 'gatesOpen' && !day.gateVisit) {
@@ -4610,7 +4718,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const resumePoint = resumed ? day.resumePoint : null;
       const resumableTask =
         resumePoint?.kind === 'minigame' &&
-        !String(resumePoint.taskInstance?.templateId ?? '').startsWith('stall-eggs');
+        !/^stall-(eggs|milk|wool)-/.test(resumePoint.taskInstance?.templateId ?? '');
       // Never a job on a finished day, nor one whose chore is already done.
       const parkedChoreDone = !!resumePoint?.choreId && day.chores.some((c) =>
         c.choreId === resumePoint.choreId && c.status === 'done' &&
@@ -4725,7 +4833,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         putFarmToBed();
       } else if (entry === 'egg-stall' && save.eggStall) {
         openStallProject();
-      } else if (day.phase === 'morning' && !day.chores.every((c) => c.status === 'done')) {
+      } else if (day.phase === 'morning' && !readyForVisitors(day)) {
         if (onboardingRunner.choresUnlocked()) {
           hud?.setObjectiveHint('shell.hud.morningChores');
           openCareBoard();
@@ -4770,7 +4878,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         if (activeOverlay || activeMinigame || choreInFlight) return;
         // Spending waits for the animals: the shop shortcut opens only once
         // the morning jobs are done (then any phase is fine).
-        if (day.phase === 'morning' && !day.chores.every((c) => c.status === 'done')) {
+        if (day.phase === 'morning' && !readyForVisitors(day)) {
           captions.caption('shop.visit.afterChores');
           return;
         }
@@ -4843,6 +4951,14 @@ export async function startGame(root: HTMLElement): Promise<void> {
     world.events.onInteract = (target) => {
       onboardingRunner.onInteract(target);
       handleInteract(target);
+    };
+    world.events.onLitterDrop = id => {
+      const next = dropScrap(day, id);
+      if (next === day) return;
+      day = next;
+      world.setPathLitter(unswept(day));
+      refreshPhaseOffer();
+      runGuarded('visitor-litter', () => persistWorld());
     };
     world.events.onStallCollection = () => {
       if (save.eggStall?.stage !== 'stocked') return;

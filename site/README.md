@@ -2,15 +2,17 @@
 
 The public-facing site for the game in `game/`: landing page, complete user
 guide, audience pages (parents, home education, schools), the six-world
-roadmap, and safety & privacy. Static HTML + one shared stylesheet
-(`assets/site.css`), zero dependencies, no build step.
+roadmap, and safety & privacy. Static HTML with local styles, illustrations and fonts. A small script handles the mobile menu and the farm tour. All links work without JavaScript.
 
 ## Structure
 
 ```
 index.html            Landing page
-assets/site.css       The whole design system
-assets/shots/         Screenshots from an earlier build (before the sculpted-model redraw); to be re-shot
+assets/site.css       Shared styles, also used by the offline family sheets
+assets/menu.js        Mobile menu and tour controls
+assets/fonts/         Local copies of Fredoka and Nunito with licences
+assets/meadow.webp    Rendered with game/art/website.py
+assets/shots/         Screenshots of the game with disposable keeper profiles
 guide/                Complete user guide for grown-ups
 parents/              Audience page: parents
 home-education/       Audience page: home educators
@@ -30,7 +32,7 @@ From `game/`, run `npm run build:site`. Serve `game/dist-site/` on a static host
   applied to every page (index, guide, parents, home-education,
   schools, worlds, safety, play).
 - Design tokens (palette, type, spacing) live at the top of
-  `assets/site.css`. Indigo is interactive-only, per the game's style guide.
+  `assets/site.css`.
 - Copy rules follow the project voice: plain, warm, specific, honest —
   British English. Claims about the game must stay true to
   `research/vision-and-roadmap.md` (especially the gap register: no
@@ -38,4 +40,4 @@ From `game/`, run `npm run build:site`. Serve `game/dist-site/` on a static host
 
 ## Licence
 
-The text and images on this site are CC BY 4.0 (see `LICENSE-CONTENT` at the repository root); `assets/site.css` is MIT.
+The text and images on this site are CC BY 4.0 (see `LICENSE-CONTENT` at the repository root). CSS and JavaScript are MIT. Font files from Fontsource retain their SIL Open Font Licences in `assets/fonts/`.

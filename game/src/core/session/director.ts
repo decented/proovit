@@ -36,6 +36,7 @@ import type {
   SettlementState,
   StringKey,
 } from '@core/types';
+import { readyForVisitors, unswept } from './paths';
 import type { SessionDirector } from '@core/ports';
 import { hash32 } from '@core/rng';
 import { learning } from '@tuning/index';
@@ -174,7 +175,7 @@ export function nextPhase(phase: DayPhase): DayPhase {
 
 /**
  * Completion conditions (structural, never a timer):
- *  - morning: every chore done. Chores always complete once engaged (hint
+ *  - morning: every pen cared for and yesterday’s litter cleared. Chores always complete once engaged (hint
  *    ladder), so this is engagement, never a maths gate.
  *  - gatesOpen / spendSave: child-driven — leaving is the completion.
  *  - settlement: the value box has been totalled.
@@ -183,7 +184,7 @@ export function nextPhase(phase: DayPhase): DayPhase {
 export function phaseComplete(day: GameDayState): boolean {
   switch (day.phase) {
     case 'morning':
-      return day.chores.every((c) => c.status === 'done');
+      return readyForVisitors(day);
     case 'gatesOpen':
       return true;
     case 'settlement':
@@ -237,7 +238,7 @@ function offersFor(day: GameDayState): readonly ChoiceOffer[] {
     const capped = day.optionalTasksDone >= learning.session.optionalTaskExperienceCap;
     // Beyond the cap the tasks remain (world consequence only) but the
     // selector stops promoting them — grinding is structurally pointless.
-    if (!day.pathTidied) offers.push(
+    if (unswept(day).length) offers.push(
       {
         kind: 'optionalTask',
         activityId: 'tidy-paths',

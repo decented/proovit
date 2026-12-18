@@ -25,7 +25,8 @@
  * beyond the day's own stored seed, no DOM.
  */
 
-import type { AnimalDef, Minor, WorldSave } from '@core/types';
+import { credit } from './wallet';
+import type { AnimalDef, GameDayState, Minor, WorldSave } from '@core/types';
 import { createRng } from '@core/rng';
 import { feel } from '@tuning/index';
 
@@ -108,4 +109,45 @@ export function emptyBasket(save: WorldSave): WorldSave {
 
 function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
+}
+
+/** Optional packing jobs. One batch stays on the shelf until the keeper
+ * sells it. Only care and farm days affect supply, never a maths result. */
+export const goods = ['milk', 'wool'] as const;
+export type Goods = typeof goods[number];
+export interface Batch {
+  day: number;
+  quantity: number;
+  packed: number;
+  sold?: boolean;
+}
+
+export function batchFor(save: WorldSave, day: GameDayState, kind: Goods): Batch | undefined {
+  const previous = save.batches?.[kind];
+  const recipe = feel.produce[kind];
+  if (previous) {
+    if (!previous.sold) return previous;
+    if (day.dayNumber < previous.day + recipe.interval) return;
+  }
+  const herd = save.animals.filter(a => a.speciesId === recipe.species);
+  const care = day.chores.filter(c => c.habitat === recipe.habitat);
+  if (!herd.length || !care.length || !care.every(c => c.status === 'done')) return;
+  return { day: day.dayNumber, quantity: herd.length * recipe.units, packed: 0 };
+}
+
+export function packOne(save: WorldSave, day: GameDayState, kind: Goods): WorldSave {
+  const batch = batchFor(save, day, kind);
+  if (!batch || batch.packed >= batch.quantity) return save;
+  const next = { ...batch, packed: batch.packed + 1 };
+  return { ...save, batches: { ...save.batches, [kind]: next } };
+}
+
+export function sellBatch(save: WorldSave, kind: Goods): WorldSave {
+  const batch = save.batches?.[kind];
+  if (!batch || batch.sold || batch.packed !== batch.quantity || !batch.quantity) return save;
+  return {
+    ...save,
+    batches: { ...save.batches, [kind]: { ...batch, sold: true } },
+    wallet: credit(save.wallet, batch.quantity * feel.produce[kind].priceMinor),
+  };
 }
