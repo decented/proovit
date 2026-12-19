@@ -23,6 +23,9 @@ interface GardenDeps extends FarmProjectDeps {
   onSave(next: Garden): Promise<void>;
   onOutcome(task: ValidatedTaskInstance, result: ActivityResult, next: Garden): Promise<void>;
   onBack(): void;
+  /** Supplied by the shell: whether the table stands on the grass, and how to walk there. */
+  hasTable?(): boolean;
+  walkToTable?(): void;
 }
 
 export function createGarden(deps: GardenDeps) {
@@ -58,8 +61,16 @@ export function createGarden(deps: GardenDeps) {
   function save(next: Garden) {
     g = next;
     pending = pending.then(() => deps.onSave(next))
-      .then(() => { warning.hidden = true; })
+      .then(() => { warning.hidden = true; offerWalk(); })
       .catch(() => { warning.hidden = false; });
+  }
+  /** The table appears once the served meal is saved, so the walk may be offered after the draw. */
+  function offerWalk() {
+    if (destroyed || g.stage !== 'done' || !g.lunch?.open || !g.lunch.served) return;
+    if (!deps.hasTable?.() || !deps.walkToTable || body.querySelector('.garden-walk-table')) return;
+    const walk = action('lunch.walk', walkToTable);
+    walk.classList.add('garden-walk-table');
+    body.append(walk);
   }
   async function leave() {
     if (busy) return;
@@ -71,6 +82,20 @@ export function createGarden(deps: GardenDeps) {
       busy = false;
       warning.querySelector('button')!.focus();
     }
+  }
+  async function walkToTable() {
+    if (busy) return;
+    busy = true;
+    await pending;
+    if (destroyed) return;
+    // A failed save keeps the overlay and its retry path: the walk waits.
+    if (!warning.hidden) {
+      busy = false;
+      warning.querySelector('button')!.focus();
+      return;
+    }
+    deps.onBack();
+    deps.walkToTable?.();
   }
   function go(next: Garden) {
     save(next);
@@ -542,6 +567,7 @@ export function createGarden(deps: GardenDeps) {
             if (command === 'back') body.querySelector<HTMLButtonElement>('.garden-open-lunch')?.focus();
             return g;
           }));
+          offerWalk();
           break;
         }
         if (g.changeCoins) {

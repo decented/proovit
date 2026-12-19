@@ -131,6 +131,94 @@ function evidence([instance, result]: Parameters<Outcome>) {
 }
 
 
+describe('walking to the lunch table', () => {
+  const served = () => changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(
+    deliver({ ...sample(), stage: 'share' }, 'pantry'), 'open'), { guests: 2 }), { plate: 0 }), { plate: 0 }), { plate: 1 }), { plate: 1 });
+  function mountServed(options: { table?: boolean } = {}) {
+    const onSave = vi.fn(async (_next: Garden) => undefined);
+    const audio = { speak: vi.fn(async () => undefined), speakText: vi.fn(async () => undefined),
+      attachHoldToHear: vi.fn(), cancel: vi.fn() };
+    const onBack = vi.fn();
+    const walkToTable = vi.fn();
+    const garden = changeLunch(served(), 'serve');
+    view = createGarden({ ...deps, garden: { ...garden, lunch: { ...garden.lunch!, open: true } }, clock, audio,
+      reducedMotion: true, onSave, onOutcome: vi.fn(), onBack, walkToTable, hasTable: () => options.table ?? true });
+    document.body.append(view.el);
+    return { onSave, onBack, walkToTable };
+  }
+  it('offers the walk only when the table stands on the grass', () => {
+    mountServed({ table: false });
+    expect(button('Walk to our table')).toBeUndefined();
+    view!.destroy();
+    mountServed();
+    expect(button('Walk to our table')).toBeDefined();
+  });
+  it('offers the walk after serving, once the saved meal has put the table on the grass', async () => {
+    const onSave = vi.fn(async (_next: Garden) => undefined);
+    const audio = { speak: vi.fn(async () => undefined), speakText: vi.fn(async () => undefined),
+      attachHoldToHear: vi.fn(), cancel: vi.fn() };
+    let table = false;
+    let finish!: () => void;
+    onSave.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => { table = true; resolve(undefined); }; }));
+    const unserved = changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(
+      deliver({ ...sample(), stage: 'share' }, 'pantry'), 'open'), { guests: 2 }), { plate: 0 }), { plate: 0 }), { plate: 1 }), { plate: 1 });
+    view = createGarden({ ...deps, garden: unserved, clock, audio, reducedMotion: true, onSave, onOutcome: vi.fn(),
+      onBack: vi.fn(), walkToTable: vi.fn(), hasTable: () => table });
+    document.body.append(view.el);
+    button('Serve lunch').click();
+    expect(document.body.textContent).toContain('In the jug');
+    expect(button('Walk to our table')).toBeUndefined();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
+    finish();
+    await vi.waitFor(() => expect(button('Walk to our table')).toBeDefined());
+    expect(document.querySelectorAll('.garden-walk-table')).toHaveLength(1);
+  });
+  it('does not offer the walk when the serving save failed', async () => {
+    const onSave = vi.fn(async (_next: Garden) => undefined);
+    const audio = { speak: vi.fn(async () => undefined), speakText: vi.fn(async () => undefined),
+      attachHoldToHear: vi.fn(), cancel: vi.fn() };
+    onSave.mockRejectedValueOnce(new Error('write failed'));
+    const unserved = changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(
+      deliver({ ...sample(), stage: 'share' }, 'pantry'), 'open'), { guests: 2 }), { plate: 0 }), { plate: 0 }), { plate: 1 }), { plate: 1 });
+    view = createGarden({ ...deps, garden: unserved, clock, audio, reducedMotion: true, onSave, onOutcome: vi.fn(),
+      onBack: vi.fn(), walkToTable: vi.fn(), hasTable: () => false });
+    document.body.append(view.el);
+    button('Serve lunch').click();
+    await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(false));
+    expect(button('Walk to our table')).toBeUndefined();
+  });
+  it('leaves, then walks, once the pending save has finished', async () => {
+    const { onSave, onBack, walkToTable } = mountServed();
+    let finish!: () => void;
+    onSave.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+    button('Back to deliveries').click();
+    button('See our lunch').click();
+    button('Walk to our table').click();
+    await Promise.resolve();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(walkToTable).not.toHaveBeenCalled();
+    finish();
+    await vi.waitFor(() => expect(walkToTable).toHaveBeenCalledOnce());
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+  it('stays, with its retry, when the save failed', async () => {
+    const { onSave, onBack, walkToTable } = mountServed();
+    button('Back to deliveries').click();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    onSave.mockRejectedValueOnce(new Error('write failed'));
+    button('See our lunch').click();
+    button('Walk to our table').click();
+    await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(false));
+    expect(onBack).not.toHaveBeenCalled();
+    expect(walkToTable).not.toHaveBeenCalled();
+    button('Save garden').click();
+    await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(true));
+    button('Walk to our table').click();
+    await vi.waitFor(() => expect(walkToTable).toHaveBeenCalledOnce());
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
 describe('market stall', () => {
   it('preserves help and the first response on return, including a failed save and retry', async () => {
     const { onSave } = mount(startPacking({ ...sample(), stage: 'harvest' }));

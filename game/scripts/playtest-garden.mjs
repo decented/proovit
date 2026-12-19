@@ -262,6 +262,11 @@ async function exercise(page, touch) {
     assert.ok(await serve.isEnabled());
     await place(serve);
     await saved('done', g => g.lunch?.served);
+    // Straight after serving, with no Back, the walk is offered once the save has put the table on the grass.
+    await button('Walk to our table').waitFor();
+    await click('Walk to our table');
+    await garden.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'See our lunch', exact: true }).waitFor();
     await resume();
     assert.equal(await rolls.count(), 0);
     assert.match(await garden.innerText(), /6 rolls × 2 beans = 12 beans/);
@@ -281,6 +286,61 @@ async function exercise(page, touch) {
     const after = await saved('done', g => g.lunch?.open && g.lunch.served);
     assert.deepEqual(after.wallet, before.wallet);
     assert.deepEqual(after.garden.deliveries, before.garden.deliveries);
+    // Walk to the table on the grass, look at the meal and leave everything as it was.
+    const coins = garden.locator('.garden-till button');
+    const chip = page.getByRole('button', { name: 'See our lunch', exact: true });
+    const snap = async () => JSON.stringify({ garden: (await read(page)).garden, wallet: (await read(page)).wallet, evidence: await read(page, 'evidence') });
+    const farmShot = async name => {
+      if (!process.env.GARDEN_SHOTS) return;
+      await page.locator('.la-door--opening').waitFor({ state: 'hidden' });
+      await page.screenshot({ path: process.env.GARDEN_SHOTS + '/' + name + (touch ? '-phone' : '') + '.png' });
+    };
+    const visitTable = async tag => {
+      await click('Walk to our table');
+      await garden.waitFor({ state: 'detached' });
+      await chip.waitFor();
+      await farmShot('table-' + tag);
+      const state = await snap();
+      await press(chip);
+      const meal = page.getByRole('dialog', { name: 'Lunch for 6' });
+      await meal.waitFor();
+      assert.equal(await meal.locator('.lunch-plate').count(), 6);
+      assert.equal(await meal.locator('.lunch-flower').count(), 2);
+      assert.equal(await meal.locator('.garden-walk-table, .garden-open-lunch, .lunch-roll').count(), 0);
+      assert.ok(await meal.locator('.la-overlay__panel').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'meal overflows');
+      assert.ok(await button('Done').isVisible());
+      await farmShot('meal-' + tag);
+      await click('Done');
+      await meal.waitFor({ state: 'detached' });
+      assert.equal(await snap(), state, 'visiting the table changed the save');
+    };
+    assert.equal(await chip.count(), 0);
+    const kept = await snap();
+    await visitTable('online');
+    assert.equal(await snap(), kept);
+    // Offline reload: reopen the garden, walk to the table again.
+    await page.context().setOffline(true);
+    await resume();
+    assert.ok(await button('Walk to our table').isVisible());
+    await visitTable('offline');
+    assert.equal(await snap(), kept);
+    // A half-counted till survives a reload and leaves the meal alone.
+    await open();
+    await click('Back to deliveries');
+    await click('Practise change');
+    await press(coins.first());
+    const tray = await saved('done', g => g.changeCoins?.length === 1 && g.lunch?.served);
+    const trayState = await snap();
+    await page.context().setOffline(true);
+    await resume();
+    assert.equal(await coins.first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await snap(), trayState);
+    assert.deepEqual(tray.wallet, before.wallet);
+    await image('till');
+    await click('Back to deliveries');
+    await click('See our lunch');
+    await visitTable('after-till');
+    await open();
     await click('Back to deliveries');
     await click('Plant another bed');
     const fresh = await saved('plant');
@@ -288,6 +348,11 @@ async function exercise(page, touch) {
     assert.deepEqual(fresh.garden.bed, ['flowers', 'beans', null, null, null, null]);
     assert.ok(fresh.garden.neighbourGrowing && fresh.garden.neighbourFlowers);
     assert.deepEqual(await read(page, 'evidence'), records);
+    await press(garden.locator('.la-overlay__exit'));
+    await garden.waitFor({ state: 'detached' });
+    await click('Not now');
+    assert.equal(await chip.count(), 0);
+    await farmShot('replanted');
     assert.deepEqual(issues, []);
     console.log('Lunch, guest changes, offline return, one meal and two gardens passed', touch ? 'touch' : 'desktop');
     return;

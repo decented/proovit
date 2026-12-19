@@ -229,6 +229,18 @@ Chrome and Firefox passed `node scripts/playtest-garden.mjs --paper` on desktop 
 
 All 176 focused checks passed. Opus independently ran 69 garden and lunch tests, 46 shell and accessibility checks and both offline browser routes. The hosted check passed for the staged website and the portable copy. A separate playthrough opened the sheet with one bean on a roll, then restored the partial meal offline. Print previews establish page layout. A family trial would tell us whether the instructions are clear to children.
 
+### A table on the grass, 19 December 2026
+
+A served lunch now draws a table beside the garden. Build `54b4dce0d328` adds **Walk to our table** to the served meal and **See our lunch** beside the table, which opens a read-only copy of the meal with **Done**. Looking never saves. Replanting removes the table. The [guide](../../site/guide/index.html#village-lunch) describes the walk.
+
+From `game/`, all of these ran on this build and passed: `npm run typecheck`; `npm test -- --maxWorkers=4 --testTimeout=20000` (3,066 tests across 180 files); `npm run build:release`; `node scripts/playtest-garden.mjs --lunch`; the same with `--large`; `xvfb-run -a node scripts/playtest-garden.mjs --lunch --firefox --large`; `node scripts/playtest-garden.mjs --paper --large`; `node scripts/playtest-hosted.mjs dist-site`; and `git diff --check`. Each garden run covers desktop and simulated touch. The release checksums matched.
+
+The `--lunch` playthrough presses **Walk to our table** straight after **Serve lunch**, waits for the chip, opens the meal (6 plates, 2 flowers) and closes it. It then reloads offline and walks again. A half-counted till survives a reload with the wallet and one maths record unchanged. It compares garden, wallet and maths records byte for byte before and after each visit, then replants and checks that the table, the chip and the saved lunch are gone. A served lunch and a counting tray cannot be open together in the garden, so a visit was never made with a tray open.
+
+The first playthrough found that the walk was not offered right after serving, because the table appears only once the save finishes. It also found that the walk ended on the jobs menu instead of the grass when the garden was opened from that menu. Both are fixed, with unit tests for the first and the playthrough for the second.
+
+On the 390-pixel and 320-pixel phone screens the table sits at the right edge, partly under the music and volume buttons, and the chip text wraps. It can still be tapped. At 150% text the meal panel scrolls to reach **Done**. Touch was browser emulation only, on no real device. These checks do not tell us whether children understand the table.
+
 #### Continuing the garden work
 
 - Start with [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.

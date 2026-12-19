@@ -49,6 +49,8 @@ import { createScheduler, type SpacedScheduler } from '@core/scheduler/scheduler
 import { recallIntervalSeconds } from '@core/scheduler/stability';
 import { assessActivity } from './assess';
 import { createGarden } from './garden';
+import { servedLunch } from './garden/lunch';
+import { servedTable } from '@world/villageLunch';
 import { createPicnic, picnicAction } from './picnic';
 import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
@@ -2499,6 +2501,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
         garden: save.garden, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
         world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
         makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
+        // onBack may reopen the menu the garden came from; the walk always ends on the grass.
+        walkToTable: () => { closeOverlay(); syncWorld(); refreshPhaseOffer(); void world.walkTo('lunch'); },
+        hasTable: () => world.hasLunchTable(),
         onSave: async (next) => {
           const previous = save.garden;
           save = { ...save, garden: next };
@@ -2517,6 +2522,20 @@ export async function startGame(root: HTMLElement): Promise<void> {
           world.setGarden(next);
         },
       }));
+    }
+
+    /** The meal on the grass: a read-only look at what was served. It never
+     * writes the garden, so a half-counted till, seeds and progress stay as they were. */
+    function openServedLunch() {
+      const garden = save.garden;
+      if (!garden?.lunch?.served) return;
+      const close = () => { closeOverlay(); syncWorld(); refreshPhaseOffer(); };
+      const { root, body } = uiOverlay({ titleKey: 'lunch.title', titleSlots: { guests: garden.lunch.plates.length }, audio, onExit: close });
+      root.classList.add('garden');
+      root.setAttribute('aria-label', t('lunch.title', { guests: garden.lunch.plates.length }));
+      root.classList.toggle('garden-still', prefsStore.get().reducedMotion);
+      body.append(servedLunch(garden, audio, uiButton({ key: 'common.action.done', kind: 'primary', audio, onPress: close })));
+      openOverlay({ el: root, destroy: () => audio.cancel() });
     }
 
     function picnicOffer(onBack: () => void) {
@@ -4123,6 +4142,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
         case 'garden':
           openGarden(() => { closeOverlay(); syncWorld(); refreshPhaseOffer(); });
           break;
+        case 'lunch':
+          if (servedTable(save.garden)) openServedLunch();
+          break;
         case 'picnic':
           picnicOffer(() => { closeOverlay(); syncWorld(); refreshPhaseOffer(); })?.open();
           break;
@@ -4243,6 +4265,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
           return penJobInteraction('guinea-pig') ?? withPress('pet.hold', 'hand');
         case 'garden':
           return withPress('garden.title', 'flower');
+        case 'lunch':
+          return servedTable(save.garden) ? withPress('lunch.visit', 'basket') : null;
         case 'picnic':
           return picnicOffer(closeOverlay) ? withPress('picnic.title', 'basket') : null;
         case 'egg-counter':

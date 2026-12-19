@@ -4,6 +4,7 @@ export const lunch: StringCatalogue = {
   'lunch.open': { text: 'Village lunch', iconId: 'basket' },
   'lunch.continue': { text: 'Finish making lunch', iconId: 'basket' },
   'lunch.visit': { text: 'See our lunch', iconId: 'basket' },
+  'lunch.walk': { text: 'Walk to our table', iconId: 'arrow-right' },
   'lunch.title': { text: 'Lunch for {guests}' },
   'lunch.guests': { text: '{guests} guests', iconId: 'heart' },
   'lunch.choose': { text: 'How many guests?' },

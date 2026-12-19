@@ -24,6 +24,7 @@ export type InteractableId =
   | 'egg-counter'
   | 'picnic'
   | 'garden'
+  | 'lunch'
   | 'valuebox'
   // Contract addition (see docs/decisions.md): the entrance gate is worked by
   // the keeper — opened and closed to admit visitors — so it needs its own
