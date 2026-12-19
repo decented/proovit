@@ -170,6 +170,34 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--split')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Family · 2 baskets', 'Take to market']) await click(name);
+    await garden.locator('input').fill('8');
+    for (const name of ['Send baskets', 'Save one bean to plant', 'Save a flower for seed', 'Share between two homes']) await click(name);
+    await click('Back to choices');
+    await click('Share between two homes');
+    await click('Swap the extras');
+    await saved('share', g => g.oddTo === 'neighbour');
+    await page.context().setOffline(true);
+    await resume();
+    assert.match(await garden.innerText(), /without a partner goes to your neighbour/);
+    await image('split');
+    await click('Send both shares');
+    const done = await saved('done');
+    assert.deepEqual(done.garden.deliveries.pantry, { beans: 6, lettuce: 1, flowers: 1 });
+    assert.deepEqual(done.garden.deliveries.neighbour, { beans: 7, lettuce: 1, flowers: 2 });
+    await resume();
+    await click('Where did it grow?');
+    assert.match(await garden.innerText(), /For the neighbour · 7/);
+    assert.match(await garden.innerText(), /In the pantry · 6/);
+    await click('Back to deliveries');
+    await click('Plant another bed');
+    await saved('plant', g => g.neighbourGrowing && g.neighbourFlowers && !g.oddTo);
+    assert.equal((await read(page, 'evidence')).length, 1);
+    assert.deepEqual(issues, []);
+    console.log('Pair sharing, swap, offline return and two gardens passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--story')) {
     for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Family · 2 baskets', 'Take to market']) await click(name);
     await garden.locator('input').fill('8');

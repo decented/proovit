@@ -126,6 +126,10 @@ The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery
 
 A clean-out supplies old bedding. The village takes bedding or free leaves for its heap and gives the keeper finished compost from an older heap. The keeper divides six litres of rain between three pots (1 + 2 + 3). Water can be returned and shared again. Uncut flowers stay across plantings. Cutting supplies two flowers once, leaving the sunflower for bees. In a bed with two bean patches, two lettuces and one flower patch beside beans, the extra flowers allow a third basket. Both choices are welcome.
 
+### Share between two homes
+
+After putting seeds aside, the keeper can share one of each pair with a neighbour and keep the other. Preview both shares, choose which home gets the unpaired items, or go back. A split saves both pictures together. Each remains the last delivery to that home until replaced. The next planting can start a mixed bed at both homes. No choice changes anyone’s maths record or farm money.
+
 ### Show a customer around
 
 After delivery, **Where did it grow?** lets the keeper answer a visitor’s question about the last harvest. Select a crop to trace the patches and any cut flowers, then see what was packed, saved for seed and delivered. The totals describe just this bed, even if other delivery pictures remain. A customer buying bouquets can see which crops grew alongside them.

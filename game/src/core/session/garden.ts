@@ -39,6 +39,8 @@ export interface Garden {
   destination?: Destination;
   savedSeed?: boolean;
   savedFlower?: boolean;
+  // Set during the two-household preview and retained for its receipt.
+  oddTo?: 'pantry' | 'neighbour';
   neighbourFlowers?: boolean;
   // The neighbour's latest delivery is a dated picture, never spendable stock.
   neighbourGrowing?: boolean;
@@ -171,17 +173,38 @@ export function cropStory(g: Garden, crop: Crop) {
 }
 
 export function reserveFlower(g: Garden): Garden {
-  if (g.stage !== 'share' || !marketOrder(g).left.flowers) return g;
+  if (g.stage !== 'share' || g.oddTo || !marketOrder(g).left.flowers) return g;
   return { ...g, savedFlower: !g.savedFlower };
 }
 
 export function reserveSeed(g: Garden): Garden {
-  if (g.stage !== 'share' || !marketOrder(g).left.beans) return g;
+  if (g.stage !== 'share' || g.oddTo || !marketOrder(g).left.beans) return g;
   return { ...g, savedSeed: !g.savedSeed };
 }
 
+export function pairedShares(g: Garden) {
+  const all = surplus(g);
+  if (!crops.some(crop => all[crop] >= 2)) return null;
+  const pantry = { ...all };
+  const neighbour = { ...all };
+  for (const crop of crops) {
+    const half = all[crop] / 2;
+    pantry[crop] = g.oddTo === 'neighbour' ? Math.floor(half) : Math.ceil(half);
+    neighbour[crop] = all[crop] - pantry[crop];
+  }
+  return { pantry, neighbour, hasOdd: crops.some(crop => all[crop] % 2 !== 0) };
+}
+
+export function deliverPair(g: Garden): Garden {
+  if (g.stage !== 'share' || !g.oddTo) return g;
+  const pair = pairedShares(g);
+  if (!pair) return g;
+  return { ...g, stage: 'done', destination: 'neighbour', neighbourFlowers: false, neighbourGrowing: false,
+    deliveries: { ...g.deliveries, pantry: pair.pantry, neighbour: pair.neighbour } };
+}
+
 export function deliver(g: Garden, destination: Destination): Garden {
-  if (g.stage !== 'share') return g;
+  if (g.stage !== 'share' || g.oddTo) return g;
   return {
     ...g, stage: 'done', destination, deliveries: { ...g.deliveries, [destination]: surplus(g) },
     neighbourFlowers: destination === 'neighbour' ? false : g.neighbourFlowers,
@@ -229,7 +252,15 @@ export function validGarden(value: unknown): value is Garden {
   if (g.savedSeed && (!left.beans || (g.stage !== 'share' && g.stage !== 'done'))) return false;
   if (g.neighbourGrowing !== undefined && typeof g.neighbourGrowing !== 'boolean') return false;
   if (g.neighbourGrowing && !g.deliveries.neighbour?.beans) return false;
-  if (g.stage === 'done') {
+  if (g.oddTo !== undefined) {
+    if ((g.oddTo !== 'pantry' && g.oddTo !== 'neighbour') || (g.stage !== 'share' && g.stage !== 'done')) return false;
+    const pair = pairedShares(g);
+    if (!pair || (g.oddTo === 'neighbour' && !pair.hasOdd)) return false;
+    if (g.stage === 'done') {
+      if (g.destination !== 'neighbour' || g.neighbourGrowing ||
+          !crops.every(c => g.deliveries.neighbour?.[c] === pair.neighbour[c] && g.deliveries.pantry?.[c] === pair.pantry[c])) return false;
+    } else if (g.destination !== undefined) return false;
+  } else if (g.stage === 'done') {
     const delivery = g.destination && g.deliveries[g.destination];
     const sent = surplus(g);
     if (!delivery || !crops.every(c => sent[c] === delivery[c])) return false;

@@ -5,7 +5,7 @@ import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, deliverPair, pairedShares, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -258,6 +258,19 @@ it('balances both kinds of order, saved seeds and gifts on every playable bed', 
         const bouquets = n === 0;
         const g = reserveFlower(reserveSeed({ ...newGarden(), bed, stage: 'share', border,
           bouquets, requestedBaskets: bouquets ? undefined : n }));
+        const pair = pairedShares(g);
+        if (pair) {
+          for (const oddTo of ['pantry', 'neighbour'] as const) {
+            if (!pair.hasOdd && oddTo === 'neighbour') continue;
+            const divided = deliverPair({ ...g, oddTo });
+            const { pantry, neighbour } = divided.deliveries;
+            const available = surplus(g);
+            if (!validGarden(divided) || !pantry || !neighbour || !crops.every(c =>
+              pantry[c] + neighbour[c] === available[c] && Math.abs(pantry[c] - neighbour[c]) <= 1)) {
+              throw new Error('Split mismatch on bed ' + code);
+            }
+          }
+        }
         const done = deliver(g, 'neighbour');
         const gift = done.deliveries.neighbour!;
         for (const crop of crops) {
@@ -348,4 +361,23 @@ it('can explain where a bouquet came from, including the border', () => {
     total: 10, extra: 0, border: 2, packed: 10, saved: 0, remaining: 0,
   });
   expect(cropStory(g, 'beans')).toMatchObject({ extra: 4, remaining: 11, total: 12, saved: 1, packed: 0 });
+});
+
+it('saves the two-home preview and rejects inconsistent receipts', () => {
+  const preview: Garden = { ...sample(), stage: 'share', oddTo: 'pantry' };
+  expect(validGarden(preview)).toBe(true);
+  expect(deliver(preview, 'picnic')).toBe(preview);
+  const done = deliverPair(preview);
+  expect(validGarden(done)).toBe(true);
+  expect(deliverPair(done)).toBe(done);
+  expect(done.deliveries.neighbour).toEqual({ beans: 0, lettuce: 0, flowers: 1 });
+  expect(done.deliveries.pantry).toEqual({ beans: 0, lettuce: 1, flowers: 1 });
+  expect(validGarden({ ...done, oddTo: 'neighbour' })).toBe(false);
+  expect(validGarden({ ...done, destination: 'picnic' })).toBe(false);
+  expect(validGarden({ ...done, deliveries: { neighbour: done.deliveries.neighbour } })).toBe(false);
+  expect(validGarden({ ...newGarden(), oddTo: 'pantry' })).toBe(false);
+  expect(reserveFlower(preview)).toBe(preview);
+  const small = reserveFlower({ ...preview, oddTo: undefined });
+  expect(pairedShares(small)).toBeNull();
+  expect(validGarden({ ...small, oddTo: 'pantry' })).toBe(false);
 });

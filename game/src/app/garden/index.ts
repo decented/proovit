@@ -1,8 +1,8 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, chooseBaskets, cropStory, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
-  type Crop, type Garden, type GardenDraft,
+  checkOrder, chooseBaskets, cropStory, deliverPair, pairedShares, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
+  type Crop, type Produce, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
 import { button, h, iconLabel, overlay } from '@ui/overlays/dom';
@@ -322,6 +322,36 @@ export function createGarden(deps: GardenDeps) {
     latency.markRenderReady();
   }
 
+  function loosePieces(stock: Produce) {
+    const loose = h('div', 'garden-surplus');
+    for (const crop of crops) {
+      for (let i = 0; i < stock[crop]; i++) loose.append(pieceArt(crop));
+    }
+    return loose;
+  }
+
+  function previewShares() {
+    const preview = h('div', 'garden-story garden-pair');
+    preview.setAttribute('role', 'status');
+    preview.setAttribute('aria-atomic', 'true');
+    function refresh() {
+      const pair = pairedShares(g)!;
+      preview.replaceChildren(label('garden.splitHome'), loosePieces(pair.pantry), label('garden.stock', pair.pantry),
+        label('garden.splitAway'), loosePieces(pair.neighbour), label('garden.stock', pair.neighbour));
+      if (pair.hasOdd) preview.append(label('garden.odd.' + g.oddTo));
+    }
+    refresh();
+    body.append(label('garden.pairs'), preview);
+    if (pairedShares(g)!.hasOdd) body.append(action('garden.swap', () => {
+      save({ ...g, oddTo: g.oddTo === 'pantry' ? 'neighbour' : 'pantry' });
+      refresh();
+    }));
+    body.append(row(action('garden.splitBack', () => {
+      go({ ...g, oddTo: undefined });
+      body.querySelector<HTMLButtonElement>('.garden-both')?.focus();
+    }), action('garden.sendPair', () => go(deliverPair(g)), true)));
+  }
+
   function showHarvest() {
     const title = iconLabel({ key: 'garden.trace', tag: 'h3', audio });
     const grid = bed(false);
@@ -337,7 +367,8 @@ export function createGarden(deps: GardenDeps) {
       if (story.extra) info.append(label('garden.sourceBee', { extra: story.extra }));
       if (story.border) info.append(label('garden.sourceBorder'));
       info.append(label('garden.split', { total: story.total, packed: story.packed, saved: story.saved }),
-        label('garden.sent.' + g.destination, { remaining: story.remaining }));
+        label('garden.sent.' + g.destination, { remaining: g.oddTo ? g.deliveries.neighbour![crop] : story.remaining }));
+      if (g.oddTo) info.append(label('garden.sent.pantry', { remaining: g.deliveries.pantry![crop] }));
     }
     const tabs = row(...options);
     tabs.classList.add('garden-offers');
@@ -388,7 +419,7 @@ export function createGarden(deps: GardenDeps) {
     const { stock, flights, baskets } = harvest(g.bed, g.border);
     const { groups, left } = marketOrder(g);
     const prefix = g.bouquets ? 'bouquet.' : 'garden.';
-    const heading = g.changeCoins ? 'garden.till' : g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
+    const heading = g.stage === 'share' && g.oddTo ? 'garden.both' : g.changeCoins ? 'garden.till' : g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
     const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets: groups, each: 4, total: groups * 4 }, audio });
     body.replaceChildren(title);
     switch (g.stage) {
@@ -413,6 +444,10 @@ export function createGarden(deps: GardenDeps) {
         break;
       case 'pack': packing(initial); break;
       case 'share': {
+        if (g.oddTo) {
+          previewShares();
+          break;
+        }
         const rack = row();
         for (let i = 0; i < groups; i++) {
           const full = h('div', 'garden-basket');
@@ -420,10 +455,7 @@ export function createGarden(deps: GardenDeps) {
           rack.append(full);
         }
         const remaining = surplus(g);
-        const loose = h('div', 'garden-surplus');
-        for (const crop of crops) {
-          for (let i = 0; i < remaining[crop]; i++) loose.append(pieceArt(crop));
-        }
+        const loose = loosePieces(remaining);
         body.append(rack, label('garden.left'), loose, label('garden.stock', remaining));
         if (left.beans) {
           const seed = action(g.savedSeed ? 'garden.release' : 'garden.reserve', () => {
@@ -442,6 +474,11 @@ export function createGarden(deps: GardenDeps) {
           flower.classList.add('garden-flower-seed');
           body.append(flower);
           if (g.savedFlower) body.append(label('garden.flowerSaved'));
+        }
+        if (pairedShares(g)) {
+          const both = action('garden.both', () => go({ ...g, oddTo: 'pantry' }));
+          both.classList.add('garden-both');
+          body.append(both);
         }
         body.append(row(...destinations.map(where => action('garden.' + where, () => go(deliver(g, where))))));
         break;

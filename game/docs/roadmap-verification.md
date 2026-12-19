@@ -202,3 +202,7 @@ Market day went live in `8c3e192`. Build `ac819bb56380` adds optional pretend ch
 ### Where did it grow, 19 December 2026
 
 The pretend till went live in `83360df`. Build `061c3a869c38` traces a crop from numbered patches to the final delivery. Opus passed 92 focused checks and `node scripts/playtest-garden.mjs --story` on desktop and touch. Firefox also passed both paths. Across the 4,096 layouts the tests check every playable order with and without cut flowers. They reconcile the harvest and delivery and include the bee contribution once. The browser test reopens a gift offline, reads all three crops and confirms that viewing them leaves the saved garden and attempt count unchanged. All three release archives passed checksum verification.
+
+### Share between two homes, 19 December 2026
+
+Crop stories went live in `2a7a581`. Build `a11723654e7c` adds paired sharing. Opus passed 93 focused checks and the desktop and touch scenarios in `node scripts/playtest-garden.mjs --split`. Firefox also passed both paths. The test sends 6 beans, 1 lettuce and 1 flower to the pantry and 7 beans, 1 lettuce and 2 flowers to the neighbour, restores the receipt and checks the next planting. All playable orders are checked for conservation and a difference of at most one of each crop. All three release checksums passed.

@@ -1,6 +1,15 @@
 import type { StringCatalogue } from '../index';
 
 export const garden: StringCatalogue = {
+  'garden.both': { text: 'Share between two homes', iconId: 'heart' },
+  'garden.pairs': { text: 'Make pairs of each crop. Keep one of each pair and give one to your neighbour.' },
+  'garden.splitHome': { text: 'Your pantry' },
+  'garden.splitAway': { text: 'Your neighbour' },
+  'garden.odd.pantry': { text: 'Anything without a partner stays in your pantry.' },
+  'garden.odd.neighbour': { text: 'Anything without a partner goes to your neighbour.' },
+  'garden.swap': { text: 'Swap the extras', iconId: 'undo' },
+  'garden.splitBack': { text: 'Back to choices', iconId: 'arrow-left' },
+  'garden.sendPair': { text: 'Send both shares', iconId: 'basket' },
   'garden.trace': { text: 'Where did it grow?', iconId: 'flower' },
   'garden.ask.basket': { text: 'A customer asks where the food and flowers came from. Choose a crop to show them.' },
   'garden.ask.bouquet': { text: 'A customer asks what grew alongside the flowers. Choose a crop to show them.' },
