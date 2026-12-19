@@ -126,6 +126,10 @@ The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery
 
 A clean-out supplies old bedding. The village takes bedding or free leaves for its heap and gives the keeper finished compost from an older heap. The keeper divides six litres of rain between three pots (1 + 2 + 3). Water can be returned and shared again. Uncut flowers stay across plantings. Cutting supplies two flowers once, leaving the sunflower for bees. In a bed with two bean patches, two lettuces and one flower patch beside beans, the extra flowers allow a third basket. Both choices are welcome.
 
+### Market day away from the screen
+
+[Print the market](../../site/home-education/market-day/index.html) or draw counters for the same harvest of 22 beans, four lettuces and eight flowers. Each basket costs a pretend £1. The customer pays with £5. Compare what each order leaves for food and for planting two gardens, then reset and swap roles. The paper exercise has no effect on the farm wallet. A4 and Letter sheets are part of the guides archive.
+
 ### Where the garden could lead
 
 | Stage | What the keeper does | Maths and acceptance check |

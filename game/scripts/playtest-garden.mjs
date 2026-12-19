@@ -82,6 +82,22 @@ async function exercise(page, touch) {
   }
   await page.goto(url);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  if (process.argv.includes('--paper')) {
+    await page.context().setOffline(true);
+    await page.goto(url + 'family/first-visits.html');
+    await page.getByRole('link', { name: 'Printable market activity' }).click();
+    await page.getByRole('heading', { name: 'Market day at the kitchen table' }).waitFor();
+    for (const [crop, count] of [['bean', 22], ['lettuce', 4], ['flower', 8]]) {
+      const tokens = page.locator('use[href="#' + crop + '"]');
+      assert.equal(await tokens.count(), count);
+      assert.ok(await tokens.evaluateAll(els => els.every(el => el.getBBox().width > 0)));
+    }
+    assert.equal(await page.locator('.coins span').count(), 6);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(issues, []);
+    console.log('Offline printable and counters passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   await page.locator('input').nth(0).fill('Robin');
   await page.locator('input').nth(1).fill('Apple Farm');
   await click('Off to the farm');

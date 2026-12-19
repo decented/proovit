@@ -190,3 +190,7 @@ The parallel run passed 3,002 of 3,003 checks. One feeding scenario timed out af
 ### Flexible orders, 19 December 2026
 
 Cottage seeds went live in `0bef1a2`. Build `275681d837bf` shows what the family, bakery and café orders will leave. Opus passed 87 focused checks and `node scripts/playtest-garden.mjs --orders` on desktop and touch. Firefox also passed. That script checks the singular lettuce on the bakery preview, restores a family order offline, confirms the eight-bean question and reconciles the pantry with the preview. All three archive checksums passed.
+
+### Market day at the kitchen table, 19 December 2026
+
+Flexible orders went live in `7735ebf`. Build `2c0884a70a38` includes the printable activity in the game’s offline cache. Opus independently checked the three answers and passed 28 garden and border checks plus the offline desktop and touch script. Run `node scripts/playtest-garden.mjs --paper` after building the site. Chrome and Firefox both passed. The A4 and Letter PDFs each fit one page. The release build checked 393 local links and images on 14 pages. All three archives matched their checksums. The pretend £5 payment and change belong to the paper exercise only.

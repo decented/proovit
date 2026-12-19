@@ -99,7 +99,7 @@ archive('site', {**site, 'LICENSE': (game / 'LICENSE').read_bytes(),
                  'LICENSE-CONTENT': content, 'THREE-LICENSE': (game / 'node_modules/three/LICENSE').read_bytes()})
 papers = {f'{size}/{title}.pdf': (release / 'print' / size / (title + '.pdf')).read_bytes()
           for size in ('A4', 'Letter')
-          for title in ('home-education', 'schools', 'kitchen-table-cafe', 'optional-notes')}
+          for title in ('home-education', 'schools', 'kitchen-table-cafe', 'market-day', 'optional-notes')}
 for path, data in papers.items():
     if not data.startswith(b'%PDF-') or b'file://' in data.lower() or str(game).encode() in data:
         raise ValueError(f'Invalid PDF or local machine path in {path}')
