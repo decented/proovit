@@ -34,6 +34,8 @@ describe('agree()', () => {
     ['1 groups of 3 makes 3', '1 group of 3 makes 3'],
     ['How many jugs on 1 crates?', 'How many jugs on 1 crate?'],
     ['1 boxes and 1 bunches', '1 box and 1 bunch'],
+    ['1 rolls and 1 halves', '1 roll and 1 half'],
+    ['11 rolls and 21 halves', '11 rolls and 21 halves'],
     ['after 1 goes', 'after 1 go'],
     ['Share them between the 1 sheep.', 'Share them between the sheep.'],
     ['The 1 goats need 3 scoops each.', 'The goat needs 3 scoops each.'],

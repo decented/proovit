@@ -5,6 +5,7 @@ import { launchPlaytest } from './playtest-browser.mjs';
 import { preview } from 'vite';
 
 const useFirefox = process.argv.includes('--firefox');
+const large = process.argv.includes('--large');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const server = await preview({ root, build: { outDir: 'dist-site' }, preview: { host: '127.0.0.1', port: 0 } });
 const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/play/';
@@ -14,7 +15,7 @@ try {
   for (const touch of [false, true]) {
     const context = await browser.newContext({
       hasTouch: touch || !useFirefox, isMobile: touch && !useFirefox, reducedMotion: touch ? 'reduce' : 'no-preference',
-      viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      viewport: touch ? { width: large ? 320 : 390, height: 844 } : { width: 1280, height: 800 },
     });
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
@@ -59,7 +60,10 @@ async function exercise(page, touch) {
       const fits = await garden.locator('.la-overlay__panel').evaluate(el => el.scrollWidth <= el.clientWidth + 1);
       assert.ok(fits, name + ' has horizontal overflow');
     }
-    if (process.env.GARDEN_SHOTS) await page.screenshot({ path: process.env.GARDEN_SHOTS + '/' + name + (touch ? '-phone' : '') + '.png' });
+    if (process.env.GARDEN_SHOTS) {
+      await page.locator('.la-door--opening').waitFor({ state: 'hidden' });
+      await page.screenshot({ path: process.env.GARDEN_SHOTS + '/' + name + (touch ? '-phone' : '') + '.png' });
+    }
   };
   async function saved(stage, match = () => true) {
     for (let i = 0; i < 80; i++) {
@@ -102,6 +106,16 @@ async function exercise(page, touch) {
   await page.locator('input').nth(1).fill('Apple Farm');
   await click('Off to the farm');
   await click("I'll look round myself");
+  if (large) {
+    await click('Go on');
+    await click('Farm menu');
+    await click('Settings');
+    for (const name of ['Text size 1.5', 'Easier reading', 'Stronger colours']) {
+      await click(name);
+      assert.equal(await button(name).getAttribute('aria-pressed'), 'true', name);
+    }
+    await click('Back');
+  }
   if (process.argv.includes('--border')) {
     await click('Today’s jobs');
     await click('Mucking out at the goat pen');
@@ -170,6 +184,93 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--lunch')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Family · 2 baskets', 'Take to market']) await click(name);
+    await garden.locator('input').fill('8');
+    for (const name of ['Send baskets', 'Save one bean to plant', 'Save a flower for seed',
+      'Share between two homes', 'Swap the extras', 'Send both shares']) await click(name);
+    const before = await saved('done');
+    const records = await read(page, 'evidence');
+    assert.equal(records.length, 1);
+    await click('Village lunch');
+    const rolls = garden.locator('.lunch-roll');
+    const table = garden.locator('.lunch-sources tbody');
+    const serve = button('Serve lunch');
+    const place = async el => {
+      if (touch) return el.tap();
+      // Use the dialog's real tab order on desktop.
+      for (let i = 0; i < 16; i++) {
+        if (await el.evaluate(node => node === document.activeElement)) return page.keyboard.press('Space');
+        await page.keyboard.press('Tab');
+      }
+      assert.fail('Cannot reach ' + el);
+    };
+    const checkTable = async expected => {
+      if (large) assert.ok(await garden.evaluate(el => getComputedStyle(el).fontSize === getComputedStyle(document.documentElement).fontSize));
+      const cells = await table.locator('tr').evaluateAll(rows => rows.map(r => [...r.cells].map(c => c.textContent)));
+      assert.deepEqual(cells, expected);
+      const small = await garden.locator('.garden-lunch button:visible').evaluateAll(buttons =>
+        buttons.filter(b => b.offsetWidth < 48 || b.offsetHeight < 48).map(b => b.outerHTML.slice(0, 100)));
+      assert.deepEqual(small, []);
+      assert.doesNotMatch(await garden.innerText(), /⟦|\{\w+\}|\bNaN\b|\bundefined\b/);
+    };
+    assert.equal(await rolls.count(), 4);
+    await place(button('2 guests'));
+    await checkTable([['Both homes', '4', '1'], ['Village garden', '0', '0'], ['For 2 rolls', '4', '1']]);
+    assert.match(await garden.innerText(), /Left for later · 8 beans · 1 lettuce · 1 flower/);
+    await place(rolls.first());
+    assert.equal(await rolls.first().getAttribute('aria-label'), 'Roll 1. 1 bean. Add a bean.');
+    await place(rolls.first());
+    await place(rolls.first());
+    assert.match(await garden.innerText(), /0 of 4 beans/);
+    await place(rolls.first());
+    await click('6 guests');
+    await saved('done', g => g.lunch?.plates.length === 6 && g.lunch.plates[0] === 1);
+    await page.context().setOffline(true);
+    await resume();
+    assert.equal(await button('6 guests').getAttribute('aria-pressed'), 'true');
+    assert.match(await garden.innerText(), /1 of 12 beans/);
+    assert.ok(await serve.isDisabled());
+    const six = [['Both homes', '12', '2'], ['Village garden', '0', '1'], ['For 6 rolls', '12', '3']];
+    await checkTable(six);
+    await image('lunch');
+    for (let i = 0; i < 6; i++) {
+      if (i) await place(rolls.nth(i));
+      await place(rolls.nth(i));
+    }
+    assert.ok(await serve.isEnabled());
+    await place(serve);
+    await saved('done', g => g.lunch?.served);
+    await resume();
+    assert.equal(await rolls.count(), 0);
+    assert.match(await garden.innerText(), /6 rolls × 2 beans = 12 beans/);
+    assert.match(await garden.innerText(), /Pip cut 3 lettuces into 6 halves/);
+    assert.match(await garden.innerText(), /In the jug · 2 flowers/);
+    assert.equal(await garden.locator('.lunch-plate').count(), 6);
+    assert.equal(await garden.locator('.lunch-flower').count(), 2);
+    await checkTable(six);
+    await image('served');
+    await click('Back to deliveries');
+    assert.ok(await button('See our lunch').evaluate(b => b === document.activeElement));
+    await click('Practise change');
+    await click('Back to deliveries');
+    await click('See our lunch');
+    assert.equal(await serve.count(), 0);
+    await checkTable(six);
+    const after = await saved('done', g => g.lunch?.open && g.lunch.served);
+    assert.deepEqual(after.wallet, before.wallet);
+    assert.deepEqual(after.garden.deliveries, before.garden.deliveries);
+    await click('Back to deliveries');
+    await click('Plant another bed');
+    const fresh = await saved('plant');
+    assert.equal(fresh.garden.lunch, undefined);
+    assert.deepEqual(fresh.garden.bed, ['flowers', 'beans', null, null, null, null]);
+    assert.ok(fresh.garden.neighbourGrowing && fresh.garden.neighbourFlowers);
+    assert.deepEqual(await read(page, 'evidence'), records);
+    assert.deepEqual(issues, []);
+    console.log('Lunch, guest changes, offline return, one meal and two gardens passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--compare')) {
     for (const name of ['Try a layout', 'Compare beds', 'Try a layout']) await click(name);
     const before = await saved('plant', g => g.comparison && g.bed[5] === null);

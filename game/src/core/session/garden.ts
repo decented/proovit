@@ -1,4 +1,5 @@
 import { emptyBorder, flowering, tendBorder, validBorder, type Border, type BorderAction } from './border';
+import { validLunch, type Lunch } from './lunch';
 import type { HintEvent } from '../types';
 
 export const crops = ['beans', 'lettuce', 'flowers'] as const;
@@ -36,6 +37,7 @@ export interface Garden {
   requestedBaskets?: number;
   // Only the pretend £1 coins on the tray. Never posted to the wallet.
   changeCoins?: number[];
+  lunch?: Lunch;
   draft?: GardenDraft;
   destination?: Destination;
   savedSeed?: boolean;
@@ -249,6 +251,8 @@ export function validGarden(value: unknown): value is Garden {
   }
   if (!['plant', 'bloom', 'harvest', 'pack', 'share', 'done'].includes(g.stage)) return false;
   const coins = g.changeCoins;
+  if (g.lunch !== undefined && (g.stage !== 'done' || !validLunch(g.lunch) ||
+      (g.lunch.open && coins !== undefined))) return false;
   if (coins !== undefined && (g.stage !== 'done' || g.bouquets || !Array.isArray(coins) ||
       coins.length > pretendPayment || new Set(coins).size !== coins.length ||
       ![...coins].every(i => Number.isInteger(i) && i >= 0 && i < pretendPayment))) return false;
@@ -275,7 +279,8 @@ export function validGarden(value: unknown): value is Garden {
           !crops.every(c => g.deliveries.neighbour?.[c] === pair.neighbour[c] && g.deliveries.pantry?.[c] === pair.pantry[c])) return false;
     } else if (g.destination !== undefined) return false;
   } else if (g.stage === 'done') {
-    const delivery = g.destination && g.deliveries[g.destination];
+    if (!g.destination || !destinations.includes(g.destination)) return false;
+    const delivery = g.deliveries[g.destination];
     const sent = surplus(g);
     if (!delivery || !crops.every(c => sent[c] === delivery[c])) return false;
   } else if (g.destination !== undefined) return false;

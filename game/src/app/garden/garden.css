@@ -1,9 +1,14 @@
-.garden .la-overlay__panel {max-width:700px}
+.garden.la-overlay {font-size:1rem;overflow-wrap:anywhere}
+.garden .la-overlay__panel {max-width:700px;container-type:inline-size}
 .garden button {user-select:none;-webkit-user-select:none}
 .garden [hidden] {display:none!important}
 .garden .la-overlay__body {text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .garden .la-overlay__body>* {margin:0;max-width:100%;line-height:1.32}
-.garden .la-btn {margin:0;min-height:48px;justify-content:center;padding:8px 12px}
+.garden .la-btn {margin:0;min-height:48px;max-width:100%;justify-content:center;padding:8px 12px}
+.garden .la-btn__label,.garden .la-iconlabel__text {min-width:0}
+.garden .la-btn[aria-pressed=true] .la-btn__label {text-decoration:underline;text-underline-offset:.15em}
+.high-contrast .garden :is(.la-overlay__panel,.la-btn,.garden-patch,.garden-basket) {border-color:#2c211b}
+.high-contrast .garden .la-overlay__panel {background:#fff;color:#20180d}
 .garden-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
 .garden-seeds {width:100%;flex-wrap:nowrap}
 .garden-seeds .la-btn {flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
@@ -101,3 +106,12 @@ button.garden-patch:hover {background-color:#b77b48}
 .garden-mini {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#734129;border-radius:10px;gap:3px;padding:4px;max-width:175px;margin:4px auto}
 .garden-mini div {background:#9f613b;border-radius:6px}
 .garden-mini svg {width:100%;display:block}
+
+/* At the largest reading size, let words use the full width of a phone. */
+@container (max-width:16em) {
+  .garden .garden-seeds,.garden .garden-offers:not(.garden-lunch *) {flex-wrap:wrap}
+  .garden .garden-seeds .la-btn,.garden .garden-offers:not(.garden-lunch *) .la-btn {flex:1 1 100%;flex-direction:row}
+  .garden .garden-seeds svg {height:36px}
+  .garden-plans,.garden-border .border-pots,.garden-border .border-supplies {grid-template-columns:1fr}
+  .garden-total {flex-wrap:wrap;justify-content:center}
+}

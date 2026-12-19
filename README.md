@@ -2,7 +2,7 @@
 
 Proovit is an open-source maths platform by decented. A child chooses any of six worlds, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
 
-[Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. Open **Today’s jobs → Market garden** to grow a mixed bed, follow the bees and pack baskets from the harvest. [Five illustrated worlds](game/src/worlds/) offer 22 shorter projects. Wire a solar array in Starbase, care for a hatchling in Dragon Academy, deliver freight on Railway Island, measure a fossil in Dinosaur Expedition or prepare a party in Monster Hotel.
+[Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. Open **Today’s jobs → Market garden** to grow a mixed bed, follow the bees and pack baskets from the harvest. After a delivery, plan a [village lunch](site/guide/index.html#village-lunch) together. [Five illustrated worlds](game/src/worlds/) offer 22 shorter projects. Wire a solar array in Starbase, care for a hatchling in Dragon Academy, deliver freight on Railway Island, measure a fossil in Dinosaur Expedition or prepare a party in Monster Hotel.
 
 ![The six destinations on the keeper’s map](site/assets/shots/world-map.webp)
 

@@ -1,5 +1,6 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
+import { changeLunch } from '@core/session/lunch';
 import {
   checkOrder, compareBeds, forecast, chooseBaskets, cropStory, deliverPair, pairedShares, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Produce, type Garden, type GardenDraft,
@@ -10,6 +11,7 @@ import { LatencyRecorder } from '@ui/minigames/shared/latency';
 import { projectResult, type FarmProjectDeps } from '../farmProject';
 import { basketArt, beeArt, cropArt, deliveryArt, pairArt, pieceArt } from './art';
 import { borderPanel } from './border';
+import { lunchPanel } from './lunch';
 import { gardenTask, marketAtom } from './task';
 import './garden.css';
 
@@ -456,8 +458,17 @@ export function createGarden(deps: GardenDeps) {
     const { stock, flights, baskets } = harvest(g.bed, g.border);
     const { groups, left } = marketOrder(g);
     const prefix = g.bouquets ? 'bouquet.' : 'garden.';
-    const heading = g.stage === 'share' && g.oddTo ? 'garden.both' : g.changeCoins ? 'garden.till' : g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
-    const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets: groups, each: 4, total: groups * 4 }, audio });
+    const heading = () => {
+      if (g.lunch?.open) return g.lunch.served ? 'lunch.title' : 'lunch.open';
+      if (g.stage === 'share' && g.oddTo) return 'garden.both';
+      if (g.changeCoins) return 'garden.till';
+      if (g.inBorder) return 'border.title';
+      if (g.stage === 'pack') return prefix + 'order';
+      return g.stage === 'done' ? 'garden.last' : prefix + g.stage;
+    };
+    const title = iconLabel({ key: heading(), tag: 'h3', audio, slots: g.lunch?.open
+      ? { guests: g.lunch.plates.length }
+      : g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets: groups, each: 4, total: groups * 4 } });
     body.replaceChildren(title);
     switch (g.stage) {
       case 'plant':
@@ -521,6 +532,18 @@ export function createGarden(deps: GardenDeps) {
         break;
       }
       case 'done':
+        if (g.lunch?.open) {
+          body.append(lunchPanel(g, audio, command => {
+            if (busy) return g;
+            const next = changeLunch(g, command);
+            if (next === g) return g;
+            if (command === 'serve' || command === 'back') go(next);
+            else save(next);
+            if (command === 'back') body.querySelector<HTMLButtonElement>('.garden-open-lunch')?.focus();
+            return g;
+          }));
+          break;
+        }
         if (g.changeCoins) {
           changeTray(groups);
           break;
@@ -529,11 +552,15 @@ export function createGarden(deps: GardenDeps) {
         if (g.savedFlower) body.append(label('garden.flowerSaved'));
         const trace = action('garden.trace', showHarvest);
         trace.classList.add('garden-trace');
-        body.append(deliveries(), trace);
+        const visit = g.lunch?.served ? 'lunch.visit' : g.lunch ? 'lunch.continue' : 'lunch.open';
+        const lunch = action(visit, () => go(changeLunch(g, 'open')));
+        lunch.classList.add('garden-open-lunch');
+        const extras = row(lunch, trace);
+        body.append(deliveries(), extras);
         if (!g.bouquets) {
           const till = action('garden.till', () => go({ ...g, changeCoins: [] }));
           till.classList.add('garden-open-till');
-          body.append(till);
+          extras.append(till);
         }
         body.append(row(action('common.action.done', leave, true), action('garden.again', () => go(newGarden(g)))));
         break;

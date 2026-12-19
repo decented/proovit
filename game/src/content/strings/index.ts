@@ -58,6 +58,7 @@ import { starbase } from './en-GB/starbase';
 import { picnic } from './en-GB/picnic';
 import { border } from './en-GB/border';
 import { garden } from './en-GB/garden';
+import { lunch } from './en-GB/lunch';
 import { radio } from './en-GB/radio';
 
 export const catalogue: StringCatalogue = {
@@ -90,6 +91,7 @@ export const catalogue: StringCatalogue = {
   ...picnic,
   ...border,
   ...garden,
+  ...lunch,
   ...starbase,
   ...everyday,
   ...everydayDesk,
@@ -121,7 +123,7 @@ const COUNT_NOUNS = [
   'fossil', 'bone', 'track', 'print', 'slab', 'cast', 'dinosaur', 'spike', 'mark', 'tile', 'display', 'case', 'peg', 'step',
   'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train',
   'guest', 'pancake', 'towel', 'balloon', 'room', 'table',
-  'set', 'apple', 'dome', 'flower', 'bean', 'lettuce', 'litre', 'bouquet', 'plate',
+  'set', 'apple', 'dome', 'flower', 'bean', 'lettuce', 'litre', 'bouquet', 'plate', 'roll',
   'cell', 'pod', 'valve', 'panel', 'bank', 'tank', 'ember', 'drop', 'plum', 'petal', 'pack', 'rock',
   'bottle', 'ball', 'scoop', 'bag', 'day', 'egg', 'bundle', 'bucket', 'handful', 'nest', 'tray', 'carrot', 'coin', 'piece', 'poo',
   'cup', 'crate', 'stack', 'hole', 'jug', 'group', 'trip', 'pail', 'stall', 'row', 'week', 'order', 'post', 'stone',
@@ -156,6 +158,7 @@ export function agree(text: string): string {
   return text
     // Irregular plurals need their own forms.
     .replace(new RegExp(`${NOT_PART_OF_A_NUMBER}\\b1 strawberries\\b`, 'g'), '1 strawberry')
+    .replace(new RegExp(`${NOT_PART_OF_A_NUMBER}\\b1 halves\\b`, 'g'), '1 half')
     .replace(new RegExp(`${NOT_PART_OF_A_NUMBER}\\b1 goes\\b`, 'g'), '1 go')
     .replace(ONE_NOUN_SUBJECT, (_m, lead: string, adjective: string, noun: string, verb: string) =>
       `${lead}1 ${adjective}${noun} ${SINGULAR_VERB[verb]}`)

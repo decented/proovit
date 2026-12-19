@@ -213,9 +213,16 @@ Sharing between homes went live in `ca47493`. Build `aed28d589bbc` lets keepers 
 
 Opus held an earlier candidate because the minigame renderer stored an invalid path for the swap icon. All three renderers now use one path and a regression test checks their SVG output. Opus cleared the hold after 122 focused tests and desktop and touch playthroughs. A combined Firefox check also completed the comparison, a split delivery, the crop story, a £3 change exercise and both new gardens offline, with the original wallet and one maths record. All three release archives passed checksum verification.
 
-#### Session handoff after the garden milestones
+### Village lunch, 19 December 2026
 
-- Start in [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
-- The [garden rules and save checks](../src/core/session/garden.ts) serve the [interactive garden](../src/app/garden/index.ts). Optional fields preserve earlier saves. The order is scored once. The planning tools, seed and delivery choices, crop story and pretend change are voluntary and unscored.
-- From `game/`, build with `npm run build:release`. The [README](../README.md#run-it) lists focused browser runs. The user requested Opus testing before committing, merging and pushing each milestone. Pushing main triggers Pages. Verify the live play page’s build identifier and guide.
-- One possible next project is a shared village meal using a delivery. Account for every ingredient, preserve seed choices and keep the original short visits available. This remains a roadmap idea. No household learning outcomes have been established.
+Comparing beds went live in `651358c`. Build `a470ee52cc80` adds [Village lunch](../../site/guide/index.html#village-lunch). From `game/`, run `npm run build:release` and `node scripts/playtest-garden.mjs --lunch`. Add `--large` for 150% text with both reading aids, or `--firefox` for Firefox. The large touch run uses a 320-pixel viewport.
+
+Chrome and Firefox passed the desktop and simulated touch paths at both text sizes. The playthrough changes two guests to six, restores a partial plate offline and serves twelve beans with three lettuces. The two homes supply twelve beans and two lettuces. The village adds one lettuce. The saved picture has six plates and two flowers. The browser restores that meal and both gardens still receive their seeds. The wallet, delivery receipts and single maths record stay the same.
+
+All 3,051 tests passed across 179 files with four workers and a 20-second timeout. The [lunch tests](../tests/village-lunch.test.ts) reconcile all 4,096 planting layouts with and without cut flowers, including every playable order, seed choice, destination and guest count. Opus independently passed 160 focused tests and the desktop and touch playthrough. All three releases matched their checksums. These checks do not establish how children understand the meal.
+
+#### Continuing the garden work
+
+- Start with [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
+- The [garden rules and save checks](../src/core/session/garden.ts) serve the [interactive garden](../src/app/garden/index.ts). Optional fields preserve earlier saves. The order is scored once. Planning, seed and delivery choices, the crop story, lunch and pretend change are voluntary and unscored.
+- From `game/`, build with `npm run build:release`. The [README](../README.md#run-it) lists focused browser runs. Pushing main triggers Pages. Verify the live play page’s build identifier and the guide.

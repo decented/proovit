@@ -134,6 +134,12 @@ A clean-out supplies old bedding. The village takes bedding or free leaves for i
 
 After putting seeds aside, the keeper can share one of each pair with a neighbour and keep the other. Preview both shares, choose which home gets the unpaired items, or go back. A split saves both pictures together. Each remains the last delivery to that home until replaced. The next planting can start a mixed bed at both homes. No choice changes anyone’s maths record or farm money.
 
+### Village lunch
+
+After any delivery, the keeper can invite two, four or six people. The baker brings the rolls and Pip halves one lettuce for every pair. Add two cooked beans to each roll. Change the guest list before serving to see what each home can bring and what the village garden adds. If the harvest went to two homes, they put the shares together for lunch. Keep both gardens’ seeds aside. Up to one spare flower per pair goes in the jug.
+
+**Example.** Save a bean and a flower from the family order, then share the rest. The two homes receive 13 beans, two lettuces and three flowers altogether. The neighbour keeps one bean and one flower to plant. Four guests use eight beans and two lettuces. Six use all twelve beans and need one more lettuce from the village. Serving fixes the guest list. A keeper can return offline and see the same meal. [Rules](../../game/src/core/session/lunch.ts) · [Family guide](../../site/guide/index.html#village-lunch)
+
 ### Show a customer around
 
 After delivery, **Where did it grow?** lets the keeper answer a visitor’s question about the last harvest. Select a crop to trace the patches and any cut flowers, then see what was packed, saved for seed and delivered. The totals describe just this bed, even if other delivery pictures remain. A customer buying bouquets can see which crops grew alongside them.
@@ -152,7 +158,7 @@ After sharing the surplus from a basket order, the keeper can use a pretend till
 |---|---|---|
 | Regenerate the farm | Plant herbs and fruit trees. Preview shade from a trellis. | Compare litres, area and growing times. Trace a resource through two plantings. Free essentials keep every plan recoverable. |
 | Run a varied market | Try family requests for different mixes of vegetables and flowers. | Practise division, remainders, money and change. Compare equal-sized plots across several orders and avoid one dominant crop or layout. |
-| Connect the village | Supply a baker with eggs, lend equipment, visit a neighbour’s garden and deliver ingredients for a shared meal. | Plan routes, loads, time and portions. Let a neighbour contribute expertise too. Show what the community did with a gift without promising repayment. |
+| Connect the village | Supply a baker with eggs, lend equipment, visit a neighbour’s garden and plan a route for the lunch deliveries. | Plan routes, loads, time and portions. Let a neighbour contribute expertise too. Show what the community did with a gift without promising repayment. |
 | Invest in time and habitat | Choose between a greenhouse, better irrigation, wildflower borders and shared tools. Link volunteers and the existing programmable helpers to real jobs. | Compare costs, future output and time saved. Make saved time available for free play. Preserve space for wildlife and quiet visits. |
 
 Keep the story in the landscape. A full pantry, a meal on the table and a flowering lane are three different signs of prosperity. None needs a wealth score.

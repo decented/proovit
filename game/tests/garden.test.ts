@@ -4,6 +4,8 @@ import { iconSvg as minigameIcon } from '@ui/minigames/shared/icons';
 import { iconSvg as accessibleIcon } from '@app/accessibility/icons';
 import { svgIcon } from '@ui/overlays/dom';
 import { createGarden } from '@app/garden';
+import { lunchArt, rollArt } from '@app/garden/lunchArt';
+import { beanPath } from '@app/garden/art';
 import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
@@ -108,7 +110,8 @@ function mount(garden?: Garden, onOutcome = vi.fn<Outcome>().mockResolvedValue(u
   return { onOutcome, onSave, onBack, audio };
 }
 afterEach(() => { view?.destroy(); });
-const button = (name: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === name)!;
+const button = (name: string) => [...document.querySelectorAll('button')].find(b =>
+  (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)!;
 const type = (text: string) => {
   const input = document.querySelector('input')!;
   input.value = text;
@@ -407,4 +410,61 @@ it('renders the same pair of arrows in all three swap controls', () => {
     const path = doc.parseFromString(svg, 'text/html').querySelector('svg path');
     expect(path?.getAttribute('d')).toBe('M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4');
   }
+});
+
+describe('village lunch', () => {
+  it('shows the actual number of beans, plates and flowers at every table size', () => {
+    const beans = (art: SVGSVGElement) => art.querySelectorAll(`path[d="${beanPath}"]:not([stroke-dasharray])`);
+    for (const n of [0, 1, 2]) {
+      const roll = rollArt(n);
+      expect(beans(roll)).toHaveLength(n);
+      expect(roll.querySelectorAll('[stroke-dasharray]')).toHaveLength(2 - n);
+    }
+    for (const guests of [2, 4, 6]) for (let flowers = 0; flowers <= guests / 2; flowers++) {
+      const art = lunchArt(guests, flowers);
+      expect(art.querySelectorAll('.lunch-plate')).toHaveLength(guests);
+      expect(beans(art)).toHaveLength(2 * guests);
+      expect(art.querySelectorAll('.lunch-flower')).toHaveLength(flowers);
+      expect(art.outerHTML).not.toMatch(/NaN|undefined/);
+    }
+  });
+
+  it('keeps a partly filled roll, explains a shortfall and lets a keeper revisit lunch without another order', async () => {
+    const receipt = deliver({ ...sample(), stage: 'share' }, 'pantry');
+    const { onSave, onOutcome, audio } = mount(receipt);
+    button('Village lunch').click();
+    button('2 guests').click();
+    const rolls = () => [...document.querySelectorAll<HTMLButtonElement>('.lunch-roll')];
+    const first = rolls()[0]!;
+    first.focus();
+    first.click();
+    expect(document.activeElement).toBe(first);
+    expect(first.getAttribute('aria-label')).toBe('Roll 1. 1 bean. Add a bean.');
+    expect(audio.attachHoldToHear).toHaveBeenCalledWith(first, 'lunch.roll', { n: 1, count: 1, action: 'Add a bean.' });
+    expect(button('Serve lunch').disabled).toBe(true);
+    button('Back to deliveries').click();
+    expect(document.activeElement).toBe(button('Finish making lunch'));
+    button('Finish making lunch').click();
+    expect(rolls()[0]!.getAttribute('aria-label')).toBe('Roll 1. 1 bean. Add a bean.');
+    rolls()[0]!.click();
+    rolls()[1]!.click();
+    rolls()[1]!.click();
+    expect(button('Serve lunch').disabled).toBe(false);
+    button('Serve lunch').click();
+    expect(document.body.textContent).toContain('Pip cut 1 lettuce into 2 halves.');
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>('.lunch-sources tbody tr')];
+    expect(rows.map(row => [...row.cells].map(cell => cell.textContent))).toEqual([
+      ['Your pantry', '0', '1'], ['Village garden', '4', '0'], ['For 2 rolls', '4', '1'],
+    ]);
+    expect(document.body.textContent).toContain('In the jug · 1 flower');
+    expect(document.body.textContent).toContain('Left for later · 0 beans · 0 lettuces · 1 flower');
+    button('Back to deliveries').click();
+    button('See our lunch').click();
+    expect(rolls()).toHaveLength(0);
+    expect(button('Serve lunch')).toBeUndefined();
+    await vi.waitFor(() => expect(onSave.mock.calls.at(-1)?.[0]).toMatchObject({
+      lunch: { served: true, open: true, plates: [2, 2] }, deliveries: receipt.deliveries,
+    }));
+    expect(onOutcome).not.toHaveBeenCalled();
+  });
 });

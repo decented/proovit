@@ -2620,3 +2620,9 @@ The goat pen and hen house start on opposite sides of the same short stretch of 
 The [ground plan](../src/world/layout.ts) keeps the hen house and brooder together, checks space for later arrivals and redraws approaches to gates. Players can join, move and remove the sections they draw. Visitors can use connected shortcuts. Their existing payments and orders survive an edit.
 
 The [draft](../src/ui/overlays/farmEdits.ts) stays out of autosaves. **Done** and **Save and visit shop** commit the current layout. **Cancel** restores the previous farm. Save files can now carry home centres and path endpoints alongside the original meadow choices and inventory. See the [browser playthrough](../scripts/playtest-layout.mjs) and [guide](../../site/guide/index.html#wardrobe).
+
+## N-105. One lunch from one garden order
+
+19 December 2026. The last delivery to each place is a picture. The [lunch](../src/core/session/lunch.ts) uses just the delivery from this harvest, including both shares when the keeper split it. The keeper's own seeds were taken out before delivery. Set the cottage seeds aside from the neighbour's share before working out what can go on the table. The baker supplies bread and the village garden covers shortfalls so every family can choose any table size.
+
+Save the number of beans placed on each roll and whether the table is open or served. Derive the totals from the receipts on every visit. This keeps an old save readable and lets a child change their mind before serving. After serving, reopening shows the same lunch. A new bed clears the plan. Only the original market order produces a maths record. Neither sharing nor taking part in lunch changes the wallet or a keeper's progress.
