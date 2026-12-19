@@ -26,7 +26,7 @@ node scripts/playtest-garden.mjs --compare # compare, restore and swap two plant
 node scripts/playtest-garden.mjs --split # share pairs and assign odd items across two homes
 node scripts/playtest-garden.mjs --story # trace crops from patches to a neighbour offline
 node scripts/playtest-garden.mjs --change # check pretend coins, offline return and wallet
-node scripts/playtest-garden.mjs --paper # open the market handout offline and count the pieces
+node scripts/playtest-garden.mjs --paper # follow both garden sheets offline and count the pieces
 node scripts/playtest-garden.mjs --orders # compare family, bakery and café requests
 node scripts/playtest-garden.mjs --seeds # seed saving and the cottage garden
 node scripts/playtest-garden.mjs --market # tie bouquets, resume offline and share vegetables
@@ -81,6 +81,8 @@ each Firefox command.
 The boards test uses the actual controls without typing an answer. It checks each project, a saved move, undo, independent credit and a repaired attempt. The worlds test can run one section with `--links-only`, `--map-only`, `--farm-only`, `--school-only`, `--practice-only` or `--backup-only`. Add `--large` to the map or boards check for a 320px screen with 150% text, easier reading and stronger colours. The portable test starts the actual loopback launcher in a temporary folder. It tests a cold browser restart without the server and a moved copy with the same profile.
 
 For all three ZIPs, `npm run build:release` uses Chrome to print the guides and Python 3 to check the staged files, create the archives and write `SHA256SUMS`. Find them under `dist/proovit-<build>/` at the repository root. Only the computer building the ZIPs needs these tools. See [offline setup](docs/offline-start.txt) for the portable copy.
+
+Open **Grown-ups → Sections → Activity sheets** for [Market day at the kitchen table](../site/home-education/market-day/index.html) and [Two more for lunch](../site/home-education/village-lunch/index.html). Both work offline after installation. The guides ZIP includes one-page PDFs in A4 and Letter.
 
 For the [physical device check](../site/schools/field-notes/index.html#device),
 open **Grown-ups → Check this device**. **Check offline files** asks the

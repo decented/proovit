@@ -89,17 +89,33 @@ async function exercise(page, touch) {
   if (process.argv.includes('--paper')) {
     await page.context().setOffline(true);
     await page.goto(url + 'family/first-visits.html');
-    await page.getByRole('link', { name: 'Printable market activity' }).click();
-    await page.getByRole('heading', { name: 'Market day at the kitchen table' }).waitFor();
-    for (const [crop, count] of [['bean', 22], ['lettuce', 4], ['flower', 8]]) {
-      const tokens = page.locator('use[href="#' + crop + '"]');
-      assert.equal(await tokens.count(), count);
-      assert.ok(await tokens.evaluateAll(els => els.every(el => el.getBBox().width > 0)));
+    const follow = name => press(page.getByRole('link', { name, exact: true }));
+    const heading = name => page.getByRole('heading', { name, exact: true }).waitFor();
+    async function checkPieces(counts) {
+      for (const [piece, count] of Object.entries(counts)) {
+        const tokens = page.locator('use[href="#' + piece + '"]');
+        assert.equal(await tokens.count(), count, piece);
+        assert.ok(await tokens.evaluateAll(els => els.every(el => el.getBBox().width > 0)), piece);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+    await follow('Printable village lunch');
+    await heading('Two more for lunch');
+    await page.reload();
+    await heading('Two more for lunch');
+    await checkPieces({ bean: 12, lettuce: 2, flower: 2, plate: 6 });
+    assert.equal(await page.locator('tbody td').count(), 15);
+    await follow('printable market activity');
+    await heading('Market day at the kitchen table');
+    await checkPieces({ bean: 22, lettuce: 4, flower: 8 });
     assert.equal(await page.locator('.coins span').count(), 6);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await follow('printable village lunch');
+    await heading('Two more for lunch');
+    await follow('First visits');
+    await follow('Printable market activity');
+    await heading('Market day at the kitchen table');
     assert.deepEqual(issues, []);
-    console.log('Offline printable and counters passed', touch ? 'touch' : 'desktop');
+    console.log('Offline market and lunch sheets, counters and links passed', touch ? 'touch' : 'desktop');
     return;
   }
   await page.locator('input').nth(0).fill('Robin');
@@ -227,6 +243,11 @@ async function exercise(page, touch) {
     await click('6 guests');
     await saved('done', g => g.lunch?.plates.length === 6 && g.lunch.plates[0] === 1);
     await page.context().setOffline(true);
+    // A family can switch to paper mid-activity and come back to the same roll.
+    const sheet = await page.context().newPage();
+    await sheet.goto(url + 'family/village-lunch.html');
+    await sheet.getByRole('heading', { name: 'Two more for lunch' }).waitFor();
+    await sheet.close();
     await resume();
     assert.equal(await button('6 guests').getAttribute('aria-pressed'), 'true');
     assert.match(await garden.innerText(), /1 of 12 beans/);

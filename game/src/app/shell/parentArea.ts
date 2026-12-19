@@ -463,6 +463,8 @@ export function createParentArea(deps: ParentAreaDeps): ParentAreaApi {
     guides.append(iconLabel({ key: 'parent.sheets.title', tag: 'h3', audio: deps.audio }));
     for (const [path, title] of [
       ['first-visits.html', 'parent.sheets.first'],
+      ['market-day.html', 'parent.sheets.market'],
+      ['village-lunch.html', 'parent.sheets.lunch'],
       ['field-notes.html', 'parent.sheets.notes'],
     ] as const) {
       const link = h('a', undefined, t(title));

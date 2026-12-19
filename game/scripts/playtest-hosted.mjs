@@ -76,6 +76,20 @@ try {
   await server.close();
   await context.setOffline(true);
 
+  // Open the actual family links in a new tab with the server switched off.
+  await press('Sections');
+  await press('Activity sheets');
+  for (const title of ['Market day at the kitchen table', 'Two more for lunch']) {
+    const [sheet] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByRole('link', { name: title, exact: true }).tap(),
+    ]);
+    await sheet.getByRole('heading', { name: title, exact: true }).waitFor();
+    assert.ok(sheet.url().startsWith(data.scope + 'family/'));
+    await sheet.close();
+  }
+  console.log('Both garden activities opened from the grown-up area offline.');
+
   await page.reload();
   await page.getByRole('button', { name: /Maple.*Farm/i, pressed: true }).waitFor();
   for (const name of ['Play', "I'll look round myself", 'Go on', 'Today’s jobs']) await press(name);

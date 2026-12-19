@@ -152,6 +152,8 @@ After sharing the surplus from a basket order, the keeper can use a pretend till
 
 [Print the market](../../site/home-education/market-day/index.html) or draw counters for the same harvest of 22 beans, four lettuces and eight flowers. Each basket costs a pretend £1. The customer pays with £5. Compare what each order leaves for food and for planting two gardens, then reset and swap roles. The paper exercise has no effect on the farm wallet. A4 and Letter sheets are part of the guides archive.
 
+After filling the family order, save one bean and one flower for each garden. Bring the remaining twelve beans, two lettuces and two flowers to [Two more for lunch](../../site/home-education/village-lunch/index.html). The first pair keep their plates as each new pair joins. Can the child predict when the village garden will need to help? Fold the answers under and ask them to show how they know.
+
 ### Where the garden could lead
 
 | Stage | What the keeper does | Maths and acceptance check |

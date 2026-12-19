@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two more for lunch · Little Acres</title>
+<meta name="description" content="Set a village table for two, four and six. Print a one-page Little Acres activity for counting in pairs, sharing halves and working out what is left.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../assets/site.css">
+<style>
+main {max-width:50rem;margin:auto;padding:2rem 1.2rem;color:#253e34;line-height:1.45;overflow-wrap:anywhere}
+h1,h2 {font-family:inherit}
+h1 {font-size:clamp(2rem,6vw,3.4rem);margin:.3em 0}
+h2 {font-size:1.3em;margin:1em 0 .3em}
+p {margin:.4em 0}
+svg {max-width:100%;height:auto;display:block}
+.kicker {font-weight:bold;text-transform:uppercase;letter-spacing:.09em;color:#76532f}
+.basket {display:grid;grid-template-columns:3fr 1fr 1fr;gap:.5em;margin:.6em 0}
+.basket>div,.garden,.jug {border:2px solid #8a612d;border-radius:.7em;background:#fff8e6;padding:.4em;text-align:center}
+.basket>div {display:flex;flex-direction:column;justify-content:center}
+.basket b,.mat b {display:block;font-size:.9em}
+.beans {display:grid;grid-template-columns:repeat(6,1fr);gap:.2em}
+.beans svg {width:100%}
+.pair {display:flex;justify-content:center;gap:.2em}
+.pair svg {width:45%;max-width:4em}
+.mat {display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;margin:.6em 0}
+.mat figure {margin:0;border:2px dashed #ad7948;border-radius:.7em;padding:.3em;text-align:center;background:#fff8e6}
+.side {display:grid;grid-template-columns:1fr 1fr;gap:.5em}
+.garden {border-style:dashed;background:#eef6ee}
+.jug {display:flex;align-items:center;justify-content:space-evenly}
+.jug svg {width:4.5em}
+table {width:100%;border-collapse:collapse;table-layout:fixed;font-size:.85em;margin:.5em 0}
+th,td {border:1.5px solid #8a612d;padding:.35em .15em;text-align:center}
+th {background:#fff1cc}
+td {height:2em}
+th:first-child {width:33%;text-align:left;padding-left:.65em}
+aside {margin-top:1em;padding-top:.5em;border-top:2px dashed #795c3a;font-size:.9em}
+aside p {margin:.2em 0}
+.fold {font-size:.8em;color:#76532f;text-align:center;margin:0 0 .3em}
+@media screen and (max-width:540px) {
+  main {padding:1.3rem .9rem}
+  .mat,.basket {grid-template-columns:repeat(2,1fr)}
+  .basket>div:first-child {grid-column:1/-1}
+  .pair svg {width:34%}
+  .side {grid-template-columns:1fr}
+  table {font-size:.9em}
+  th:first-child {width:34%;padding-left:.3em}
+}
+@media print {
+ @page {margin:14mm}
+ nav,.screen {display:none!important}
+ body {background:white}
+ main {padding:0;max-width:none;font:11pt/1.25 Arial,sans-serif}
+ h1 {font-size:22pt;margin:1mm 0} h2 {font-size:13pt;margin:2mm 0 1mm}
+ p {margin:1mm 0}
+ .basket,.mat,.side {margin:2mm 0;gap:2mm}
+ .mat figure {padding:1mm;display:flex;align-items:center;justify-content:space-evenly} .mat svg {height:22mm;width:auto}
+ .beans svg {height:6mm;width:auto;margin:auto} .pair svg {height:10mm;width:auto;margin:auto}
+ .basket>div,.garden,.jug {padding:1mm}
+ .garden {padding-right:23mm}
+ .jug svg {height:17mm;width:auto}
+ table {font-size:10pt;margin:1mm 0} th,td {padding:0.5mm} td {height:8mm}
+ aside {margin-top:3mm;font-size:10pt}
+ .mat figure,table,aside {break-inside:avoid}
+}
+</style></head><body>
+<nav class="site-nav" aria-label="Main"><div class="wrap"><a class="wordmark" href="../../">Proovit</a><a class="nav-link" href="../first-visits/">First visits</a></div></nav>
+<main>
+<p class="kicker">Little Acres · Family activity</p>
+<h1>Two more for lunch</h1>
+<p>Two homes have saved their seeds and filled a basket together. Set out lunch for two guests. Two more arrive. What will you need for four? What about six?</p>
+
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+ <symbol id="bean" viewBox="0 0 40 26"><path d="M6 15c0-8 10-12 17-9 6 2 7-3 11 0 5 5-2 16-14 16C11 22 6 20 6 15z" fill="#bb728b" stroke="#5e2941" stroke-width="2"/></symbol>
+ <symbol id="lettuce" viewBox="0 0 40 40"><circle cx="20" cy="21" r="16" fill="#d6ecc4" stroke="#3f6b35" stroke-width="2"/><path d="M20 7v28M20 18l-8-6M20 18l8-6M20 26l-9-5M20 26l9-5" stroke="#3f6b35" stroke-width="1.6" fill="none"/></symbol>
+ <symbol id="flower" viewBox="0 0 40 40"><g fill="#ffb071" stroke="#913e25" stroke-width="1.6"><circle cx="20" cy="9" r="7"/><circle cx="31" cy="18" r="7"/><circle cx="26" cy="31" r="7"/><circle cx="14" cy="31" r="7"/><circle cx="9" cy="18" r="7"/></g><circle cx="20" cy="21" r="5" fill="#f5d36b" stroke="#8b6a1d" stroke-width="1.6"/></symbol>
+ <symbol id="plate" viewBox="0 0 120 84">
+  <ellipse cx="60" cy="42" rx="56" ry="38" fill="#fff" stroke="#6d7f75" stroke-width="2"/>
+  <ellipse cx="60" cy="42" rx="44" ry="28" fill="none" stroke="#c4d0c8" stroke-width="1.5"/>
+  <path d="M30 40c0-12 14-17 26-17s24 5 24 17-10 15-25 15-25-3-25-15z" fill="#f3d39b" stroke="#8a612d" stroke-width="2"/>
+  <path d="M42 33q6-5 12 0M56 31q6-5 12 0" stroke="#b58743" stroke-width="1.5" fill="none"/>
+  <ellipse cx="45" cy="64" rx="9" ry="6" fill="none" stroke="#6b4421" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+  <ellipse cx="66" cy="64" rx="9" ry="6" fill="none" stroke="#6b4421" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+  <path d="M84 52a13 13 0 0 1 26 0z" fill="none" stroke="#3f6b35" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+ </symbol>
+</svg>
+
+<p class="screen">Print one sheet in portrait and fold the answers under, or draw your own table on paper.</p>
+<p>Give each guest a roll with <strong>2 cooked beans and half a lettuce</strong>. Put <strong>1 flower per pair</strong> in the jug while you have flowers. The baker brings the rolls. The village garden can supply extra vegetables.</p>
+<h2>1. Start with this basket</h2>
+<div class="basket">
+ <div><b>12 cooked beans</b><div class="beans" aria-hidden="true"><svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg>
+  <svg viewBox="0 0 40 26"><use href="#bean"/></svg></div></div>
+ <div><b>2 lettuces</b><div class="pair" aria-hidden="true"><svg viewBox="0 0 40 40"><use href="#lettuce"/></svg><svg viewBox="0 0 40 40"><use href="#lettuce"/></svg></div></div>
+ <div><b>2 flowers</b><div class="pair" aria-hidden="true"><svg viewBox="0 0 40 40"><use href="#flower"/></svg><svg viewBox="0 0 40 40"><use href="#flower"/></svg></div></div>
+</div>
+
+<h2>2. Set the table</h2>
+<p>Mark each plate with a pencil. Cross off what you take from the basket. Each pair shares one lettuce. Fill in a column below. Keep the first plates full when more guests arrive.</p>
+<div class="mat">
+ <figure><b>Guest 1</b><svg viewBox="0 0 120 84" role="img" aria-label="Plate with a roll, two bean spaces and a half lettuce space"><use href="#plate"/></svg></figure>
+ <figure><b>Guest 2</b><svg viewBox="0 0 120 84" aria-hidden="true"><use href="#plate"/></svg></figure>
+ <figure><b>Guest 3</b><svg viewBox="0 0 120 84" aria-hidden="true"><use href="#plate"/></svg></figure>
+ <figure><b>Guest 4</b><svg viewBox="0 0 120 84" aria-hidden="true"><use href="#plate"/></svg></figure>
+ <figure><b>Guest 5</b><svg viewBox="0 0 120 84" aria-hidden="true"><use href="#plate"/></svg></figure>
+ <figure><b>Guest 6</b><svg viewBox="0 0 120 84" aria-hidden="true"><use href="#plate"/></svg></figure>
+</div>
+<div class="side">
+ <div class="jug"><b>The jug</b><svg viewBox="0 0 80 70" role="img" aria-label="Jug with three flower spaces"><circle cx="22" cy="14" r="8" fill="none" stroke="#8b3e5c" stroke-width="1.6" stroke-dasharray="3 2.5"/><circle cx="40" cy="10" r="8" fill="none" stroke="#8b3e5c" stroke-width="1.6" stroke-dasharray="3 2.5"/><circle cx="58" cy="14" r="8" fill="none" stroke="#8b3e5c" stroke-width="1.6" stroke-dasharray="3 2.5"/><path d="M22 26h36l-4 40H26z" fill="#e3eef4" stroke="#3d5f74" stroke-width="2"/><path d="M58 32q12 2 6 18l-8 3" fill="none" stroke="#3d5f74" stroke-width="2"/></svg></div>
+ <div class="garden"><b>Village garden</b><p>Draw any extra vegetables here.</p></div>
+</div>
+
+<h2>3. How did lunch change?</h2>
+<table aria-label="What we used as each pair joined us">
+<thead><tr><th scope="col">Our table</th><th scope="col">2 guests</th><th scope="col">4 guests</th><th scope="col">6 guests</th></tr></thead>
+<tbody>
+<tr><th scope="row">Beans on rolls</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">Whole lettuces used</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">Flowers in the jug</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">From the village garden</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">Left in the basket</th><td></td><td></td><td></td></tr>
+</tbody></table>
+<p>When did you first know we would need help from the village garden?</p>
+<aside>
+<p class="fold">Fold here · Check together</p>
+<p><b>2 guests</b> · 4 beans, 1 lettuce and 1 flower. That leaves 8 beans, 1 lettuce and 1 flower.</p>
+<p><b>4 guests</b> · 8 beans, 2 lettuces and 2 flowers. That leaves 4 beans.</p>
+<p><b>6 guests</b> · 12 beans, 3 lettuces and 2 flowers. The village adds 1 lettuce. The basket is empty.</p>
+</aside>
+<p class="screen">To see where the basket came from, try the <a href="../market-day/">printable market activity</a>. Fill the family order and save a bean and a flower for each garden.</p>
+</main></body></html>

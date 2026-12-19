@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { iconSvg as minigameIcon } from '@ui/minigames/shared/icons';
 import { iconSvg as accessibleIcon } from '@app/accessibility/icons';
@@ -13,6 +14,7 @@ import { fixedClock } from '@core/clock';
 import { newGarden, compareBeds, forecast, deliverPair, pairedShares, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
+import { changeLunch, guestCounts, lunchIngredients } from '@core/session/lunch';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
 import { observedOutcome, observedQuestion } from '@app/shell/parent/weeklyNote';
 import { assembleEvidence } from '@core/evidence/assemble';
@@ -413,6 +415,24 @@ it('renders the same pair of arrows in all three swap controls', () => {
 });
 
 describe('village lunch', () => {
+  it('matches the printed basket and answer strip to the family order with both sets of seeds saved', () => {
+    const source = readFileSync('../site/home-education/village-lunch/index.html', 'utf8');
+    const paper = new DOMParser().parseFromString(source, 'text/html');
+    const order: Garden = { ...sample(), bed: ['flowers', 'beans', 'flowers', 'lettuce', 'lettuce', 'beans'],
+      stage: 'share', requestedBaskets: 2 };
+    const split = deliverPair({ ...reserveFlower(reserveSeed(order)), oddTo: 'neighbour' });
+    const table = changeLunch(split, 'open');
+    const { delivered, seed } = lunchIngredients(table)!;
+    const numbers = (el: Element) => el.textContent.match(/\d+/g)?.map(Number);
+    expect(numbers(paper.querySelector('.basket')!)).toEqual(crops.map(c => delivered[c] - seed[c]));
+    const answers = [...paper.querySelectorAll('aside p:not(.fold)')].map(numbers);
+    expect(answers).toEqual(guestCounts.map(guests => {
+      const { used, village, later } = lunchIngredients(changeLunch(table, { guests }))!;
+      return [guests, ...crops.map(c => used[c] + village[c]),
+        ...crops.map(c => village[c]).filter(Boolean), ...crops.map(c => later[c]).filter(Boolean)];
+    }));
+  });
+
   it('shows the actual number of beans, plates and flowers at every table size', () => {
     const beans = (art: SVGSVGElement) => art.querySelectorAll(`path[d="${beanPath}"]:not([stroke-dasharray])`);
     for (const n of [0, 1, 2]) {

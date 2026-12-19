@@ -19,6 +19,7 @@ try {
     ['schools', 'schools/index.html', 2],
     ['kitchen-table-cafe', 'play/family/first-visits.html', 1],
     ['market-day', 'play/family/market-day.html', 1],
+    ['village-lunch', 'play/family/village-lunch.html', 1],
     ['optional-notes', 'play/family/field-notes.html', 4],
   ]) {
     await page.goto(new URL(path, site).href);

@@ -221,6 +221,14 @@ Chrome and Firefox passed the desktop and simulated touch paths at both text siz
 
 All 3,051 tests passed across 179 files with four workers and a 20-second timeout. The [lunch tests](../tests/village-lunch.test.ts) reconcile all 4,096 planting layouts with and without cut flowers, including every playable order, seed choice, destination and guest count. Opus independently passed 160 focused tests and the desktop and touch playthrough. All three releases matched their checksums. These checks do not establish how children understand the meal.
 
+### Two more for lunch, 19 December 2026
+
+Village lunch went live in `d5a6b52`. Build `cb82db02436f` adds [Two more for lunch](../../site/home-education/village-lunch/index.html). After the family order, set aside a bean and a flower for each of the two gardens. The handout starts with the twelve beans, two lettuces and two flowers left to serve. A test compares every number on the answer strip to the meal in the game.
+
+Chrome and Firefox passed `node scripts/playtest-garden.mjs --paper` on desktop and simulated touch, including a 320-pixel screen. Both sheets link to one another and to First visits. With the server stopped, `node scripts/playtest-hosted.mjs` opened both from **Grown-ups → Sections → Activity sheets**, then reopened the same keeper and a first job. The guides ZIP contains a one-page, tagged PDF for each of A4 and Letter. The build checked 451 local links and images and all three archives matched their checksums.
+
+All 176 focused checks passed. Opus independently ran 69 garden and lunch tests, 46 shell and accessibility checks and both offline browser routes. The hosted check passed for the staged website and the portable copy. A separate playthrough opened the sheet with one bean on a roll, then restored the partial meal offline. Print previews establish page layout. A family trial would tell us whether the instructions are clear to children.
+
 #### Continuing the garden work
 
 - Start with [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
