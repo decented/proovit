@@ -34,6 +34,8 @@ export interface Garden {
   draft?: GardenDraft;
   destination?: Destination;
   savedSeed?: boolean;
+  savedFlower?: boolean;
+  neighbourFlowers?: boolean;
   // The neighbour's latest delivery is a dated picture, never spendable stock.
   neighbourGrowing?: boolean;
 }
@@ -41,10 +43,12 @@ export interface Garden {
 export function newGarden(previous?: Garden): Garden {
   const bed: Bed = Array(6).fill(null);
   if (previous?.stage === 'done' && previous.savedSeed) bed[1] = 'beans';
+  if (previous?.stage === 'done' && previous.savedFlower) bed[0] = 'flowers';
   const deliveries = previous?.deliveries ?? {};
   // A cut border is replanted next time. Uncut blooms and unfinished pots stay.
   const border = previous?.border?.cut ? undefined : previous?.border;
   return { bed, stage: 'plant', deliveries, neighbourGrowing: !!deliveries.neighbour?.beans,
+    neighbourFlowers: !!deliveries.neighbour?.flowers,
     bedding: previous?.bedding, border };
 }
 
@@ -135,7 +139,12 @@ export function checkOrder(g: Garden, atMs: number): Garden {
 
 export function surplus(g: Garden): Produce {
   const { left } = marketOrder(g);
-  return { ...left, beans: left.beans - Number(!!g.savedSeed) };
+  return { ...left, flowers: left.flowers - Number(!!g.savedFlower), beans: left.beans - Number(!!g.savedSeed) };
+}
+
+export function reserveFlower(g: Garden): Garden {
+  if (g.stage !== 'share' || !marketOrder(g).left.flowers) return g;
+  return { ...g, savedFlower: !g.savedFlower };
 }
 
 export function reserveSeed(g: Garden): Garden {
@@ -147,6 +156,7 @@ export function deliver(g: Garden, destination: Destination): Garden {
   if (g.stage !== 'share') return g;
   return {
     ...g, stage: 'done', destination, deliveries: { ...g.deliveries, [destination]: surplus(g) },
+    neighbourFlowers: destination === 'neighbour' ? false : g.neighbourFlowers,
     neighbourGrowing: destination === 'neighbour' ? false : g.neighbourGrowing,
   };
 }
@@ -169,6 +179,10 @@ export function validGarden(value: unknown): value is Garden {
   const { groups, left } = marketOrder(g);
   const { baskets, flights } = harvest(g.bed, g.border);
   if (g.stage !== 'plant' && (!baskets || !flights.length)) return false;
+  if (g.savedFlower !== undefined && (typeof g.savedFlower !== 'boolean' || !left.flowers ||
+      (g.stage !== 'share' && g.stage !== 'done'))) return false;
+  if (g.neighbourFlowers !== undefined && typeof g.neighbourFlowers !== 'boolean') return false;
+  if (g.neighbourFlowers && (!g.deliveries.neighbour?.flowers || g.destination === 'neighbour')) return false;
   if (g.savedSeed !== undefined && typeof g.savedSeed !== 'boolean') return false;
   if (g.savedSeed && (!left.beans || (g.stage !== 'share' && g.stage !== 'done'))) return false;
   if (g.neighbourGrowing !== undefined && typeof g.neighbourGrowing !== 'boolean') return false;

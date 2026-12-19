@@ -180,3 +180,9 @@ The market garden went live in `35fa191`. Build `2924e417c888` extends it with a
 ### Bouquet orders, 19 December 2026
 
 Rain and compost went live in `5489ae9`. Build `36069cad82cd` adds a second order. Run `node scripts/playtest-garden.mjs --market` after the site build. Chrome and Firefox completed the desktop and touch paths. Opus passed 23 focused tests and the desktop and touch playthrough. The example uses eight flowers, four bouquets, a saved bean and a delivery of 21 beans and four lettuces. All three release checksums passed. Pairs are visible throughout, so a typed answer alone cannot establish independent recall.
+
+### Cottage garden, 19 December 2026
+
+Bouquets went live in `5285cc0`. Build `7aff7bc396a9` lets the keeper save a flower for seed. Opus passed 26 focused checks and `node scripts/playtest-garden.mjs --seeds` on desktop and touch. Firefox also passed both paths. The test reloads offline with two seeds reserved and checks that the keeper and neighbour both start mixed beds. The last delivery to the cottage stays visible across deliveries to other places. All three archive checksums passed.
+
+The parallel run passed 3,002 of 3,003 checks. One feeding scenario timed out after five seconds. All 22 tests in that file passed on a separate run at the original timeout.

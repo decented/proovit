@@ -5,7 +5,7 @@ import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, harvest, deliver, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, harvest, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -215,4 +215,55 @@ describe('bouquet orders', () => {
     expect(newGarden(done).bouquets).toBeUndefined();
     expect(validGarden({ ...newGarden(done), bouquets: true })).toBe(false);
   });
+});
+
+describe('seed saving across two gardens', () => {
+  it('starts companions side by side while keeping the gift separate', () => {
+    const g: Garden = { ...sample(), stage: 'share', bed: ['beans', 'flowers', 'beans', 'lettuce', null, 'flowers'] };
+    const saved = reserveFlower(reserveSeed(g));
+    expect(reserveFlower(saved)).toMatchObject({ savedFlower: false, savedSeed: true });
+    expect(surplus(saved)).toEqual({ beans: 13, lettuce: 0, flowers: 3 });
+    const done = deliver(saved, 'neighbour');
+    const next = newGarden(done);
+    for (const state of [saved, done, next]) expect(validGarden(state)).toBe(true);
+    expect(next.bed).toEqual(['flowers', 'beans', null, null, null, null]);
+    expect(next.neighbourFlowers && next.neighbourGrowing).toBe(true);
+    expect(next.deliveries.neighbour).toEqual(surplus(saved));
+    expect(validGarden({ ...next, savedFlower: true })).toBe(false);
+    expect(validGarden({ ...next, deliveries: {} })).toBe(false);
+    expect(validGarden({ ...done, neighbourFlowers: true })).toBe(false);
+  });
+
+  it('never reserves a flower that was tied into a bouquet', () => {
+    const g: Garden = { ...sample(), stage: 'share', bouquets: true };
+    expect(reserveFlower(g)).toBe(g);
+    expect(validGarden({ ...g, savedFlower: true })).toBe(false);
+    const next = newGarden(deliver(g, 'neighbour'));
+    expect(next.neighbourFlowers).toBe(false);
+    expect(next.neighbourGrowing).toBe(true);
+  });
+});
+
+it('balances both kinds of order, saved seeds and gifts on every playable bed', () => {
+  const choices = [...crops, null];
+  for (let code = 0; code < 4096; code++) {
+    const bed = Array.from({ length: 6 }, (_, i) => choices[(code >> (2 * i)) & 3]!);
+    for (const cut of [false, true]) {
+      const border = cut ? { source: 'leaves' as const, caught: true, litres: [1, 2, 3] as [number, number, number], cut } : undefined;
+      const { stock, baskets, flights } = harvest(bed, border);
+      if (!baskets || !flights.length) continue;
+      for (const bouquets of [true, false]) {
+        const g = reserveFlower(reserveSeed({ ...newGarden(), bed, stage: 'share', border, bouquets }));
+        const done = deliver(g, 'neighbour');
+        const gift = done.deliveries.neighbour!;
+        const n = bouquets ? 0 : baskets;
+        expect([validGarden(g), validGarden(done), validGarden(newGarden(done))]).toEqual([true, true, true]);
+        expect({
+          beans: gift.beans + Number(!!g.savedSeed) + n * 4,
+          flowers: gift.flowers + Number(!!g.savedFlower) + (bouquets ? stock.flowers : n * 2),
+          lettuce: gift.lettuce + n,
+        }).toEqual(stock);
+      }
+    }
+  }
 });

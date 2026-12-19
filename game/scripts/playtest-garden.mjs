@@ -154,6 +154,36 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--seeds')) {
+    // One lettuce patch limits this order to two baskets.
+    await click('Try a layout');
+    await click('Lettuce');
+    await press(garden.locator('button.garden-patch').nth(4));
+    for (const name of ['Water the bed', 'Look for pods', 'Take to market']) await click(name);
+    await garden.locator('input').fill('8');
+    await click('Send baskets');
+    await click('Save a flower for seed');
+    await click('Put the flower back');
+    await click('Save one bean to plant');
+    await click('Save a flower for seed');
+    await saved('share', g => g.savedSeed && g.savedFlower);
+    await page.context().setOffline(true);
+    await resume();
+    await image('seeds');
+    await click('Give to a neighbour');
+    const after = await saved('done');
+    assert.deepEqual(after.garden.deliveries.neighbour, { beans: 13, lettuce: 0, flowers: 3 });
+    await click('Plant another bed');
+    const next = await saved('plant', g => g.neighbourGrowing && g.neighbourFlowers);
+    assert.deepEqual(next.garden.bed, ['flowers', 'beans', null, null, null, null]);
+    await resume();
+    assert.match(await garden.innerText(), /blooming by the cottage/);
+    await image('cottage');
+    assert.equal((await read(page, 'evidence')).length, 1);
+    assert.deepEqual(issues, []);
+    console.log('Two saved seeds and a mixed cottage garden passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--market')) {
     for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Make bouquets']) await click(name);
     const pairs = garden.locator('button.garden-basket');

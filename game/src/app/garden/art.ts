@@ -47,7 +47,7 @@ export function basketArt(full: boolean) {
   ${[21,40,60,79].map(x => `<g transform="translate(${x} 58) scale(.82)">${full ? bean : '<circle r="10" fill="#fff4ce" stroke="#83431d" stroke-width="2" stroke-dasharray="3 4"/>'}</g>`).join('')}`);
 }
 
-export function deliveryArt(where: Destination, stock: Produce, growing: boolean) {
+export function deliveryArt(where: Destination, stock: Produce, growing: boolean, inBloom = false) {
   const background = {
     pantry: '<path fill="#90542e" d="M0 12H200V87H0Z"/><path fill="#ffd389" d="M7 20H193V78H7Z"/>',
     picnic: '<path fill="#da6251" d="M0 34H200V87H0Z"/><path d="M0 55H200M0 77H200M22 34V87M62 34V87M102 34V87M142 34V87M182 34V87" stroke="#fff0da" stroke-width="10" opacity=".55"/>',
@@ -55,12 +55,13 @@ export function deliveryArt(where: Destination, stock: Produce, growing: boolean
   };
   const goods = [
     ...(stock.lettuce ? [lettuce] : []), ...(stock.beans > Number(growing) ? [`<g transform="translate(50 50) scale(3)">${bean}</g>`] : []),
-    ...(stock.flowers ? [flowers] : []),
+    ...(stock.flowers > Number(inBloom) ? [flowers] : []),
   ];
   const cottage = where === 'neighbour';
   const size = growing ? 23 : cottage ? 35 : 61;
   const newPlant = growing ? `<g transform="translate(69 25) scale(.76)">${vines + pods}</g>` : '';
-  return picture(background[where] + newPlant + goods.map((art, i) =>
+  const border = inBloom ? `<g transform="translate(-2 45) scale(.49)">${flowers}</g>` : '';
+  return picture(background[where] + newPlant + border + goods.map((art, i) =>
     `<g transform="translate(${(growing ? 160 : cottage ? 141 : 100) + size * (i - goods.length / 2)} ${growing ? 44 : cottage ? 34 : 29}) scale(${size / 100})">${shadow + art}</g>`).join(''), '0 0 200 88');
 }
 

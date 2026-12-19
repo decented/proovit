@@ -1,7 +1,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveSeed, startPacking, surplus,
+  checkOrder, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
@@ -115,7 +115,11 @@ export function createGarden(deps: GardenDeps) {
       const detail = h('div');
       const gift = where === 'neighbour' && stock.beans > 0;
       const message = gift ? (g.neighbourGrowing ? 'garden.growing' : 'garden.gift') : 'garden.done.' + where;
-      detail.append(deliveryArt(where, stock, gift && !!g.neighbourGrowing), label(message), label('garden.stock', stock));
+      const flowers = where === 'neighbour' && stock.flowers > 0;
+      detail.append(deliveryArt(where, stock, gift && !!g.neighbourGrowing, flowers && !!g.neighbourFlowers));
+      if (gift || !flowers || stock.lettuce) detail.append(label(message));
+      if (flowers) detail.append(label(g.neighbourFlowers ? 'garden.flowerGrowing' : 'garden.flowerGift'));
+      detail.append(label('garden.stock', stock));
       list.append(detail);
     }
     return list;
@@ -343,11 +347,21 @@ export function createGarden(deps: GardenDeps) {
           body.append(seed);
           if (g.savedSeed) body.append(label('garden.saved'));
         }
+        if (left.flowers) {
+          const flower = action(g.savedFlower ? 'garden.releaseFlower' : 'garden.reserveFlower', () => {
+            go(reserveFlower(g));
+            body.querySelector<HTMLButtonElement>('.garden-flower-seed')?.focus();
+          });
+          flower.classList.add('garden-flower-seed');
+          body.append(flower);
+          if (g.savedFlower) body.append(label('garden.flowerSaved'));
+        }
         body.append(row(...destinations.map(where => action('garden.' + where, () => go(deliver(g, where))))));
         break;
       }
       case 'done':
         if (g.savedSeed) body.append(label('garden.saved'));
+        if (g.savedFlower) body.append(label('garden.flowerSaved'));
         body.append(deliveries(), row(action('common.action.done', leave, true), action('garden.again', () => go(newGarden(g)))));
         break;
     }
