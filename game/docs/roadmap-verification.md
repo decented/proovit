@@ -198,3 +198,7 @@ Flexible orders went live in `7735ebf`. Build `2c0884a70a38` includes the printa
 ### Practise change, 19 December 2026
 
 Market day went live in `8c3e192`. Build `ac819bb56380` adds optional pretend change after a basket delivery. From game run `node scripts/playtest-garden.mjs --change` after the site build. The bakery scenario checks an offline return, too much change and undoing a coin. It compares the wallet, deliveries and number of evidence records before and after practice. Opus passed 91 focused tests including all three prices and both browser paths. Chrome and Firefox completed the exercise on desktop and touch. The three release archive checksums passed.
+
+### Where did it grow, 19 December 2026
+
+The pretend till went live in `83360df`. Build `061c3a869c38` traces a crop from numbered patches to the final delivery. Opus passed 92 focused checks and `node scripts/playtest-garden.mjs --story` on desktop and touch. Firefox also passed both paths. Across the 4,096 layouts the tests check every playable order with and without cut flowers. They reconcile the harvest and delivery and include the bee contribution once. The browser test reopens a gift offline, reads all three crops and confirms that viewing them leaves the saved garden and attempt count unchanged. All three release archives passed checksum verification.

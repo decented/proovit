@@ -5,7 +5,7 @@ import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -260,6 +260,14 @@ it('balances both kinds of order, saved seeds and gifts on every playable bed', 
           bouquets, requestedBaskets: bouquets ? undefined : n }));
         const done = deliver(g, 'neighbour');
         const gift = done.deliveries.neighbour!;
+        for (const crop of crops) {
+          const story = cropStory(done, crop);
+          const grown = story.sources.reduce((sum, s) => sum + s.amount, story.border);
+          if (grown !== stock[crop] || story.remaining !== gift[crop] ||
+              story.packed + story.saved + story.remaining !== grown) {
+            throw new Error('Crop story mismatch for ' + crop + ' on bed ' + code);
+          }
+        }
         expect([validGarden(g), validGarden(done), validGarden(newGarden(done))]).toEqual([true, true, true]);
         expect({
           beans: gift.beans + Number(!!g.savedSeed) + n * 4,
@@ -330,4 +338,14 @@ it.each([2, 3, 4])('counts change up to £5 on a £%i order', price => {
   }
   expect(document.body.textContent).toContain('Give the customer £' + (5 - price) + ' back');
   expect(onOutcome).not.toHaveBeenCalled();
+});
+
+it('can explain where a bouquet came from, including the border', () => {
+  const g = deliver(reserveSeed({ ...sample(), stage: 'share', bouquets: true,
+    border: { source: 'leaves', caught: true, litres: [1,2,3], cut: true } }), 'picnic');
+  expect(cropStory(g, 'flowers')).toEqual({
+    sources: [{ patch: 1, amount: 4 }, { patch: 3, amount: 4 }],
+    total: 10, extra: 0, border: 2, packed: 10, saved: 0, remaining: 0,
+  });
+  expect(cropStory(g, 'beans')).toMatchObject({ extra: 4, remaining: 11, total: 12, saved: 1, packed: 0 });
 });

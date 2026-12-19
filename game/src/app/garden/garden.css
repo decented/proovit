@@ -83,3 +83,9 @@ button.garden-patch:hover {background-color:#b77b48}
 .garden .garden-till .la-btn {min-width:48px;width:clamp(48px,12.5vw,72px);height:clamp(48px,12.5vw,72px);border:4px double #88500e;border-radius:50%;padding:0;color:#523007;background:#ffe592;box-shadow:0 3px #ae6b15}
 .garden .garden-till .la-btn[aria-pressed=true] {color:#fff;background:#24543d;border-color:#adecc4;box-shadow:inset 0 3px #163f2b;text-decoration:underline}
 .garden .garden-till .la-btn:focus-visible {outline:3px solid #fff;outline-offset:1px}
+
+.garden-source {outline:4px solid #fff5ba;outline-offset:-4px}
+.garden-source .garden-number {background:#194632;color:white}
+.garden-story {display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff2cc;border-radius:14px;padding:8px 12px}
+.garden-story p {margin:0}
+.garden-story p:first-child {font-weight:700}

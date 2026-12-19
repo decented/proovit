@@ -1,6 +1,16 @@
 import type { StringCatalogue } from '../index';
 
 export const garden: StringCatalogue = {
+  'garden.trace': { text: 'Where did it grow?', iconId: 'flower' },
+  'garden.ask.basket': { text: 'A customer asks where the food and flowers came from. Choose a crop to show them.' },
+  'garden.ask.bouquet': { text: 'A customer asks what grew alongside the flowers. Choose a crop to show them.' },
+  'garden.source': { text: 'Patch {patch} gave {amount}.' },
+  'garden.sourceBorder': { text: 'The border gave two more flowers.' },
+  'garden.sourceBee': { text: 'The total includes {extra} extra beans from bee visits.' },
+  'garden.split': { text: 'Grown {total} · Packed {packed} · Seed {saved}' },
+  'garden.sent.pantry': { text: 'In the pantry · {remaining}' },
+  'garden.sent.neighbour': { text: 'For the neighbour · {remaining}' },
+  'garden.sent.picnic': { text: 'For the picnic · {remaining}' },
   'garden.till': { text: 'Practise change', iconId: 'coin' },
   'garden.payment': { text: 'Pretend each basket costs £1. Your customer pays £5 for {baskets} baskets. How much change do they need?' },
   'garden.practice': { text: 'Tap a coin to give it back. Tap again to undo. Your farm money stays the same.' },

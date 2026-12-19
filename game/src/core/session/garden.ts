@@ -81,26 +81,29 @@ export function plant(g: Garden, index: number, crop: Crop): Garden {
 export function harvest(bed: Bed, border?: Border) {
   const flights: { from: number; to: number }[] = [];
   const stock: Produce = { beans: 0, lettuce: 0, flowers: 0 };
-  bed.forEach((crop, index) => {
-    if (crop === 'lettuce') stock.lettuce += 2;
-    if (crop === 'flowers') stock.flowers += 4;
-    if (crop !== 'beans') return;
-    stock.beans += 8;
+  const patches = bed.map((crop, index) => {
+    if (!crop) return 0;
+    if (crop === 'lettuce') return 2;
+    if (crop === 'flowers') return 4;
+    let beans = 8;
     bed.forEach((other, from) => {
       if (other !== 'flowers') return;
       const distance = Math.abs(index % 3 - from % 3) + Math.abs(Math.floor(index / 3) - Math.floor(from / 3));
       if (distance === 1) {
         flights.push({ from, to: index });
-        stock.beans += 2;
+        beans += 2;
       }
     });
+    return beans;
   });
+  bed.forEach((crop, i) => { if (crop) stock[crop] += patches[i]!; });
   // Extra cut flowers enter the stall only once. The bed itself still
   // needs a bean/flower pair and all three crops to open the order.
-  if (border?.cut && flowering(border)) stock.flowers += 2;
+  const cutFlowers = border?.cut && flowering(border) ? 2 : 0;
+  stock.flowers += cutFlowers;
   const baskets = Math.min(4, stock.lettuce, stock.flowers / 2, Math.floor(stock.beans / 4));
   const left = afterBaskets(stock, baskets);
-  return { stock, baskets, flights, left };
+  return { stock, baskets, flights, left, patches, cutFlowers };
 }
 
 function afterBaskets(stock: Produce, baskets: number): Produce {
@@ -154,6 +157,17 @@ export function checkOrder(g: Garden, atMs: number): Garden {
 export function surplus(g: Garden): Produce {
   const { left } = marketOrder(g);
   return { ...left, flowers: left.flowers - Number(!!g.savedFlower), beans: left.beans - Number(!!g.savedSeed) };
+}
+
+/** A read-only account of the last planting. Old delivery pictures never supply this order. */
+export function cropStory(g: Garden, crop: Crop) {
+  const { patches, flights, stock, cutFlowers } = harvest(g.bed, g.border);
+  const { left } = marketOrder(g);
+  const sources = patches.flatMap((amount, i) => g.bed[i] === crop ? [{ patch: i + 1, amount }] : []);
+  const remaining = surplus(g)[crop];
+  return { sources, total: stock[crop], extra: crop === 'beans' ? flights.length * 2 : 0,
+    border: crop === 'flowers' ? cutFlowers : 0, packed: stock[crop] - left[crop],
+    saved: left[crop] - remaining, remaining };
 }
 
 export function reserveFlower(g: Garden): Garden {

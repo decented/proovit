@@ -170,6 +170,31 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--story')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Family · 2 baskets', 'Take to market']) await click(name);
+    await garden.locator('input').fill('8');
+    for (const name of ['Send baskets', 'Save one bean to plant', 'Save a flower for seed', 'Give to a neighbour']) await click(name);
+    const before = await saved('done');
+    await page.context().setOffline(true);
+    await resume();
+    await click('Where did it grow?');
+    const story = garden.locator('.garden-story');
+    assert.match(await story.innerText(), /Patch 1 gave 10/);
+    assert.match(await story.innerText(), /Patch 3 gave 12/);
+    assert.match(await story.innerText(), /For the neighbour · 13/);
+    await click('Flowers');
+    assert.match(await story.innerText(), /Grown 8 · Packed 4 · Seed 1/);
+    assert.match(await story.innerText(), /For the neighbour · 3/);
+    await image('origins');
+    await click('Lettuce');
+    assert.match(await story.innerText(), /For the neighbour · 2/);
+    await click('Back to deliveries');
+    assert.deepEqual((await read(page)).garden, before.garden);
+    assert.equal((await read(page, 'evidence')).length, 1);
+    assert.deepEqual(issues, []);
+    console.log('Crop origins, yield and gift matched offline', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--change')) {
     for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Bakery · 3 baskets', 'Take to market']) await click(name);
     await garden.locator('input').fill('12');

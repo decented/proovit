@@ -1,7 +1,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, chooseBaskets, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
+  checkOrder, chooseBaskets, cropStory, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
@@ -87,7 +87,7 @@ export function createGarden(deps: GardenDeps) {
       patch.setAttribute('aria-label', t('garden.patch', slots));
       if (interactive) audio.attachHoldToHear(patch, 'garden.patch', slots);
       else patch.setAttribute('role', 'img');
-      patch.append(cropArt(crop, g.stage === 'harvest'), h('span', 'garden-number', String(index + 1)));
+      patch.append(cropArt(crop, g.stage === 'harvest' || g.stage === 'done'), h('span', 'garden-number', String(index + 1)));
       grid.append(patch);
     });
     if (g.stage === 'bloom') {
@@ -322,6 +322,36 @@ export function createGarden(deps: GardenDeps) {
     latency.markRenderReady();
   }
 
+  function showHarvest() {
+    const title = iconLabel({ key: 'garden.trace', tag: 'h3', audio });
+    const grid = bed(false);
+    const info = h('div', 'garden-story');
+    info.setAttribute('role', 'status');
+    info.setAttribute('aria-atomic', 'true');
+    const options = crops.map(crop => action('garden.' + crop, () => select(crop)));
+    function select(crop: Crop) {
+      const story = cropStory(g, crop);
+      options.forEach((option, i) => option.setAttribute('aria-pressed', String(crops[i] === crop)));
+      Array.from(grid.children).forEach((el, i) => el.classList.toggle('garden-source', g.bed[i] === crop));
+      info.replaceChildren(label('garden.' + crop), ...story.sources.map(source => label('garden.source', source)));
+      if (story.extra) info.append(label('garden.sourceBee', { extra: story.extra }));
+      if (story.border) info.append(label('garden.sourceBorder'));
+      info.append(label('garden.split', { total: story.total, packed: story.packed, saved: story.saved }),
+        label('garden.sent.' + g.destination, { remaining: story.remaining }));
+    }
+    const tabs = row(...options);
+    tabs.classList.add('garden-offers');
+    body.replaceChildren(title, label(g.bouquets ? 'garden.ask.bouquet' : 'garden.ask.basket'), grid, tabs, info,
+      action('garden.closeTill', () => {
+        draw(false);
+        body.querySelector<HTMLButtonElement>('.garden-trace')?.focus();
+      }));
+    select(g.bouquets ? 'flowers' : 'beans');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    body.parentElement!.scrollTop = 0;
+  }
+
   function changeTray(price: number) {
     const tray = row();
     tray.classList.add('garden-till');
@@ -423,7 +453,9 @@ export function createGarden(deps: GardenDeps) {
         }
         if (g.savedSeed) body.append(label('garden.saved'));
         if (g.savedFlower) body.append(label('garden.flowerSaved'));
-        body.append(deliveries());
+        const trace = action('garden.trace', showHarvest);
+        trace.classList.add('garden-trace');
+        body.append(deliveries(), trace);
         if (!g.bouquets) {
           const till = action('garden.till', () => go({ ...g, changeCoins: [] }));
           till.classList.add('garden-open-till');
