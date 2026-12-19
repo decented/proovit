@@ -428,12 +428,21 @@ button.la-fitrow { cursor: pointer; }
 }
 .la-hud__fullscreen { top: 68px; right: 12px; }
 .la-hud__interact {
-  position: absolute; transform: translate(-50%, -100%);
+  position: absolute; left: 0; top: 0;
+  /* Sized by its own label, never by the room left to its right: a short label
+     wraps on spaces only. HUD code places it inside the safe area. */
+  width: max-content;
+  max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  white-space: normal; overflow-wrap: normal; word-break: normal; text-align: start;
   display: inline-flex; align-items: center; gap: 10px;
   min-height: ${target}px; padding: 12px 22px;
   background: ${action}; color: #ffffff; border: 2px solid ${action};
   border-radius: 999px; font: inherit; font-weight: 800; cursor: pointer;
   box-shadow: 0 4px 0 ${focus}, 0 8px 16px rgb(0 0 0 / 0.18);
+}
+.la-hud > .la-hud__safe {
+  position: absolute; inset: 0; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 .la-hud__joystick {
   position: absolute; bottom: 24px; left: 24px;

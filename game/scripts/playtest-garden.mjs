@@ -266,6 +266,9 @@ async function exercise(page, touch) {
     await button('Walk to our table').waitFor();
     await click('Walk to our table');
     await garden.waitFor({ state: 'detached' });
+    // The meal opens by itself on arrival; Done leaves the chip to open it again.
+    await page.getByRole('dialog', { name: 'Lunch for 6' }).waitFor();
+    await click('Done');
     await page.getByRole('button', { name: 'See our lunch', exact: true }).waitFor();
     await resume();
     assert.equal(await rolls.count(), 0);
@@ -293,23 +296,53 @@ async function exercise(page, touch) {
     const farmShot = async name => {
       if (!process.env.GARDEN_SHOTS) return;
       await page.locator('.la-door--opening').waitFor({ state: 'hidden' });
+      // The world un-blurs a moment after a meal closes.
+      if (name.startsWith('table')) await page.waitForFunction(() => [...document.querySelectorAll('canvas')].every(c => getComputedStyle(c).filter === 'none'));
+      await page.waitForTimeout(800);
       await page.screenshot({ path: process.env.GARDEN_SHOTS + '/' + name + (touch ? '-phone' : '') + '.png' });
     };
     const visitTable = async tag => {
+      const meal = page.getByRole('dialog', { name: 'Lunch for 6' });
+      const lookAtMeal = async () => {
+        await meal.waitFor();
+        assert.equal(await meal.locator('.lunch-plate').count(), 6);
+        assert.equal(await meal.locator('.lunch-flower').count(), 2);
+        assert.equal(await meal.locator('.garden-walk-table, .garden-open-lunch, .lunch-roll').count(), 0);
+        assert.ok(await meal.locator('.la-overlay__panel').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'meal overflows');
+        assert.ok(await button('Done').isVisible());
+      };
+      const state = await snap();
       await click('Walk to our table');
       await garden.waitFor({ state: 'detached' });
+      // Arrival opens the meal on its own, with no menu in between.
+      await lookAtMeal();
+      await farmShot('meal-' + tag);
+      await click('Done');
+      await meal.waitFor({ state: 'detached' });
       await chip.waitFor();
       await farmShot('table-' + tag);
-      const state = await snap();
+      // The chip sits wholly on screen and clear of the music and volume buttons.
+      const clear = await page.evaluate(() => {
+        const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const chipEl = [...document.querySelectorAll('.la-hud__interact')].find(e => !e.hidden);
+        const c = box(chipEl);
+        const sounds = [...document.querySelectorAll('.la-hud__sound')].map(box);
+        return {
+          c, sounds, vw: window.innerWidth, vh: window.innerHeight,
+          label: chipEl.querySelector('span').innerText,
+          oneLine: chipEl.querySelector('span').getBoundingClientRect().height < parseFloat(getComputedStyle(chipEl).fontSize) * 1.8,
+        };
+      });
+      assert.ok(clear.c.l >= 0 && clear.c.t >= 0 && clear.c.r <= clear.vw && clear.c.b <= clear.vh, 'chip off screen ' + JSON.stringify(clear));
+      assert.equal(clear.sounds.length, 2, 'music and volume buttons');
+      for (const s of clear.sounds) {
+        assert.ok(clear.c.r <= s.l || clear.c.l >= s.r || clear.c.b <= s.t || clear.c.t >= s.b, 'chip covers a sound button ' + JSON.stringify(clear));
+      }
+      assert.equal(clear.label, 'See our lunch');
+      assert.ok(clear.oneLine, 'label wrapped ' + JSON.stringify(clear));
+      assert.equal(await snap(), state, 'walking to the table changed the save');
       await press(chip);
-      const meal = page.getByRole('dialog', { name: 'Lunch for 6' });
-      await meal.waitFor();
-      assert.equal(await meal.locator('.lunch-plate').count(), 6);
-      assert.equal(await meal.locator('.lunch-flower').count(), 2);
-      assert.equal(await meal.locator('.garden-walk-table, .garden-open-lunch, .lunch-roll').count(), 0);
-      assert.ok(await meal.locator('.la-overlay__panel').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'meal overflows');
-      assert.ok(await button('Done').isVisible());
-      await farmShot('meal-' + tag);
+      await lookAtMeal();
       await click('Done');
       await meal.waitFor({ state: 'detached' });
       assert.equal(await snap(), state, 'visiting the table changed the save');

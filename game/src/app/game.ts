@@ -2501,8 +2501,15 @@ export async function startGame(root: HTMLElement): Promise<void> {
         garden: save.garden, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
         world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
         makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
-        // onBack may reopen the menu the garden came from; the walk always ends on the grass.
-        walkToTable: () => { closeOverlay(); syncWorld(); refreshPhaseOffer(); void world.walkTo('lunch'); },
+        // Closing here (not via onBack, which would reopen the menu the garden came from)
+        // leaves the grass. The meal opens on arrival unless the player steered away or
+        // opened something else; the table's own chip still offers it either way.
+        walkToTable: () => {
+          closeOverlay(); syncWorld(); refreshPhaseOffer();
+          void world.walkTo('lunch').then(arrived => {
+            if (arrived && !sessionDisposed && !activeOverlay) openServedLunch();
+          });
+        },
         hasTable: () => world.hasLunchTable(),
         onSave: async (next) => {
           const previous = save.garden;

@@ -1175,7 +1175,12 @@ class World implements WorldApi {
     // range that they can always reach what they came for.
     const within = Math.min(range * 0.85, range - feel.movement.arriveRadius - 0.05)
     const stop = Math.min(dist(from, p), Math.max(0.6, within))
-    return this.keeper.walkToPoint(standingSpotNear(from, p, stop, this.obstacles, range, 0.3, this.plan.fenced))
+    // The camera follows the keeper and looks along -z, so a table the keeper
+    // reaches from the side ends up off the edge of a portrait phone. Stand on
+    // the camera's side of a project table: it then sits centred, in front.
+    const projectTable = target === 'picnic' || target === 'garden' || target === 'lunch'
+    const approach = projectTable ? { x: p.x + Math.sin(worldFeel.cameraAzimuthRad) * 10, z: p.z + Math.cos(worldFeel.cameraAzimuthRad) * 10 } : from
+    return this.keeper.walkToPoint(standingSpotNear(approach, p, stop, this.obstacles, range, 0.3, this.plan.fenced))
   }
 
   setRunning(running: boolean): void {

@@ -14,6 +14,7 @@ import type { Vec2 } from '@world/contract';
 import { t, catalogue } from '@content/strings/index';
 import { feel } from '@tuning/index';
 import { h, clear, svgIcon, iconLabel, button } from '@ui/overlays/dom';
+import { placeChip, type Box, type Insets } from '@ui/chipPlacement';
 import { injectUiStyles } from '@ui/overlays/styles';
 
 const PHASE_META: Record<DayPhase, { key: StringKey; iconId: string }> = {
@@ -118,6 +119,19 @@ export interface HudApi {
   /** Keep the music and sounds buttons in step with the preferences (no-op without `sound`). */
   setSoundState(state: { musicMuted: boolean; effectsMuted: boolean }): void;
   destroy(): void;
+}
+
+/** Fixed controls the contextual button must never cover. */
+const AVOID_SELECTOR = '.la-hud__chip, .la-hud__sound, .la-hud__pause, .la-hud__arrange, .la-hud__joystick';
+
+function readInsets(probe: HTMLElement): Insets {
+  const c = getComputedStyle(probe);
+  return {
+    top: parseFloat(c.paddingTop) || 0,
+    right: parseFloat(c.paddingRight) || 0,
+    bottom: parseFloat(c.paddingBottom) || 0,
+    left: parseFloat(c.paddingLeft) || 0,
+  };
 }
 
 export function createHud(deps: HudDeps): HudApi {
@@ -277,8 +291,12 @@ export function createHud(deps: HudDeps): HudApi {
   interactBtn.type = 'button';
   interactBtn.hidden = true;
   let currentInteraction: HudInteraction | null = null;
+  let lastChip: { left: number; top: number } | undefined;
   interactBtn.addEventListener('click', () => currentInteraction?.onPress());
   el.appendChild(interactBtn);
+  const safeProbe = h('div', 'la-hud__safe');
+  safeProbe.setAttribute('aria-hidden', 'true');
+  el.appendChild(safeProbe);
 
   // ——— Virtual joystick (hidden unless enabled in settings) ———
   const joystick = h('div', 'la-hud__joystick');
@@ -424,14 +442,27 @@ export function createHud(deps: HudDeps): HudApi {
     },
     setInteractionAnchor(pos) {
       if (!pos || !currentInteraction) {
+        lastChip = undefined;
         if (!currentInteraction) interactBtn.hidden = true;
         else interactBtn.style.visibility = 'hidden';
         return;
       }
-      interactBtn.style.visibility = 'visible';
-      interactBtn.style.left = `${pos.x}px`;
-      interactBtn.style.top = `${pos.y}px`;
       interactBtn.hidden = false;
+      interactBtn.style.visibility = 'visible';
+      // Measure, then keep the whole button on screen and off the fixed controls.
+      const hudBox = el.getBoundingClientRect();
+      const box = interactBtn.getBoundingClientRect();
+      const avoid: Box[] = [];
+      for (const c of el.querySelectorAll<HTMLElement>(AVOID_SELECTOR)) {
+        if (c.hidden || c === interactBtn) continue;
+        const r = c.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || getComputedStyle(c).visibility === 'hidden') continue;
+        avoid.push({ left: r.left - hudBox.left, top: r.top - hudBox.top, right: r.right - hudBox.left, bottom: r.bottom - hudBox.top });
+      }
+      const at = placeChip(pos, { width: box.width, height: box.height }, { width: hudBox.width, height: hudBox.height }, readInsets(safeProbe), avoid, undefined, undefined, lastChip);
+      lastChip = at;
+      interactBtn.style.left = `${at.left}px`;
+      interactBtn.style.top = `${at.top}px`;
     },
     setJoystickEnabled(on) {
       joystick.hidden = !on;

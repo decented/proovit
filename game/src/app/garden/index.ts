@@ -60,13 +60,16 @@ export function createGarden(deps: GardenDeps) {
   // Writes may trail rapid taps. A newer snapshot always contains all earlier changes.
   function save(next: Garden) {
     g = next;
+    writing++;
     pending = pending.then(() => deps.onSave(next))
-      .then(() => { warning.hidden = true; offerWalk(); })
-      .catch(() => { warning.hidden = false; });
+      .then(() => { writing--; warning.hidden = true; offerWalk(); })
+      .catch(() => { writing--; warning.hidden = false; });
   }
+  let writing = 0;
   /** The table appears once the served meal is saved, so the walk may be offered after the draw. */
   function offerWalk() {
-    if (destroyed || g.stage !== 'done' || !g.lunch?.open || !g.lunch.served) return;
+    // Only a saved meal has a table: not while a write is in flight, nor after one failed.
+    if (destroyed || writing > 0 || !warning.hidden || g.stage !== 'done' || !g.lunch?.open || !g.lunch.served) return;
     if (!deps.hasTable?.() || !deps.walkToTable || body.querySelector('.garden-walk-table')) return;
     const walk = action('lunch.walk', walkToTable);
     walk.classList.add('garden-walk-table');
@@ -94,7 +97,6 @@ export function createGarden(deps: GardenDeps) {
       warning.querySelector('button')!.focus();
       return;
     }
-    deps.onBack();
     deps.walkToTable?.();
   }
   function go(next: Garden) {

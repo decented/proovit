@@ -181,25 +181,25 @@ describe('walking to the lunch table', () => {
     const unserved = changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(changeLunch(
       deliver({ ...sample(), stage: 'share' }, 'pantry'), 'open'), { guests: 2 }), { plate: 0 }), { plate: 0 }), { plate: 1 }), { plate: 1 });
     view = createGarden({ ...deps, garden: unserved, clock, audio, reducedMotion: true, onSave, onOutcome: vi.fn(),
-      onBack: vi.fn(), walkToTable: vi.fn(), hasTable: () => false });
+      onBack: vi.fn(), walkToTable: vi.fn(), hasTable: () => true });
     document.body.append(view.el);
     button('Serve lunch').click();
     await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(false));
     expect(button('Walk to our table')).toBeUndefined();
   });
-  it('leaves, then walks, once the pending save has finished', async () => {
+  it('offers the walk only once the pending save has finished, then walks without reopening a menu', async () => {
     const { onSave, onBack, walkToTable } = mountServed();
     let finish!: () => void;
     onSave.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
     button('Back to deliveries').click();
     button('See our lunch').click();
-    button('Walk to our table').click();
-    await Promise.resolve();
-    expect(onBack).not.toHaveBeenCalled();
-    expect(walkToTable).not.toHaveBeenCalled();
+    expect(button('Walk to our table')).toBeUndefined();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
     finish();
+    await vi.waitFor(() => expect(button('Walk to our table')).toBeDefined());
+    button('Walk to our table').click();
     await vi.waitFor(() => expect(walkToTable).toHaveBeenCalledOnce());
-    expect(onBack).toHaveBeenCalledOnce();
+    expect(onBack).not.toHaveBeenCalled();
   });
   it('stays, with its retry, when the save failed', async () => {
     const { onSave, onBack, walkToTable } = mountServed();
@@ -207,15 +207,15 @@ describe('walking to the lunch table', () => {
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     onSave.mockRejectedValueOnce(new Error('write failed'));
     button('See our lunch').click();
-    button('Walk to our table').click();
     await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(false));
-    expect(onBack).not.toHaveBeenCalled();
+    expect(button('Walk to our table')).toBeUndefined();
     expect(walkToTable).not.toHaveBeenCalled();
     button('Save garden').click();
     await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(true));
+    await vi.waitFor(() => expect(button('Walk to our table')).toBeDefined());
     button('Walk to our table').click();
     await vi.waitFor(() => expect(walkToTable).toHaveBeenCalledOnce());
-    expect(onBack).toHaveBeenCalledOnce();
+    expect(onBack).not.toHaveBeenCalled();
   });
 });
 

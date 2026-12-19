@@ -241,6 +241,27 @@ The first playthrough found that the walk was not offered right after serving, b
 
 On the 390-pixel and 320-pixel phone screens the table sits at the right edge, partly under the music and volume buttons, and the chip text wraps. It can still be tapped. At 150% text the meal panel scrolls to reach **Done**. Touch was browser emulation only, on no real device. These checks do not tell us whether children understand the table.
 
+### The table on a phone, 19 December 2026
+
+Build `377a64124e18` fixes the phone framing above:
+- The keeper now stops on the camera side of the picnic, the bed and the table. The target ends up in front of them on a portrait screen.
+- Every chip stays inside the screen and its safe area. It steps clear of the fixed controls, wraps only between words, and holds its side near a crossover instead of flickering.
+- **Walk to our table** goes straight to the grass without reopening the previous menu. It is offered only once the save has finished.
+- The meal opens on arrival unless the player steered away or opened something else on the way. The chip offers it either way.
+
+From `game/`, all of these ran on this build and passed:
+- `npm run typecheck`
+- `npm test -- --maxWorkers=4 --testTimeout=20000` (3,075 tests across 181 files)
+- `npm run build:release`
+- `node scripts/playtest-garden.mjs` with each of `--lunch`, `--market`, `--orders`, `--change`, `--seeds`, `--compare`, `--split`, `--story` and `--border`
+- `--lunch --large`, the Firefox `--lunch --large` run, and `--paper --large`
+- `node scripts/playtest-browser.mjs`, `playtest-worlds.mjs`, `playtest-layout.mjs` and `playtest-hosted.mjs dist-site`
+- `git diff --check`
+
+The release checksums matched.
+
+The `--lunch` touch pass now checks, at 390 and 320 pixels, that the chip lies wholly on screen, on one line and clear of both sound buttons. At 320 pixels the whole table is on screen, a little right of centre. Touch was still browser emulation only.
+
 #### Continuing the garden work
 
 - Start with [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
