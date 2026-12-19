@@ -1,5 +1,28 @@
 # Proovit local verification
 
+## Market garden
+
+19 December 2026 · Game build `481982543e7f` · Linux desktop
+
+Open **Today’s jobs → Market garden**. The [family guide](../../site/guide/index.html#market-garden) shows a mixed layout and a related activity away from the screen. The [farm roadmap](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden) explains the simplified bee flights and harvests.
+
+The [browser check](../scripts/playtest-garden.mjs) passed in desktop Chrome and Firefox, each at 1280 × 800 with mouse and keyboard and 390 × 844 with simulated touch and reduced motion. Disposable keepers tried a single crop, edited the bed and completed two different market orders. The browser went offline after planting. Reloading preserved a partly filled basket order, the first attempt, the seed choice and the neighbour’s delivery. Six spare beans became five to give away and one to plant. Both gardens grew on the next planting. The next order left a lettuce and two flowers for the pantry. The learning record contained one entry per order, with the intended facts and use of pieces. The wallet and care jobs were unchanged.
+
+Vitest passed 2,986 tests across 177 files. The [garden tests](../tests/garden.test.ts) enumerate 4,096 possible beds and check orders, help, save recovery and seed use. The [storage test](../tests/persistence.test.ts) keeps two keepers’ records separate. Chrome also passed the layout and offline launcher checks. The three local archives passed checksum verification. These checks establish software behaviour. No physical tablet, family observation or change in mindset has been measured. No public release was made.
+
+Run from `game/` with the browser tools listed below.
+
+```sh
+npm run build:release
+npm test -- --maxWorkers=3
+node scripts/playtest-garden.mjs
+xvfb-run -a node scripts/playtest-garden.mjs --firefox
+node scripts/playtest-layout.mjs
+node scripts/playtest-offline.mjs
+```
+
+## Earlier farm build
+
 18 December 2026 · Game build `396b5168a210` · Linux desktop
 
 Open **Choose a world** for the map. All six destinations accept a new keeper. Little Acres is the 3D farm. The other five are illustrated projects. **Everyday maths** opens a separate practice space for adults. See the [roadmap](../../research/vision-and-roadmap.md) and [decisions N-96 onwards](decisions.md#n-96-continue-engineering-independently-of-participant-research).

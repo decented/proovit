@@ -39,6 +39,8 @@ import {
   type ObstacleCircle,
   type Pt,
 } from './layout'
+import type { Garden } from '@core/session/garden'
+import { gardenModel } from './garden'
 import type { PicnicProject } from '@core/session/picnic'
 import { picnicModel, picnicObstacles, picnicRadius, picnicSpot } from './picnic'
 import { FarmRadio } from './radio'
@@ -103,6 +105,7 @@ export interface WorldExtras {
    */
   setEggStall(project?: EggStallProject): void
   setPicnic(project?: PicnicProject): void
+  setGarden(project?: Garden): void
   setExpansionBuilt(built: boolean): void
   /** The farm radio (N-84): shown once the day's jobs are done. Idempotent. */
   setRadioVisible(visible: boolean): void
@@ -202,6 +205,8 @@ class World implements WorldApi {
     if (visitors) this.visitors?.resumeFrom(visitors, plan)
   }
   private farm: FarmScene | null = null
+  private garden: THREE.Mesh | null = null
+  private gardenKey = ''
   private picnic: THREE.Mesh | null = null
   private picnicKey = ''
   private cameraRig: CameraRig | null = null
@@ -428,6 +433,10 @@ class World implements WorldApi {
     this.picnic?.removeFromParent()
     this.picnic = null
     this.picnicKey = ''
+    this.garden?.geometry.dispose()
+    this.garden?.removeFromParent()
+    this.garden = null
+    this.gardenKey = ''
     this.farm?.dispose()
     disposeMaterials()
     disposePartGeometries()
@@ -891,14 +900,17 @@ class World implements WorldApi {
     if (this.radio) live.push(...this.radio.obstacles())
     const guinea = this.plan.byId.get('guinea-garden')
     if (guinea && this.farm?.habitatRefs.get('guinea-garden')?.hutch?.visible) live.push(...hutchObstacles(guinea))
-    if (this.picnic) {
+    // Both projects fit the same footprint. Place in order so they can never overlap.
+    for (const id of ['picnic', 'garden'] as const) {
+      const model = this[id]
+      if (!model) continue
       const at = picnicSpot(this.plan, live)
-      this.picnic.visible = !!at
+      model.visible = !!at
       if (at) {
-        this.picnic.position.set(at.x, 0, at.z)
+        model.position.set(at.x, 0, at.z)
         live.push(...picnicObstacles(at))
-        this.interactables?.register({ id: 'picnic', object: this.picnic, rangeM: 2.4, anchorHeightM: 1.5 })
-      } else this.interactables?.unregister('picnic')
+        this.interactables?.register({ id, object: model, rangeM: 2.4, anchorHeightM: 1.5 })
+      } else this.interactables?.unregister(id)
     }
     this.visitors?.setBins(bins, live)
     this.animals?.setScenery(live)
@@ -982,6 +994,7 @@ class World implements WorldApi {
   }
 
   private isPlacementSpotValid(p: Pt, itemId = '', rot = 0, instanceId = ''): boolean {
+    if (this.garden?.visible && dist(p, this.garden.position) < picnicRadius + feel.placement.obstacleClearanceM) return false
     if (this.picnic?.visible && dist(p, this.picnic.position) < picnicRadius + feel.placement.obstacleClearanceM) return false
     const plan = { ...this.plan, items: this.placedItems }
     return !itemProblem(plan, { ...p, itemId, instanceId, rot })
@@ -1195,6 +1208,18 @@ class World implements WorldApi {
 
   setJoystickVector(v: { x: number; y: number } | null): void {
     if (!this.farmEdit) this.keeper?.setJoystickVector(v)
+  }
+
+  setGarden(project?: Garden): void {
+    const key = project ? [project.stage, ...project.bed].join('/') : ''
+    if (!this.farm || key === this.gardenKey) return
+    this.gardenKey = key
+    this.garden?.geometry.dispose()
+    this.garden?.removeFromParent()
+    this.garden = project ? gardenModel(project) : null
+    if (this.garden) this.farm.scene.add(this.garden)
+    else this.interactables?.unregister('garden')
+    this.refreshPlacedObstacles()
   }
 
   setPicnic(project?: PicnicProject): void {

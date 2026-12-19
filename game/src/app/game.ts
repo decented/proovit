@@ -48,6 +48,7 @@ import { scaffoldProfileFor } from '@core/curriculum/stageEngine';
 import { createScheduler, type SpacedScheduler } from '@core/scheduler/scheduler';
 import { recallIntervalSeconds } from '@core/scheduler/stability';
 import { assessActivity } from './assess';
+import { createGarden } from './garden';
 import { createPicnic, picnicAction } from './picnic';
 import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
@@ -1263,6 +1264,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
       world.setEggStall(save.eggStall);
       world.setPicnic(save.picnic);
+      world.setGarden(save.garden);
       world.setExpansionBuilt(save.unlockedSpecies.includes('duck'));
       world.setDayPhase(day.phase, day.chores.some(c =>
         c.choreId === 'egg-collection' && c.habitat === 'chicken-coop' && c.status === 'done'));
@@ -1499,7 +1501,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const { record: finished, dx, nextItem } = assessed;
       await saveStore.commitOutcome(finished, nextItem, { learner: assessed.learner, world: worldCheckpoint });
       seq += 1;
-      if (worldCheckpoint) save = { ...save, picnic: worldCheckpoint.picnic };
+      if (worldCheckpoint) save = { ...save, picnic: worldCheckpoint.picnic, garden: worldCheckpoint.garden };
       learner = assessed.learner;
       intent = assessed.intent;
       instance = assessed.instance;
@@ -2491,6 +2493,31 @@ export async function startGame(root: HTMLElement): Promise<void> {
       }
     }
 
+    function openGarden(onBack: () => void) {
+      openOverlay(createGarden({
+        garden: save.garden, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
+        world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
+        makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
+        onSave: async (next) => {
+          const previous = save.garden;
+          save = { ...save, garden: next };
+          try {
+            await persistWorld();
+          } catch (error) {
+            save = { ...save, garden: previous };
+            throw error;
+          }
+          world.setGarden(next);
+        },
+        onOutcome: async (task, result, next) => {
+          await recordActivity(task, result, task.intent, true, {
+            ...save, garden: next, dayState: day, lastPlayedUtc: clock.nowUtcMs(),
+          });
+          world.setGarden(next);
+        },
+      }));
+    }
+
     function picnicOffer(onBack: () => void) {
       return picnicAction(save.picnic, day, () => openOverlay(createPicnic({
         project: save.picnic, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
@@ -2520,6 +2547,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     function openCareBoard(remind = false): void {
       const done = readyForVisitors(day);
       const api = createCareBoard({
+        onGarden: () => openGarden(() => openCareBoard(remind)),
         picnic: picnicOffer(() => openCareBoard(remind)),
         packing: packingJobs(() => openCareBoard(remind)),
         sweep: day.pathDrops?.length ? {
@@ -2626,6 +2654,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           if (id === 'top-up-water') openVisitorJobs();
         }}));
       }
+      parts.body.append(uiButton({ key: 'garden.title', audio, onPress: () => openGarden(openVisitorJobs) }));
       const picnic = picnicOffer(openVisitorJobs);
       if (picnic) parts.body.append(uiButton({ key: picnic.key, audio, onPress: picnic.open }));
       for (const job of packingJobs(openVisitorJobs)) {
@@ -4090,6 +4119,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
           }
           break;
         }
+        case 'garden':
+          openGarden(() => { closeOverlay(); syncWorld(); refreshPhaseOffer(); });
+          break;
         case 'picnic':
           picnicOffer(() => { closeOverlay(); syncWorld(); refreshPhaseOffer(); })?.open();
           break;
@@ -4208,6 +4240,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
         case 'guinea-bench':
           if (day.phase === 'gatesOpen' && day.gateOpen !== false) return withPress('turns.action', 'hand');
           return penJobInteraction('guinea-pig') ?? withPress('pet.hold', 'hand');
+        case 'garden':
+          return withPress('garden.title', 'flower');
         case 'picnic':
           return picnicOffer(closeOverlay) ? withPress('picnic.title', 'basket') : null;
         case 'egg-counter':
@@ -4434,6 +4468,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function openPause(): void {
       const api = createPauseMenu({
+        onGarden: () => openGarden(openPause),
         picnic: picnicOffer(openPause),
         onWorlds: () => {
           if (outcomesInFlight || sessionDisposed) return;

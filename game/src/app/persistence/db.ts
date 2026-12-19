@@ -28,6 +28,7 @@
 
 import type { LearnerState, ProfileId, WorldSave } from '@core/types'
 import { MAX_FARM_PATHS } from '@core/farmLayout'
+import { validGarden } from '@core/session/garden'
 
 export const DB_NAME = 'little-acres'
 
@@ -191,6 +192,7 @@ export function isValidWorldSave(v: unknown): v is WorldSave {
     isRecord(v['wallet']) &&
     isRecord(v['inventory']) &&
     (v.farmLayout === undefined || isFarmLayout(v.farmLayout)) &&
+    (v.garden === undefined || validGarden(v.garden)) &&
     Array.isArray(v['animals']) &&
     isRecord(v['habitatCleanliness']) &&
     // The whole economy indexes tables by star rating; anything outside 1..5

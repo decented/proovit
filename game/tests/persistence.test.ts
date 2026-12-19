@@ -5,6 +5,7 @@
  * evidence batching/retry/defect log, unknown-newer preservation.
  */
 
+import { newGarden, startPacking, pack } from '@core/session/garden'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -349,6 +350,21 @@ describe('save round-trips', () => {
     expect(addHomeChores(ready, duckDef)).toBe(ready)
     const open = { ...day, phase: 'gatesOpen' as const }
     expect(addHomeChores(open, duckDef)).toBe(open)
+  })
+
+  it('keeps the garden and a partly filled order with their own keeper', async () => {
+    const store = await openStore(factory)
+    const first = worldFixture('first')
+    const second = worldFixture('second')
+    const order = startPacking({
+      ...newGarden(), stage: 'harvest', bed: ['flowers', 'beans', 'lettuce', null, null, null],
+    })
+    first.garden = { ...order, draft: pack(order.draft!, 0, true) }
+    await store.saveWorld(first)
+    await store.saveWorld(second)
+    expect((await store.loadWorld('first'))?.garden).toEqual(first.garden)
+    expect((await store.loadWorld('second'))?.garden).toBeUndefined()
+    store.close()
   })
 
   it('round-trips Profile, WorldSave, LearnerState and ItemState fixtures', async () => {

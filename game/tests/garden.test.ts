@@ -1,0 +1,194 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGarden } from '@app/garden';
+import { gardenTask } from '@app/garden/task';
+import { catalogue, t } from '@content/strings';
+import { currencies } from '@content/currencies';
+import { fixedClock } from '@core/clock';
+import { newGarden, harvest, deliver, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import type { FarmProjectDeps } from '@app/farmProject';
+import { gardenModel } from '@world/garden';
+import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
+import { observedOutcome, observedQuestion } from '@app/shell/parent/weeklyNote';
+import { assembleEvidence } from '@core/evidence/assemble';
+
+const clock = fixedClock(1_800_000_000_000);
+const deps: FarmProjectDeps = {
+  currencies: Object.fromEntries(currencies.map((c) => [c.code, c])),
+  world: { animals: [], supplies: {}, unlockedSpecies: [], currencyCode: 'GBP', locationId: null },
+  resolveString: (key) => catalogue[key]?.text ?? key,
+  generatorBuild: 'test',
+  makeIntent: (atomId) => ({
+    atomId, cueItemId: atomId + '#story', familyId: 'fam.' + atomId, promptForm: 'story',
+    targetRepresentation: 'pictorial', stage: 'M1', purpose: 'choreRequired', schedulerReason: 'garden',
+    selectionReasonCodes: ['choreRequired'], predictedRecall: null, previousIntervalSeconds: null,
+    contextNovelty: 'practised', isBridgeItem: false, isDelayedCheck: false,
+  }),
+};
+
+const sample = (): Garden => ({ ...newGarden(), bed: ['flowers', 'beans', 'flowers', 'lettuce', 'lettuce', null] });
+
+describe('one harvest', () => {
+  it('balances every possible bed, including empty patches and monocrops', () => {
+    const choices = [...crops, null];
+    const orders = new Set<number>();
+    for (let code = 0; code < 4096; code++) {
+      const bed = Array.from({ length: 6 }, (_, i) => choices[(code >> (2 * i)) & 3]!);
+      const { baskets, flights, stock, left } = harvest(bed);
+      if (baskets === 0) {
+        expect(crops.every(c => bed.includes(c))).toBe(false);
+        continue;
+      }
+      if (!flights.length) continue;
+      orders.add(baskets);
+      expect(stock).toEqual({ beans: left.beans + baskets * 4, lettuce: left.lettuce + baskets, flowers: left.flowers + baskets * 2 });
+      expect(crops.every(c => left[c] >= 0)).toBe(true);
+      expect(crops.some(c => left[c] > 0)).toBe(true);
+    }
+    expect([...orders].sort()).toEqual([2, 3, 4]);
+  });
+  it('counts only shared edges and can replace a crop without disturbing other patches', () => {
+    expect(harvest([null,null,'beans','flowers',null,null]).flights).toEqual([]);
+    const g = sample();
+    expect(harvest(g.bed)).toMatchObject({ baskets: 3, stock: { beans: 12, flowers: 8, lettuce: 4 } });
+    const other = plant(g, 2, 'beans');
+    expect(harvest(other.bed).baskets).toBe(2);
+    expect(plant(other, 2, 'beans').bed[2]).toBeNull();
+    expect(plant(other, -1, 'flowers')).toBe(other);
+    expect(g.bed[2]).toBe('flowers');
+  });
+  it('binds each order to the right shared fact, wording and total', () => {
+    for (const n of [2,3,4]) {
+      const task = gardenTask(n, deps)!;
+      expect(task?.canonicalAnswer).toBe(n * 4);
+      expect(task.intent.atomId).toBe('mult.fact.' + n + 'x4');
+      expect(t(task.promptTextKey, task.promptSlots)).toContain(n + ' baskets with 4 beans');
+    }
+    expect(gardenTask(5, deps)).toBeNull();
+  });
+  it('keeps one delivery per destination without spending the same surplus twice', () => {
+    const packed = startPacking({ ...sample(), stage: 'harvest' });
+    expect(deliver(packed, 'neighbour')).toBe(packed);
+    for (const input of ['-1', '2.5', 'a', '']) {
+      const invalid = { ...packed, draft: { ...packed.draft!, input } };
+      expect(checkOrder(invalid, 1)).toBe(invalid);
+    }
+    const share = checkOrder({ ...packed, draft: { ...packed.draft!, input: '12' } }, 1);
+    for (const d of destinations) {
+      const sent = deliver(share, d);
+      expect(newGarden(sent).deliveries[d]).toEqual({ beans: 0, lettuce: 1, flowers: 2 });
+      expect(deliver(sent, 'pantry')).toBe(sent);
+    }
+  });
+  it('keeps the farm model inside the project footprint across growth stages', () => {
+    for (const g of [sample(), { ...sample(), stage: 'harvest' as const }]) {
+      const model = gardenModel(g);
+      model.geometry.computeBoundingBox();
+      const bounds = model.geometry.boundingBox!;
+      expect(bounds.min.y).toBeCloseTo(0);
+      expect(bounds.max.y).toBeGreaterThan(1);
+      expect(Math.hypot(bounds.max.x, bounds.max.z)).toBeLessThan(1.52);
+      expect(model.geometry.getAttribute('color').count).toBe(model.geometry.getAttribute('position').count);
+      model.geometry.dispose();
+    }
+  });
+});
+type Outcome = (task: ValidatedTaskInstance, result: ActivityResult, next: Garden) => Promise<void>;
+let view: ReturnType<typeof createGarden> | undefined;
+function mount(garden?: Garden, onOutcome = vi.fn<Outcome>().mockResolvedValue(undefined)) {
+  const onSave = vi.fn(async (_next: Garden) => undefined);
+  const audio = { speak: vi.fn(async () => undefined), speakText: vi.fn(async () => undefined),
+    attachHoldToHear: vi.fn(), cancel: vi.fn() };
+  const onBack = vi.fn();
+  view = createGarden({ ...deps, garden, clock, audio, reducedMotion: true, onSave, onOutcome, onBack });
+  document.body.append(view.el);
+  return { onOutcome, onSave, onBack, audio };
+}
+afterEach(() => { view?.destroy(); });
+const button = (name: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === name)!;
+const type = (text: string) => {
+  const input = document.querySelector('input')!;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+  return input;
+};
+function evidence([instance, result]: Parameters<Outcome>) {
+  return assembleEvidence({
+    instance, result, intent: instance.intent, diagnosis: null, stateBefore: [], stateAfter: [],
+    adaptation: { presentationModesOffered: ['text'], presentationModesUsed: ['text'], inputMode: 'keyboard',
+      adaptationReasonsActive: [], accessDiscountApplied: 0, childRelativeLatencyZ: null },
+    session: { profileId: 'p', sessionId: 's', seq: 1, gameDay: 1, dayPhase: 'morning', appVersion: '1', contentVersion: '1' },
+    clock, scaffoldLevel: 'A', scaffolds: null, scored: true,
+  });
+}
+
+
+describe('market stall', () => {
+  it('preserves help and the first response on return, including a failed save and retry', async () => {
+    const { onSave } = mount(startPacking({ ...sample(), stage: 'harvest' }));
+    type('3');
+    button('Send baskets').click();
+    button('Send baskets').click();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(3));
+    const draft = structuredClone(onSave.mock.calls.at(-1)![0]);
+    view!.destroy();
+    const { onOutcome } = mount(draft);
+    expect(document.body.textContent).toContain(t('garden.hint'));
+    onOutcome.mockRejectedValueOnce(new Error('write failed'));
+    type('12');
+    button('Send baskets').click();
+    await vi.waitFor(() => expect(document.querySelector('.garden-warning')!.hasAttribute('hidden')).toBe(false));
+    button('Save garden').click();
+    await vi.waitFor(() => expect(button('Take to the picnic')).toBeDefined());
+    expect(onOutcome.mock.calls[1]).toEqual(onOutcome.mock.calls[0]);
+    const [, result, next] = onOutcome.mock.calls[1]!;
+    expect(result).toMatchObject({ firstResponse: 3, finalResponse: 12, assistLevel: 3, independentlyCorrect: false, latency: { interrupted: true } });
+    expect(next.stage).toBe('share');
+  });
+  for (const handsOn of [true, false]) it('records ' + (handsOn ? 'baskets' : 'a total') + ' in the family example', async () => {
+    const { onOutcome } = mount(startPacking({ ...sample(), stage: 'harvest' }));
+    if (handsOn) document.querySelectorAll<HTMLButtonElement>('.garden-basket').forEach(b => b.click());
+    else type('12');
+    button('Send baskets').click();
+    button('Send baskets').click();
+    await vi.waitFor(() => expect(onOutcome).toHaveBeenCalledOnce());
+    const record = evidence(onOutcome.mock.calls[0]!);
+    expect(observedOutcome(record, 12)).toBe(handsOn ? 'pieces' : 'direct');
+    expect(observedQuestion(record)?.text).toContain('3 baskets with 4 beans');
+  });
+});
+
+it('rejects contradictory orders, protects the original review gap and keeps saved layouts independent', () => {
+  const first = sample();
+  const second = newGarden();
+  const packing = startPacking({ ...first, stage: 'harvest' }, 70);
+  expect(second.bed).toEqual(Array(6).fill(null));
+  expect(validGarden(first)).toBe(true);
+  expect(validGarden(packing)).toBe(true);
+  expect(validGarden({ ...packing, bed: second.bed })).toBe(false);
+  expect(validGarden({ ...packing, draft: { ...packing.draft, filled: [0, 0], usedBaskets: true, input: '8' } })).toBe(false);
+  expect(validGarden({ ...packing, stage: 'share' })).toBe(false);
+  const resumed = { ...deps, makeIntent: (id: string) => ({ ...deps.makeIntent(id), previousIntervalSeconds: 5000 }) };
+  expect(gardenTask(3, resumed, packing.draft!.reviewGap)?.intent.previousIntervalSeconds).toBe(70);
+});
+
+it('reserves a seed exactly once, allows a change of mind and shows both plantings', () => {
+  const share: Garden = { ...newGarden(), stage: 'share', bed: ['flowers','beans','lettuce',null,null,null] };
+  expect(surplus(share).beans).toBe(2);
+  const saved = reserveSeed(share);
+  expect(surplus(saved).beans).toBe(1);
+  expect(surplus(reserveSeed(saved))).toEqual(surplus(share));
+  const sent = deliver(saved, 'neighbour');
+  expect(validGarden(sent)).toBe(true);
+  expect(sent.deliveries.neighbour?.beans).toBe(1);
+  expect(validGarden({ ...sent, savedSeed: false })).toBe(false);
+  expect(reserveSeed(sent)).toBe(sent);
+  const next = newGarden(structuredClone(sent));
+  expect(validGarden(next)).toBe(true);
+  expect(next.bed).toEqual([null, 'beans', null, null, null, null]);
+  expect(next.neighbourGrowing).toBe(true);
+  expect(newGarden(next).bed.every(c => !c)).toBe(true);
+  const noBeans: Garden = { ...sample(), stage: 'share' };
+  expect(reserveSeed(noBeans)).toBe(noBeans);
+  expect(validGarden({ ...noBeans, savedSeed: true })).toBe(false);
+});

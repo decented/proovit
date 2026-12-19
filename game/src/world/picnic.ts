@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { picnicDish, picnicDishes, type PicnicProject } from '@core/session/picnic'
 import { feel } from '@tuning/index'
 import { insideHabitat, landmarks, pathObstacles, type FarmPlan, type ObstacleCircle, type Pt } from './layout'
-import { box, cone, cyl, mergedMesh, sphere } from './models/parts'
-import { P, vertexMat } from './palette'
+import { box, cone, cyl, colouredModel, sphere } from './models/parts'
+import { P } from './palette'
 
 export const picnicRadius = 1.52
 
@@ -77,20 +77,5 @@ export function picnicModel(project: PicnicProject): THREE.Mesh {
       pieces.push(flag)
     }
   }
-  const { geometry } = mergedMesh(P.enamel, pieces.map(m => {
-    m.updateMatrix()
-    return { geo: m.geometry, matrix: m.matrix }
-  }))
-  const colours = new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)
-  let index = 0
-  for (const piece of pieces) {
-    const { r, g, b } = (piece.material as THREE.MeshLambertMaterial).color
-    for (let i = 0; i < piece.geometry.getAttribute('position').count; i++) colours.setXYZ(index++, r, g, b)
-  }
-  geometry.setAttribute('color', colours)
-  const mesh = new THREE.Mesh(geometry, vertexMat())
-  mesh.name = 'farm-picnic'
-  mesh.castShadow = true
-  mesh.receiveShadow = true
-  return mesh
+  return colouredModel('farm-picnic', pieces)
 }

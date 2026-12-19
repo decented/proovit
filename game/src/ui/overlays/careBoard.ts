@@ -15,6 +15,7 @@ interface CareBoardDeps {
   sweep?: { done: boolean; open(): void };
   onAnimalHomes?: () => void;
   onChoose(choreId: ChoreId, habitat: string): void;
+  onGarden?: () => void;
   picnic?: { key: StringKey; open: () => void };
   project?: { key: StringKey; open: () => void };
   gate?: { remind: boolean; leave(walk: boolean, hide: boolean): void };
@@ -129,6 +130,7 @@ export function createCareBoard(deps: CareBoardDeps) {
   }
   for (const job of deps.packing ?? []) actions.append(button({key: job.key, audio: deps.audio, onPress: job.open}));
   if (deps.project) actions.append(button({key:deps.project.key, audio:deps.audio, onPress:deps.project.open}));
+  if (deps.onGarden) actions.append(button({ key: 'garden.title', audio: deps.audio, onPress: deps.onGarden }));
   if (deps.picnic) actions.append(button({ key: deps.picnic.key, audio: deps.audio, onPress: deps.picnic.open }));
   actions.append(finish);
   return {

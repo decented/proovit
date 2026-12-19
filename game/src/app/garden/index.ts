@@ -1,0 +1,346 @@
+import type { AudioPromptService } from '@core/ports';
+import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
+import {
+  checkOrder, crops, deliver, destinations, gardenHint, harvest, newGarden, pack, plant, reserveSeed, startPacking, surplus,
+  type Crop, type Garden, type GardenDraft,
+} from '@core/session/garden';
+import { multAtomId } from '@content/atoms';
+import { t } from '@content/strings';
+import { button, h, iconLabel, overlay } from '@ui/overlays/dom';
+import { LatencyRecorder } from '@ui/minigames/shared/latency';
+import { projectResult, type FarmProjectDeps } from '../farmProject';
+import { basketArt, beeArt, cropArt, deliveryArt, pieceArt } from './art';
+import { gardenTask } from './task';
+import './garden.css';
+
+interface GardenDeps extends FarmProjectDeps {
+  garden?: Garden;
+  audio: AudioPromptService;
+  clock: Clock;
+  reducedMotion: boolean;
+  onSave(next: Garden): Promise<void>;
+  onOutcome(task: ValidatedTaskInstance, result: ActivityResult, next: Garden): Promise<void>;
+  onBack(): void;
+}
+
+export function createGarden(deps: GardenDeps) {
+  const { audio } = deps;
+  const now = () => deps.clock.monotonicMs();
+  let g = deps.garden ?? newGarden();
+  let pending = Promise.resolve();
+  let busy = false;
+  let destroyed = false;
+  let retry: (() => void) | undefined;
+  let timer: LatencyRecorder | undefined;
+  const visibility = () => document.hidden ? timer?.onHidden() : timer?.onVisible();
+  document.addEventListener('visibilitychange', visibility);
+  const { root, body } = overlay({ titleKey: 'garden.title', audio, onExit: leave });
+  root.classList.add('garden');
+  root.setAttribute('aria-label', t('garden.title'));
+  root.classList.toggle('garden-still', deps.reducedMotion);
+  const label = (key: string, slots?: Record<string, string | number>) => iconLabel({ key, slots, audio, tag: 'p' });
+  const action = (key: string, fn: () => void, primary = false) =>
+    button({ key, audio, kind: primary ? 'primary' : 'secondary', onPress: () => { if (!busy) fn(); } });
+  const warning = h('div', 'garden-warning');
+  warning.setAttribute('role', 'alert');
+  warning.hidden = true;
+  warning.append(label('garden.failure'), action('garden.save', () => retry ? retry() : save(g)),
+    action('garden.abandon', async () => {
+      busy = true;
+      await pending;
+      if (!destroyed) deps.onBack();
+    }));
+  body.after(warning);
+
+  // Writes may trail rapid taps. A newer snapshot always contains all earlier changes.
+  function save(next: Garden) {
+    g = next;
+    pending = pending.then(() => deps.onSave(next))
+      .then(() => { warning.hidden = true; })
+      .catch(() => { warning.hidden = false; });
+  }
+  async function leave() {
+    if (busy) return;
+    busy = true;
+    await pending;
+    if (destroyed) return;
+    if (warning.hidden) deps.onBack();
+    else {
+      busy = false;
+      warning.querySelector('button')!.focus();
+    }
+  }
+  function go(next: Garden) {
+    save(next);
+    draw(false);
+  }
+  function row(...nodes: HTMLElement[]) {
+    const el = h('div', 'garden-row');
+    el.append(...nodes);
+    return el;
+  }
+  function bed(interactive: boolean) {
+    const grid = h('div', 'garden-bed');
+    g.bed.forEach((crop, index) => {
+      const patch = h(interactive ? 'button' : 'div', 'garden-patch');
+      const slots = { number: index + 1, crop: t('garden.' + (crop ?? 'empty')) };
+      patch.setAttribute('aria-label', t('garden.patch', slots));
+      if (interactive) audio.attachHoldToHear(patch, 'garden.patch', slots);
+      else patch.setAttribute('role', 'img');
+      patch.append(cropArt(crop, g.stage === 'harvest'), h('span', 'garden-number', String(index + 1)));
+      grid.append(patch);
+    });
+    if (g.stage === 'bloom') {
+      // Rest near the edge the bee crossed, so several bees sharing a
+      // destination remain visible in the still picture.
+      for (const { from, to } of harvest(g.bed).flights) {
+        const dx = from % 3 - to % 3;
+        const dy = Math.floor(from / 3) - Math.floor(to / 3);
+        const bee = h('div', 'garden-bee');
+        bee.style.left = (to % 3 + .5 + dx * .32) * 100 / 3 + '%';
+        bee.style.top = (Math.floor(to / 3) + .5 + dy * .32) * 50 + '%';
+        bee.style.setProperty('--dx', dx * 140 + '%');
+        bee.style.setProperty('--dy', dy * 140 + '%');
+        bee.append(beeArt());
+        grid.append(bee);
+      }
+    }
+    return grid;
+  }
+  function deliveries() {
+    const list = h('div', 'garden-deliveries');
+    for (const where of destinations) {
+      const stock = g.deliveries[where];
+      if (!stock) continue;
+      const detail = h('div');
+      const gift = where === 'neighbour' && stock.beans > 0;
+      const message = gift ? (g.neighbourGrowing ? 'garden.growing' : 'garden.gift') : 'garden.done.' + where;
+      detail.append(deliveryArt(where, stock, gift && !!g.neighbourGrowing), label(message), label('garden.stock', stock));
+      list.append(detail);
+    }
+    return list;
+  }
+
+  function planting() {
+    let selected: Crop = 'beans';
+    const choices = row();
+    choices.classList.add('garden-seeds');
+    const history: Garden[] = [];
+    const controls = crops.map(crop => {
+      const choice = action('garden.' + crop, () => {
+        selected = crop;
+        controls.forEach(el => el.setAttribute('aria-pressed', String(el === choice)));
+      });
+      choice.prepend(cropArt(crop));
+      choice.setAttribute('aria-pressed', String(selected === crop));
+      choices.append(choice);
+      return choice;
+    });
+    const status = h('div');
+    status.setAttribute('role', 'status');
+    const undo = action('garden.undo', () => {
+      if (history.length) change(history.pop()!, false);
+    });
+    const example = action('garden.example', () => {
+      // Compare a flower on either side of one vine with a second vine.
+      const bed: Garden['bed'] = harvest(g.bed).baskets === 4
+        ? ['flowers', 'beans', 'flowers', 'lettuce', 'lettuce', null]
+        : ['beans', 'flowers', 'beans', 'lettuce', 'lettuce', 'flowers'];
+      change({ ...g, bed });
+    });
+    const grow = action('garden.grow', () => go({ ...g, stage: 'bloom' }), true);
+    let grid = bed(true);
+    function change(next: Garden, remember = true) {
+      if (remember) {
+        history.push(g);
+        if (history.length > 24) history.shift();
+      }
+      save(next);
+      const index = [...grid.children].findIndex(patch => patch === document.activeElement);
+      const replacement = bed(true);
+      grid.replaceWith(replacement);
+      grid = replacement;
+      refresh();
+      if (index >= 0) grid.querySelectorAll('button')[index]!.focus({ preventScroll: true });
+    }
+    function refresh() {
+      grid.querySelectorAll('button').forEach((patch, i) => {
+        patch.addEventListener('click', () => { if (!busy) change(plant(g, i, selected)); });
+      });
+      const { baskets, flights } = harvest(g.bed);
+      grow.disabled = !baskets || !flights.length;
+      undo.disabled = !history.length;
+      const missing = crops.filter(c => !g.bed.includes(c));
+      const prompt = missing.length === 1 ? 'garden.need.' + missing[0]
+        : !baskets ? 'garden.mixed' : !flights.length ? 'garden.nextDoor' : 'garden.ready';
+      status.replaceChildren(label(prompt, { baskets }));
+    }
+    refresh();
+    body.append(label('garden.choose'), choices, grid, status, row(example, undo, grow));
+    if (Object.keys(g.deliveries).length) body.append(label('garden.last'), deliveries());
+  }
+
+  function packing(resumed: boolean) {
+    const { baskets } = harvest(g.bed);
+    const task = gardenTask(baskets, deps, g.draft!.reviewGap);
+    if (!task) { body.append(label('picnic.unavailable')); return; }
+    const latency = new LatencyRecorder(now, task.interactionDemand);
+    timer = latency;
+    const rack = row();
+    const field = h('label', 'garden-total', t('garden.total'));
+    const input = h('input');
+    input.inputMode = 'numeric';
+    input.autocomplete = 'off';
+    input.maxLength = 2;
+    input.value = g.draft!.input;
+    field.append(input);
+    const feedback = h('div');
+    feedback.setAttribute('role', 'status');
+    const submit = action('garden.check', () => void send(), true);
+    const help = action('common.action.hint', () => update(gardenHint(g.draft!, now(), true)));
+    const hear = action('common.action.hear', async () => {
+      update({ ...g.draft!, replays: g.draft!.replays + 1 });
+      const start = now();
+      await audio.speak(task.promptTextKey, task.promptSlots);
+      latency.addExcluded(now() - start);
+    });
+    const tiles = Array.from({ length: baskets }, (_, i) => {
+      const tile = h('button', 'garden-basket');
+      tile.type = 'button';
+      tile.addEventListener('click', e => {
+        if (busy) return;
+        latency.markFirstAction();
+        update(pack(g.draft!, i, e.detail === 0));
+        input.value = g.draft!.input;
+      });
+      audio.attachHoldToHear(tile, 'garden.basket', { n: i + 1 });
+      rack.append(tile);
+      return tile;
+    });
+    function update(draft: GardenDraft) {
+      save({ ...g, draft });
+      refresh();
+    }
+    function refresh() {
+      const d = g.draft!;
+      tiles.forEach((tile, index) => {
+        const full = d.filled.includes(index);
+        tile.setAttribute('aria-label', t(full ? 'garden.full' : 'garden.fill', { n: index + 1 }));
+        tile.setAttribute('aria-pressed', String(full));
+        tile.replaceChildren(basketArt(full));
+      });
+      submit.disabled = !d.input;
+      help.disabled = d.hints.length >= 2;
+      feedback.replaceChildren();
+      if (d.hints.length >= 2) feedback.append(label('garden.worked', { baskets, sum: Array(baskets).fill(4).join(' + '), total: baskets * 4 }));
+      else if (d.hints.length) feedback.append(label('garden.hint'));
+      else if (d.misses) feedback.append(label('garden.retry'));
+    }
+    input.addEventListener('input', () => {
+      if (busy) return;
+      latency.markFirstAction();
+      const valid = /^\d{0,2}$/.test(input.value);
+      update({ ...g.draft!, input: valid ? input.value : '', keyboard: true, filled: [] });
+      if (!valid) feedback.replaceChildren(label('picnic.entry'));
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); void send(); }
+    });
+    async function send() {
+      if (busy || !task) return;
+      const next = checkOrder(g, now());
+      if (next === g) return;
+      if (next.draft) {
+        update(next.draft);
+        input.select();
+        return;
+      }
+      latency.markCommitted();
+      const timing = latency.build();
+      const result = projectResult(task, g.draft!, { ...timing, interrupted: resumed || timing.interrupted });
+      async function commit(validated: ValidatedTaskInstance) {
+        busy = true;
+        body.inert = true;
+        await pending;
+        try {
+          await deps.onOutcome(validated, result, next);
+          retry = undefined;
+          warning.hidden = true;
+          body.inert = false;
+          g = next;
+          if (!destroyed) draw(false);
+        } catch {
+          retry = () => void commit(validated);
+          warning.hidden = false;
+          warning.querySelector('button')!.focus();
+        } finally {
+          busy = false;
+        }
+      }
+      await commit(task);
+    }
+    body.append(label('garden.contents'), rack, row(field, submit), feedback, row(hear, help));
+    refresh();
+    latency.markRenderReady();
+  }
+
+  function draw(initial: boolean) {
+    timer = undefined;
+    const { stock, left, flights, baskets } = harvest(g.bed);
+    const heading = g.stage === 'pack' ? 'garden.order' : g.stage === 'done' ? 'garden.last' : 'garden.' + g.stage;
+    const title = iconLabel({ key: heading, tag: 'h3', slots: { baskets, each: 4, total: baskets * 4 }, audio });
+    body.replaceChildren(title);
+    switch (g.stage) {
+      case 'plant': planting(); break;
+      case 'bloom':
+        body.append(bed(false), label('garden.pollen'), action('garden.pick', () => go({ ...g, stage: 'harvest' }), true));
+        for (const flight of flights) body.append(label('garden.route', { from: flight.from + 1, to: flight.to + 1 }));
+        break;
+      case 'harvest':
+        body.append(bed(false), label('garden.yield', { extra: flights.length * 2 }), label('garden.stock', stock),
+          action('garden.toMarket', () => {
+            const intent = deps.makeIntent(multAtomId(baskets, 4));
+            go(startPacking(g, intent.previousIntervalSeconds));
+          }, true));
+        break;
+      case 'pack': packing(initial); break;
+      case 'share': {
+        const rack = row();
+        for (let i = 0; i < baskets; i++) {
+          const full = h('div', 'garden-basket');
+          full.append(basketArt(true));
+          rack.append(full);
+        }
+        const remaining = surplus(g);
+        const loose = h('div', 'garden-surplus');
+        for (const crop of crops) {
+          for (let i = 0; i < remaining[crop]; i++) loose.append(pieceArt(crop));
+        }
+        body.append(rack, label('garden.left'), loose, label('garden.stock', remaining));
+        if (left.beans) {
+          const seed = action(g.savedSeed ? 'garden.release' : 'garden.reserve', () => go(reserveSeed(g)));
+          body.append(seed);
+          if (g.savedSeed) body.append(label('garden.saved'));
+        }
+        body.append(row(...destinations.map(where => action('garden.' + where, () => go(deliver(g, where))))));
+        break;
+      }
+      case 'done':
+        if (g.savedSeed) body.append(label('garden.saved'));
+        body.append(deliveries(), row(action('common.action.done', leave, true), action('garden.again', () => go(newGarden(g)))));
+        break;
+    }
+    if (!initial) {
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      body.parentElement!.scrollTop = 0;
+    }
+  }
+  draw(true);
+  return { el: root, destroy() {
+    destroyed = true;
+    document.removeEventListener('visibilitychange', visibility);
+    audio.cancel();
+    root.remove();
+  } };
+}

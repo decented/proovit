@@ -1,12 +1,12 @@
 # Proovit — Vision and Roadmap
 
-**Product direction, 18 December 2026.** Proovit is the open-source maths platform. Little Acres is its first game. Our primary market is home-educating families, initially with children aged roughly 7–9, including children who understand more when they can move and see the quantities. Schools are the secondary market, starting with small groups in Years 3–4 in England.
+**Product direction, 19 December 2026.** Proovit is the open-source maths platform. Little Acres is its first game. Our primary market is home-educating families, initially with children aged roughly 7–9, including children who understand more when they can move and see the quantities. Schools are the secondary market, starting with small groups in Years 3–4 in England.
 
 **The vision.** Give children a farm they want to come back to and the mathematical confidence to run it. A child can work something out with their hands, recognise the relationship, and eventually reach for it from memory. The real payoff comes when they use that idea away from the farm. Play and learning stay free for families and schools.
 
 **Delivery decision, 18 December 2026.** Develop the worlds with repeatable engineering checks. The proposed eight-household exercise and physical-device trials are optional research. Neither is a prerequisite for implementation. Voluntary return, learning away from the game and real Chromebook and Android tablet performance remain unknown. We will make claims about those outcomes only when there is direct evidence.
 
-[Competitive comparison](#what-children-and-schools-can-already-choose) · [Little Acres game vision, action plan and release decisions](animal-care-game/farm-park-game-design.md) · [Current build](#3-where-things-stand) · [Longer-term platform plan](#6-the-roadmap)
+[Proovit moonshot](#the-proovit-moonshot) · [Competitive comparison](#what-children-and-schools-can-already-choose) · [Little Acres game vision, action plan and release decisions](animal-care-game/farm-park-game-design.md) · [Current build](#3-where-things-stand) · [Longer-term platform plan](#6-the-roadmap)
 
 **Precedence.** This document governs *direction*. It does not override the
 build instructions for work in flight:
@@ -23,6 +23,36 @@ updated, or the lower one is. Say which, in writing, and move on.
 ---
 
 ## 1. The vision
+
+### The Proovit moonshot
+
+**19 December 2026 · Direction.** A child who once needed to move every bean can one day organise a real community lunch, estimate what will be enough, explain their reasoning and change the plan when another family arrives. We want every learner to have that kind of mathematical agency, at any age, on a device they already have.
+
+**Nurturing an abundance mindset.** Give learners opportunities to discover how care, knowledge and cooperation can create more possibilities for everyone. Quantities still matter. Twelve beans packed for market cannot also go into a soup. A keeper can choose to save, use or share what remains, and see where it goes. Essentials stay available. Never grade generosity, rank wealth, guarantee a financial return for kindness or imply that people with fewer resources simply made poor choices.
+
+| Horizon | What to build | How we will recognise progress |
+|---|---|---|
+| Start with one living example | [Little Acres market garden](animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Let children plan, observe, make an order and decide what happens to a surplus. | Reconcile every item from bed to basket to destination after an offline return. Show what a different planting plan changes. |
+| Carry the idea between worlds | Revisit equal groups in a railway delivery or a Starbase supply run. Later reverse the question, asking how many loads will fit. Let an adult take a related example to the kitchen table. | Check the quantities, unknown and actions. Distinguish a quick repeat, independent work after a gap and an adult’s observation away from the game. |
+| Grow into a community | Let keepers see neighbours turn produce into meals, share tools and teach skills. Extend Everyday maths with portions, costs and waste when planning a community meal. | Two different plans can meet the same need. Learners can explain the trade-offs. No account, multiplayer service or donation is required. |
+| Make it possible for others to contribute | Publish an authoring example with its maths, artwork, accessibility checks, translations and saved example. Invite families and teachers to adapt it to local foods and practices. | A contributor can add a locally meaningful activity and verify it offline without forking the learner model. |
+
+**What would convince us.** Alongside the existing return and delayed-learning questions, invite a child to describe what changed, try another plan and explain who benefits. Accept saving everything as a legitimate choice. Keep observations voluntary and local. A completed game, a large harvest or a gift count cannot establish a change in mindset. The first garden is playable locally. The later horizons are ambitions.
+
+#### A shared idea in six worlds
+
+A project should give the learner a choice about how to use what they have made possible. These examples are directions for future play. Only the first is in the current garden build.
+
+| World | A choice with a visible consequence | Mathematics |
+|---|---|---|
+| Little Acres | Use a surplus bean to start another bed or pass it on to a neighbour. | Equal groups, totals and remainders |
+| Starbase | Decide how to distribute surplus solar power between a greenhouse and a rover. | Arrays, rates and capacity |
+| Dragon Academy | Grow a sanctuary where two species can share a habitat. | Area, partitions and proportions |
+| Railway Island | Pool spare freight space so another village can send a delivery. | Inverse division and timetables |
+| Dinosaur Expedition | Make a scale copy of a find so two museums can exhibit it. | Measurement and scale |
+| Monster Hotel | Adapt a shared supper when another family joins. | Fractions and equivalent quantities |
+
+Preserve the distinction between things that get used up and things that can be shared repeatedly. A basket leaves the stall once. A neighbour can teach a planting method to every keeper and still know it themselves.
 
 ### A morning on the farm
 
@@ -324,6 +354,10 @@ New farms start with Bramble the goat and Marigold the hen. Completed mornings o
 
 **Animal homes** offers suitable plots with a preview of the footprint, entrance, price and Pip’s suggestion. Once built, a home can move. The brooder stays beside the hen house. Each public gate keeps an approach and visitors can follow connected shortcuts the keeper draws. The [layout tests](../game/src/world/layout-editor.test.ts) check available space and gate access. The [browser playthrough](../game/scripts/playtest-layout.mjs) exercises the controls, local saving, shed, shop and return to chores.
 
+#### Little Acres market garden
+
+**19 December 2026.** The [companion-planted market garden](animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden) brings crops and flowers alongside animal care. Keepers plan mixed beds, watch pollinators visit the plants, pack mixed baskets for market and choose between the pantry, picnic and a neighbour. The design goal is to make the benefits of diversity and generosity visible on the farm and in the community.
+
 #### Graphics and art polish for Little Acres
 
 Begin alongside the device checks and child playtests. Start with the goat
@@ -401,6 +435,10 @@ Live list. Add to it honestly; close it with evidence.
 | G-3 | The curriculum reference covers parts of Years 1–4. | School evidence | [Mapping tests](../game/tests/curriculum-reference.test.ts) distinguish direct practice from related content. The printable note covers the selected focus. Curriculum-wide coverage and multiplication tables check validation remain open. |
 | G-10 | Verified-adult accounts, live cross-device reports and encrypted sync remain open. | Optional services | [PIN-gated files](../game/src/app/backup/) support offline handover and read-only reports. A file and code give access to a dated copy. A PIN or possession of the file does not verify an adult’s identity. See [custody decisions](teacher-custodied-profiles.md). |
 | G-6 | Real payments are disabled. | Optional services | Farm purchases use pretend coins. An adult may make a private arrangement at home. No payment provider or money transfer is connected. |
+
+### Garden follow-up
+
+The [first garden](../game/src/app/garden/) supports one basket recipe and two, three or four baskets. The [playthrough](../game/scripts/playtest-garden.mjs) checks the order and the last delivery to each destination. The keeper can reserve a bean for the next planting. If a neighbour receives beans, one grows by their cottage in the next round. Free seed stays available. Next, vary market orders and connect the animal pens and the beds through compost. Test whether a child can explain how a different plan changes the harvest and recognise the same groups away from the screen.
 
 ### Closed gaps and supporting evidence
 

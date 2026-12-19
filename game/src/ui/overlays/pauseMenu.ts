@@ -11,6 +11,7 @@ export interface PauseMenuDeps {
   audio: AudioPromptService;
   dayNumber: number;
   onAnimalHomes: () => void;
+  onGarden?: () => void;
   picnic?: { key: string; open: () => void };
   onArrange?: () => void;
   onWorlds?: () => void;
@@ -59,6 +60,7 @@ export function createPauseMenu(deps: PauseMenuDeps): PauseMenuApi {
   stack.append(button({key:'homes.title',audio:deps.audio,onPress:deps.onAnimalHomes}));
   if (deps.onArrange) stack.append(button({key:'layout.title',audio:deps.audio,onPress:deps.onArrange}));
 
+  if (deps.onGarden) stack.append(button({ key: 'garden.title', audio: deps.audio, onPress: deps.onGarden }));
   if (deps.picnic) stack.append(button({ key: deps.picnic.key, audio: deps.audio, onPress: deps.picnic.open }));
 
   const fullscreenBtn = button({

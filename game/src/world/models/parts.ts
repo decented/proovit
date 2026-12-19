@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three'
-import { mat } from '../palette'
+import { mat, vertexMat, P } from '../palette'
 
 const geoCache = new Map<string, THREE.BufferGeometry>()
 
@@ -135,4 +135,24 @@ export function matrixAt(x: number, y: number, z: number, rotY = 0, scale = 1): 
 export function disposePartGeometries(): void {
   for (const g of geoCache.values()) g.dispose()
   geoCache.clear()
+}
+
+/** One disposable geometry and a shared material for a small farm project. */
+export function colouredModel(name: string, pieces: THREE.Mesh[]): THREE.Mesh {
+  const { geometry } = mergedMesh(P.enamel, pieces.map(m => {
+    m.updateMatrix()
+    return { geo: m.geometry, matrix: m.matrix }
+  }))
+  const colours = new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3)
+  let index = 0
+  for (const piece of pieces) {
+    const { r, g, b } = (piece.material as THREE.MeshLambertMaterial).color
+    for (let i = 0; i < piece.geometry.getAttribute('position').count; i++) colours.setXYZ(index++, r, g, b)
+  }
+  geometry.setAttribute('color', colours)
+  const mesh = new THREE.Mesh(geometry, vertexMat())
+  mesh.name = name
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
 }

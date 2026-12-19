@@ -1,23 +1,15 @@
-import type { WorldSnapshot } from '@core/ports';
-import type {
-  ActivityResult, CurrencyDef, LatencyComponents, TaskIntent, ValidatedTaskInstance,
-} from '@core/types';
+import type { ValidatedTaskInstance } from '@core/types';
+import type { FarmProjectDeps } from '../farmProject';
+export type { FarmProjectDeps as PicnicTaskDeps } from '../farmProject';
+export { projectResult as picnicResult } from '../farmProject';
 import { DeterministicTaskGenerator } from '@core/generator/generator';
 import { mintValidated } from '@core/generator/validator';
-import { picnicDish, type PicnicDraft, type PicnicProject } from '@core/session/picnic';
+import { picnicDish, type PicnicProject } from '@core/session/picnic';
 import { picnicTemplates } from '@content/templates-ext/picnic';
-
-export interface PicnicTaskDeps {
-  world: WorldSnapshot;
-  currencies: Record<string, CurrencyDef>;
-  resolveString: (key: string) => string;
-  generatorBuild: string;
-  makeIntent: (atomId: string) => TaskIntent;
-}
 
 /** The keeper can leave for another day. Rehydrate the same prompt from the
  * round and basket without resampling, then run the usual validation gate. */
-export function picnicTask(project: PicnicProject, deps: PicnicTaskDeps): ValidatedTaskInstance | null {
+export function picnicTask(project: PicnicProject, deps: FarmProjectDeps): ValidatedTaskInstance | null {
   const template = picnicTemplates[project.served];
   if (!template || !project.draft) return null;
   const dish = picnicDish(project.round, project.served);
@@ -36,42 +28,4 @@ export function picnicTask(project: PicnicProject, deps: PicnicTaskDeps): Valida
   if (!instance || instance.canonicalAnswer !== dish.portion) return null;
   const check = generator.validate(instance, world);
   return check.ok ? mintValidated(instance, check) : null;
-}
-
-export function picnicResult(
-  task: ValidatedTaskInstance, draft: PicnicDraft, latency: LatencyComponents,
-): ActivityResult {
-  const finalResponse = Number(draft.input);
-  const assistLevel = draft.hints.at(-1)?.stage ?? 0;
-  const retried = draft.misses > 0;
-  const workedSolutionShown = assistLevel === 6;
-  const inputModesUsed: Array<'tapToPlace' | 'keyboard'> = [];
-  if (draft.tapped) inputModesUsed.push('tapToPlace');
-  if (draft.keyboard) inputModesUsed.push('keyboard');
-  return {
-    taskInstanceId: task.instanceId,
-    minigameId: task.minigameId,
-    firstResponse: draft.firstWrong ?? finalResponse,
-    finalResponse,
-    mathematicallyCorrect: finalResponse === task.canonicalAnswer,
-    selfCorrected: retried && assistLevel === 0,
-    independentlyCorrect: !retried && !assistLevel && finalResponse === task.canonicalAnswer,
-    assistLevel, hints: draft.hints,
-    errorCodes: retried ? ['TOTAL_MISMATCH'] : [],
-    misconceptionCode: null,
-    repaired: retried && !workedSolutionShown,
-    workedSolutionShown,
-    randomSearch: false,
-    representationRevealCount: 0,
-    latency: { ...latency, interactionDemand: draft.plates.length ? 'tap' : 'number-entry' },
-    misdropCount: 0, undoCount: draft.undos, instructionReplays: draft.replays,
-    dragCancellations: 0, nearMissCount: 0, inputModesUsed,
-    strategyObservations: draft.usedPlates ? ['select-equal-parts'] : [],
-    usedManipulative: draft.usedPlates,
-    stateSnapshots: [
-      ...(retried ? [{ amount: draft.firstWrong, misses: draft.misses }] : []),
-      { amount: finalResponse, plates: draft.plates },
-    ],
-    completionState: 'completed',
-  };
 }

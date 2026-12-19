@@ -1317,6 +1317,7 @@ export interface EggStallProject {
 
 export interface WorldSave {
   shopChange?: import('./session/shopChange').ShopChange;
+  garden?: import('./session/garden').Garden;
   picnic?: import('./session/picnic').PicnicProject;
   /** New keeper project. Older farms retain their established arrival schedule. */
   starterHutch?: 'planned' | { builtAfterVisits: number };

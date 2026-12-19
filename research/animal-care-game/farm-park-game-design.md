@@ -1,8 +1,10 @@
 # Little Acres — Game vision and delivery plan
 
-**18 December 2026 · Home-educating families first, schools second.**
+**19 December 2026 · Home-educating families first, schools second.**
 
-The local build includes short visits, the stall, a picnic, strategy activities and the [six-world map](little_acres_six_world_roadmap.md#local-implementation). The [release record](../../game/docs/roadmap-verification.md) separates tested software from open research. The earlier farm examples and measurements below remain as history. Household participation and physical-device trials are optional.
+[Little Acres moonshot and market garden](#a-companion-planted-market-garden) · [Delivery roadmap](#delivery-roadmap)
+
+The local build includes short visits, the stall, a picnic, the market garden, strategy activities and the [six-world map](little_acres_six_world_roadmap.md#local-implementation). The [release record](../../game/docs/roadmap-verification.md) separates tested software from open research. The earlier farm examples and measurements below remain as history. Household participation and physical-device trials are optional.
 
 A child comes back to Little Acres because there is something on *their* farm they want to do. They can picture six cartons filling, work out how many eggs are needed, and see where their answer went. Later, setting places for lunch, that same child sees six groups of four and knows where to start. We want the child to have a farm worth returning to and maths they can take away from it.
 
@@ -100,6 +102,36 @@ Children’s voluntary return, later use of the maths away from the screen, phys
 **Getting the game into homes.** The first route is a shareable play link from the home-education page. A co-op organiser can demonstrate one pen, hand the device back to the child, then share the same link for home. Supply a single printable kitchen-table activity alongside it. In the initial rollout, record how many families accepted an invitation, started and asked to keep using it, using voluntary replies. Track setup questions and support time. If families enjoy the demonstration but never start at home, improve the first-run or offline instructions before adding another acquisition channel.
 
 **Engineering decision, 18 December 2026.** The farm picnic and the world picker follow the automated home checks. A new project must show a result, preserve the keeper's work and give useful evidence about the maths. The [platform roadmap](../vision-and-roadmap.md#6-the-roadmap) gives the current engineering sequence. The proposed family exercise and tests on named hardware are optional observations. They do not block development.
+
+## A companion-planted market garden
+
+**Little Acres moonshot · 19 December 2026.** Grow from caring for two animals to caring for a place where people, animals and plants help one another thrive. A keeper might start with lettuce for a market basket and return to find a neighbour growing beans from their gift. Give the child a reason to say “look what we grew together”. Keep the original short animal visits available throughout. [Proovit direction](../vision-and-roadmap.md#the-proovit-moonshot)
+
+### First build · From a bed to a basket
+
+**Playable locally, 19 December 2026.** Open **Today’s jobs → Market garden** or use the Farm menu. The [garden](../../game/src/app/garden/) can span three visits or fit into one. The keeper sets the pace. Nothing wilts while they are away.
+
+1. **Plan the garden.** Six patches share a raised bed. Mix climbing runner beans, low lettuces and flowers. Try a different layout by moving a plant back to the nursery. Show which bean patches a bee can reach from flowers next door. A single crop is a reversible experiment. A mixed order gives the keeper a reason to grow all three kinds. Replanting is free.
+2. **Follow a bee.** Watch it move from a flower to a neighbouring runner bean blossom, then see pods appear. Give the same information in still pictures and spoken words. Each lettuce patch supplies two lettuces, each flower patch four flowers and each bean patch eight beans plus two per neighbouring flower patch. These are game quantities. Real bees fly further, and planting neighbours cannot guarantee yields.
+3. **Pack the market order.** Each basket takes one lettuce, two flowers and four beans. The harvest determines the order. Two patches of each can supply four baskets. One bean patch between two flower patches, with two lettuce patches, supplies three baskets. The order asks, “We need 3 baskets with 4 beans in each. How many beans altogether?” A keeper can enter a total or fill baskets by hand. Record the first try, help and retries separately.
+4. **Choose what happens next.** Show the actual remainder. A keeper can save one surplus bean for the next bed. Set the rest aside in the pantry, take it to the picnic or share with a neighbour. When the next bed starts, the saved bean grows in patch two. If the neighbour received beans, one grows by their cottage too. Give each choice a visible result and let the next planting begin for free. No choice earns extra marks, coins or preferential access.
+
+**Acceptance.** Compare two mixed beds and a single crop. Recover a missing companion without destroying plants. Verify every possible order against the produce grown. Reload offline mid-bed, mid-answer and after a gift. Check the farm’s appearance, the maths record, another keeper, keyboard, touch and reduced motion. Ask what the keeper would grow next and why. A child's answer is optional research.
+
+The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery to each place. Pictures show the result in the garden. Seed saving carries one bean into the next bed. Other seeds stay free. There is no separate village inventory or payment in this build. The [family guide](../../site/guide/index.html#market-garden) includes a kitchen-table example.
+
+**Example to check after a reload.** Place beans, flowers and beans across the back, then lettuce, lettuce and flowers in front. Three neighbouring pairs add six beans to sixteen. Four baskets use sixteen of the twenty-two beans. The keeper saves one of the six remaining beans and gives five to a neighbour. In the next bed, place flowers either side of the saved bean and plant two lettuce patches. Three baskets now leave one lettuce and two flowers. Try keeping them. The neighbour’s plant is still visible.
+
+### Where the garden could lead
+
+| Stage | What the keeper does | Maths and acceptance check |
+|---|---|---|
+| Regenerate the farm | Turn bedding into compost, collect rain, extend seed saving to flowers and plant herbs and fruit trees. Preview shade from a trellis. | Compare litres, area and growing times. Trace a resource through two plantings. Free essentials keep every plan recoverable. |
+| Run a varied market | Arrange bouquets, fill different family orders and decide how much to keep for the kitchen. Let visitors ask where their food came from. | Practise division, remainders, money and change. Compare equal-sized plots across several orders and avoid one dominant crop or layout. |
+| Connect the village | Supply a baker with eggs, lend equipment, visit a neighbour’s garden and deliver ingredients for a shared meal. | Plan routes, loads, time and portions. Let a neighbour contribute expertise too. Show what the community did with a gift without promising repayment. |
+| Invest in time and habitat | Choose between a greenhouse, better irrigation, wildflower borders and shared tools. Link volunteers and the existing programmable helpers to real jobs. | Compare costs, future output and time saved. Make saved time available for free play. Preserve space for wildlife and quiet visits. |
+
+Keep the story in the landscape. A full pantry, a meal on the table and a flowering lane are three different signs of prosperity. None needs a wealth score.
 
 ## Two decisions that need people
 
