@@ -20,6 +20,7 @@ npm run test:worlds # map, round trip, 22 projects, school, adult desk and keepe
 npm run test:boards # play through the 22 projects with their onscreen objects
 npm run site:art   # refresh the website after changing a world’s landscape
 npm run build:site # game at play/ and website in dist-site/
+node scripts/playtest-garden.mjs --border # pen to flower pots, rain, offline return and picnic
 node scripts/playtest-garden.mjs # after build:site, check two harvests and offline return
 npm run build:usb  # also create dist-usb/ with START.txt and start.mjs
 npm run build:release # package the static site, offline launcher and A4/Letter guides

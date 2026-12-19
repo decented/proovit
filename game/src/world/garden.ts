@@ -4,7 +4,7 @@ import { box, colouredModel, cyl, sphere } from './models/parts'
 import { P } from './palette'
 
 /** Same two rows and three columns as the overhead planting view. */
-export function gardenModel({ bed, stage }: Garden): THREE.Mesh {
+export function gardenModel({ bed, stage, border }: Garden): THREE.Mesh {
   const pieces = [box(2.28, .24, 1.44, '#814936', 0, .12)]
   for (const side of [-1, 1]) {
     pieces.push(box(2.4, .29, .08, P.woodLight, 0, .145, side * .72))
@@ -51,5 +51,21 @@ export function gardenModel({ bed, stage }: Garden): THREE.Mesh {
       }
     }
   })
+  if (border) {
+    border.litres.forEach((amount, i) => {
+      const x = (i - 1) * .69
+      const z = .81
+      const y = .37 + i * .08
+      pieces.push(cyl(.13, .09, .20, 8, '#b75e36', x, .1, z))
+      pieces.push(cyl(.12, .12, .02, 8, '#644029', x, .21, z))
+      if (amount !== i + 1 || (border.cut && i !== 2)) return
+      pieces.push(cyl(.015, .015, y - .21, 5, '#37693d', x, (y + .21) / 2, z))
+      for (let k = 0; k < 7; k++) {
+        const angle = k * 2 * Math.PI / 7
+        pieces.push(sphere(.046, [P.enamel, '#eb5238', '#ffc327'][i]!, x + .069 * Math.cos(angle), y + .069 * Math.sin(angle), z, 0))
+      }
+      pieces.push(sphere(.055, i ? '#6b3426' : '#e8a333', x, y, z + .024))
+    })
+  }
   return colouredModel('market-garden', pieces)
 }

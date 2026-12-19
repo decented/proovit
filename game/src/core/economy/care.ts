@@ -13,6 +13,7 @@
  * content). The orchestrator persists.
  */
 
+import { storeBedding } from '../session/garden';
 import type { AnimalDef, WholesalerItemDef, WorldSave } from '@core/types';
 import { feel } from '@tuning/index';
 import { dailyBagsNeeded, emergencyTopUp } from './consequences';
@@ -147,6 +148,7 @@ export function applyMuckingCare(
   let next = applyHabitatTrust(save, habitat, feel.trust.careGain, deps);
   next = {
     ...next,
+    garden: storeBedding(next.garden),
     habitatCleanliness: Object.fromEntries(
       Object.entries(next.habitatCleanliness).map(([h, v]) => [h, h === habitat ? cleanliness : v]),
     ),

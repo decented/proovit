@@ -1,7 +1,7 @@
 import type { Crop, Destination, Produce } from '@core/session/garden';
 
 // All paths are authored here. No saved text or translated strings enter the SVG.
-function picture(content: string, viewBox = '0 0 100 86') {
+export function picture(content: string, viewBox = '0 0 100 86') {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('viewBox', viewBox);

@@ -1211,7 +1211,9 @@ class World implements WorldApi {
   }
 
   setGarden(project?: Garden): void {
-    const key = project ? [project.stage, ...project.bed].join('/') : ''
+    // A pen may contribute bedding before a keeper chooses to plant.
+    if (project && !project.border && !project.bed.some(Boolean)) project = undefined
+    const key = project ? [project.stage, ...project.bed, project.border?.cut, ...project.border?.litres ?? []].join('/') : ''
     if (!this.farm || key === this.gardenKey) return
     this.gardenKey = key
     this.garden?.geometry.dispose()

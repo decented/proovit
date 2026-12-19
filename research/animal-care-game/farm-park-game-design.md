@@ -122,11 +122,15 @@ The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery
 
 **Example to check after a reload.** Place beans, flowers and beans across the back, then lettuce, lettuce and flowers in front. Three neighbouring pairs add six beans to sixteen. Four baskets use sixteen of the twenty-two beans. The keeper saves one of the six remaining beans and gives five to a neighbour. In the next bed, place flowers either side of the saved bean and plant two lettuce patches. Three baskets now leave one lettuce and two flowers. Try keeping them. The neighbour’s plant is still visible.
 
+### Rain and compost
+
+A clean-out supplies old bedding. The village takes bedding or free leaves for its heap and gives the keeper finished compost from an older heap. The keeper divides six litres of rain between three pots (1 + 2 + 3). Water can be returned and shared again. Uncut flowers stay across plantings. Cutting supplies two flowers once, leaving the sunflower for bees. In a bed with two bean patches, two lettuces and one flower patch beside beans, the extra flowers allow a third basket. Both choices are welcome.
+
 ### Where the garden could lead
 
 | Stage | What the keeper does | Maths and acceptance check |
 |---|---|---|
-| Regenerate the farm | Turn bedding into compost, collect rain, extend seed saving to flowers and plant herbs and fruit trees. Preview shade from a trellis. | Compare litres, area and growing times. Trace a resource through two plantings. Free essentials keep every plan recoverable. |
+| Regenerate the farm | Extend seed saving to flowers and plant herbs and fruit trees. Preview shade from a trellis. | Compare litres, area and growing times. Trace a resource through two plantings. Free essentials keep every plan recoverable. |
 | Run a varied market | Arrange bouquets, fill different family orders and decide how much to keep for the kitchen. Let visitors ask where their food came from. | Practise division, remainders, money and change. Compare equal-sized plots across several orders and avoid one dominant crop or layout. |
 | Connect the village | Supply a baker with eggs, lend equipment, visit a neighbour’s garden and deliver ingredients for a shared meal. | Plan routes, loads, time and portions. Let a neighbour contribute expertise too. Show what the community did with a gift without promising repayment. |
 | Invest in time and habitat | Choose between a greenhouse, better irrigation, wildflower borders and shared tools. Link volunteers and the existing programmable helpers to real jobs. | Compare costs, future output and time saved. Make saved time available for free play. Preserve space for wildlife and quiet visits. |

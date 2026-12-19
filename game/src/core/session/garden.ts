@@ -1,3 +1,4 @@
+import { emptyBorder, flowering, tendBorder, validBorder, type Border, type BorderAction } from './border';
 import type { HintEvent } from '../types';
 
 export const crops = ['beans', 'lettuce', 'flowers'] as const;
@@ -23,6 +24,9 @@ export interface GardenDraft {
 
 export interface Garden {
   bed: Bed;
+  bedding?: number;
+  border?: Border;
+  inBorder?: boolean;
   // Keep just the last delivery at each destination, even across new plantings.
   deliveries: Partial<Record<Destination, Produce>>;
   stage: 'plant' | 'bloom' | 'harvest' | 'pack' | 'share' | 'done';
@@ -37,7 +41,23 @@ export function newGarden(previous?: Garden): Garden {
   const bed: Bed = Array(6).fill(null);
   if (previous?.stage === 'done' && previous.savedSeed) bed[1] = 'beans';
   const deliveries = previous?.deliveries ?? {};
-  return { bed, stage: 'plant', deliveries, neighbourGrowing: !!deliveries.neighbour?.beans };
+  // A cut border is replanted next time. Uncut blooms and unfinished pots stay.
+  const border = previous?.border?.cut ? undefined : previous?.border;
+  return { bed, stage: 'plant', deliveries, neighbourGrowing: !!deliveries.neighbour?.beans,
+    bedding: previous?.bedding, border };
+}
+
+export function storeBedding(previous?: Garden): Garden {
+  const g = previous ?? newGarden();
+  return { ...g, bedding: Math.min(6, (g.bedding ?? 0) + 1) };
+}
+
+export function tend(g: Garden, action: BorderAction): Garden {
+  if (g.stage !== 'plant') return g;
+  const bedding = g.bedding ?? 0;
+  const border = tendBorder(g.border ?? emptyBorder(), action, bedding);
+  const exchanged = !g.border?.source && border.source === 'bedding';
+  return { ...g, border, bedding: bedding - Number(exchanged) };
 }
 
 export function plant(g: Garden, index: number, crop: Crop): Garden {
@@ -49,7 +69,7 @@ export function plant(g: Garden, index: number, crop: Crop): Garden {
 
 /** One edge is a short flight. No diagonal or wrapping from patch 3 to 4.
  * These yields belong to the game, not a prediction for real gardens. */
-export function harvest(bed: Bed) {
+export function harvest(bed: Bed, border?: Border) {
   const flights: { from: number; to: number }[] = [];
   const stock: Produce = { beans: 0, lettuce: 0, flowers: 0 };
   bed.forEach((crop, index) => {
@@ -66,7 +86,10 @@ export function harvest(bed: Bed) {
       }
     });
   });
-  const baskets = Math.min(stock.lettuce, stock.flowers / 2, Math.floor(stock.beans / 4));
+  // Extra cut flowers enter the stall only once. The bed itself still
+  // needs a bean/flower pair and all three crops to open the order.
+  if (border?.cut && flowering(border)) stock.flowers += 2;
+  const baskets = Math.min(4, stock.lettuce, stock.flowers / 2, Math.floor(stock.beans / 4));
   const left = { lettuce: stock.lettuce - baskets, flowers: stock.flowers - 2 * baskets, beans: stock.beans - 4 * baskets };
   return { stock, baskets, flights, left };
 }
@@ -97,18 +120,18 @@ export function gardenHint(d: GardenDraft, atMs: number, requested: boolean): Ga
 export function checkOrder(g: Garden, atMs: number): Garden {
   const d = g.draft;
   if (g.stage !== 'pack' || !d || !/^\d{1,2}$/.test(d.input)) return g;
-  if (Number(d.input) === harvest(g.bed).baskets * 4) return { ...g, draft: undefined, stage: 'share' };
+  if (Number(d.input) === harvest(g.bed, g.border).baskets * 4) return { ...g, draft: undefined, stage: 'share' };
   const retry = { ...d, firstWrong: d.firstWrong ?? Number(d.input), misses: d.misses + 1 };
   return { ...g, draft: retry.misses >= 2 ? gardenHint(retry, atMs, false) : retry };
 }
 
 export function surplus(g: Garden): Produce {
-  const { left } = harvest(g.bed);
+  const { left } = harvest(g.bed, g.border);
   return { ...left, beans: left.beans - Number(!!g.savedSeed) };
 }
 
 export function reserveSeed(g: Garden): Garden {
-  if (g.stage !== 'share' || !harvest(g.bed).left.beans) return g;
+  if (g.stage !== 'share' || !harvest(g.bed, g.border).left.beans) return g;
   return { ...g, savedSeed: !g.savedSeed };
 }
 
@@ -126,12 +149,15 @@ export function validGarden(value: unknown): value is Garden {
   if (!value || typeof value !== 'object') return false;
   const g = value as Garden;
   if (!Array.isArray(g.bed) || g.bed.length !== 6 || ![...g.bed].every(c => c === null || crops.includes(c))) return false;
+  if (g.bedding !== undefined && (!Number.isInteger(g.bedding) || g.bedding < 0 || g.bedding > 6)) return false;
+  if (g.inBorder !== undefined && (typeof g.inBorder !== 'boolean' || (g.inBorder && g.stage !== 'plant'))) return false;
+  if (g.border !== undefined && !validBorder(g.border)) return false;
   if (!g.deliveries || typeof g.deliveries !== 'object' || Array.isArray(g.deliveries)) return false;
   for (const [key, stock] of Object.entries(g.deliveries)) {
     if (!destinations.includes(key as Destination) || !stock || !crops.every(c => Number.isInteger(stock[c]) && stock[c] >= 0 && stock[c] <= 48)) return false;
   }
   if (!['plant', 'bloom', 'harvest', 'pack', 'share', 'done'].includes(g.stage)) return false;
-  const { baskets, flights, left } = harvest(g.bed);
+  const { baskets, flights, left } = harvest(g.bed, g.border);
   if (g.stage !== 'plant' && (!baskets || !flights.length)) return false;
   if (g.savedSeed !== undefined && typeof g.savedSeed !== 'boolean') return false;
   if (g.savedSeed && (!left.beans || (g.stage !== 'share' && g.stage !== 'done'))) return false;

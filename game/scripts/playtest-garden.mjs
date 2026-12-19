@@ -86,6 +86,73 @@ async function exercise(page, touch) {
   await page.locator('input').nth(1).fill('Apple Farm');
   await click('Off to the farm');
   await click("I'll look round myself");
+  if (process.argv.includes('--border')) {
+    await click('Today’s jobs');
+    await click('Mucking out at the goat pen');
+    const form = page.locator('form.mg-answer');
+    await form.waitFor();
+    let task;
+    for (let i = 0; i < 60 && !task; i++) {
+      task = (await read(page)).dayState.resumePoint?.taskInstance;
+      if (!task) await page.waitForTimeout(100);
+    }
+    assert.ok(task);
+    if (task.unknownSlot === 'moreSide') {
+      await press(form.locator('button').nth(task.canonicalAnswer > 0 ? 0 : task.canonicalAnswer === 0 ? 1 : 2));
+    } else {
+      await form.locator('input').fill(String(task.canonicalAnswer));
+      await form.locator('input').press('Enter');
+    }
+    await click('Market garden');
+    await click('Rain & compost');
+    await page.locator('.la-caption-chip').first().waitFor({ state: 'hidden' });
+    await image('heap');
+    await click('Take old bedding');
+    await click('Catch the rain');
+    const pots = garden.locator('.border-pot');
+    await press(pots.first());
+    await press(pots.nth(1));
+    const half = await saved('plant', g => g.border?.litres[1] === 1);
+    assert.equal(half.garden.bedding, 0);
+    assert.equal(half.garden.border.source, 'bedding');
+    await page.context().setOffline(true);
+    await resume();
+    assert.match(await garden.innerText(), /4 litres in the barrel/);
+    await image('pots');
+    const sunflower = garden.getByLabel('Litres for Sunflower');
+    await sunflower.fill('8');
+    assert.equal(await sunflower.inputValue(), '0');
+    await sunflower.fill('3');
+    await press(pots.nth(1));
+    await image('flowering');
+    await click('Cut two for market');
+    await click('Leave all three');
+    await click('Cut two for market');
+    await click('Back to the bed');
+    const patches = garden.locator('button.garden-patch');
+    for (const [seed, positions] of [['Beans',[0,2]], ['Flowers',[1]], ['Lettuce',[3,4]]]) {
+      await click(seed);
+      for (const i of positions) await press(patches.nth(i));
+    }
+    assert.match(await garden.innerText(), /Enough for 3 baskets/);
+    for (const name of ['Water the bed','Look for pods','Take to market']) await click(name);
+    await garden.locator('input').fill('12');
+    await click('Send baskets');
+    await click('Take to the picnic');
+    const last = await saved('done');
+    assert.deepEqual(last.garden.deliveries.picnic, { beans: 8, lettuce: 1, flowers: 0 });
+    await click('Plant another bed');
+    await click('Rain & compost');
+    await click('Take fallen leaves');
+    await click('Catch the rain');
+    const fresh = await saved('plant', g => g.border?.source === 'leaves' && g.border.caught);
+    assert.deepEqual(fresh.garden.border.litres, [0,0,0]);
+    assert.deepEqual(fresh.wallet, half.wallet);
+    assert.equal((await read(page, 'evidence')).length, 2);
+    assert.deepEqual(issues, []);
+    console.log('Pen to compost, rain, three pots, extra order, picnic and fresh bed passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   await open();
   const patches = garden.locator('button.garden-patch');
   for (let i = 0; i < 6; i++) await press(patches.nth(i));

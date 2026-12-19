@@ -2472,6 +2472,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
           careDeps,
           errorStood ? feel.consequences.muckMissedCleanliness : undefined,
         );
+        if (save.garden?.bedding === 1) deliverFeedbackKeys(['border.notice'], {});
         day = { ...day, cleanliness: Math.min(1, day.cleanliness + 0.35) };
       } else if (choreId === 'egg-collection') {
         save = applyHabitatTrust(save, habitat, feel.trust.careGain, careDeps);

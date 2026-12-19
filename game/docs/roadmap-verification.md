@@ -172,3 +172,7 @@ For the packaged build, **Grown-ups → Check this device → Check the next vis
 | Visitors | Firefox | 146 | 59.4 | 140 | 4 |
 
 The Chrome farm paused despite its lower mean gap. Firefox had repeated long gaps even in Simple. Farm performance remains an open limitation. A family can still choose an illustrated world on a browser where the 3D farm is slow or unavailable.
+
+### Rain and compost, 19 December 2026
+
+The market garden went live in `35fa191`. Build `2924e417c888` extends it with a village compost heap and three flower pots. After `npm run build:site`, run `node scripts/playtest-garden.mjs --border` from game. Chrome and Firefox passed desktop and touch paths including a clean-out, a partial pour restored offline, a change of plan, an extra basket, picnic delivery and starting over with leaves. Opus independently passed the desktop and touch script and 25 focused checks. All three release archives matched SHA256SUMS. These are software checks. Child understanding and real screen-reader behaviour still need observation.

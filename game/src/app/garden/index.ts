@@ -10,6 +10,7 @@ import { button, h, iconLabel, overlay } from '@ui/overlays/dom';
 import { LatencyRecorder } from '@ui/minigames/shared/latency';
 import { projectResult, type FarmProjectDeps } from '../farmProject';
 import { basketArt, beeArt, cropArt, deliveryArt, pieceArt } from './art';
+import { borderPanel } from './border';
 import { gardenTask } from './task';
 import './garden.css';
 
@@ -93,7 +94,7 @@ export function createGarden(deps: GardenDeps) {
     if (g.stage === 'bloom') {
       // Rest near the edge the bee crossed, so several bees sharing a
       // destination remain visible in the still picture.
-      for (const { from, to } of harvest(g.bed).flights) {
+      for (const { from, to } of harvest(g.bed, g.border).flights) {
         const dx = from % 3 - to % 3;
         const dy = Math.floor(from / 3) - Math.floor(to / 3);
         const bee = h('div', 'garden-bee');
@@ -143,7 +144,7 @@ export function createGarden(deps: GardenDeps) {
     });
     const example = action('garden.example', () => {
       // Compare a flower on either side of one vine with a second vine.
-      const bed: Garden['bed'] = harvest(g.bed).baskets === 4
+      const bed: Garden['bed'] = harvest(g.bed, g.border).baskets === 4
         ? ['flowers', 'beans', 'flowers', 'lettuce', 'lettuce', null]
         : ['beans', 'flowers', 'beans', 'lettuce', 'lettuce', 'flowers'];
       change({ ...g, bed });
@@ -167,7 +168,7 @@ export function createGarden(deps: GardenDeps) {
       grid.querySelectorAll('button').forEach((patch, i) => {
         patch.addEventListener('click', () => { if (!busy) change(plant(g, i, selected)); });
       });
-      const { baskets, flights } = harvest(g.bed);
+      const { baskets, flights } = harvest(g.bed, g.border);
       grow.disabled = !baskets || !flights.length;
       undo.disabled = !history.length;
       const missing = crops.filter(c => !g.bed.includes(c));
@@ -177,13 +178,18 @@ export function createGarden(deps: GardenDeps) {
     }
     refresh();
     body.append(label('garden.choose'), choices, grid, status, row(example, undo, grow));
+    body.append(action('border.open', () => go({ ...g, inBorder: true })));
+    if (g.border?.cut) body.append(label('border.picked'));
     if (Object.keys(g.deliveries).length) body.append(label('garden.last'), deliveries());
   }
 
   function packing(resumed: boolean) {
-    const { baskets } = harvest(g.bed);
+    const { baskets } = harvest(g.bed, g.border);
     const task = gardenTask(baskets, deps, g.draft!.reviewGap);
-    if (!task) { body.append(label('picnic.unavailable')); return; }
+    if (!task) {
+      body.append(label('picnic.unavailable'), action('border.back', () => go({ ...g, stage: 'plant', draft: undefined })));
+      return;
+    }
     const latency = new LatencyRecorder(now, task.interactionDemand);
     timer = latency;
     const rack = row();
@@ -286,12 +292,17 @@ export function createGarden(deps: GardenDeps) {
 
   function draw(initial: boolean) {
     timer = undefined;
-    const { stock, left, flights, baskets } = harvest(g.bed);
-    const heading = g.stage === 'pack' ? 'garden.order' : g.stage === 'done' ? 'garden.last' : 'garden.' + g.stage;
+    const { stock, left, flights, baskets } = harvest(g.bed, g.border);
+    const heading = g.inBorder ? 'border.title' : g.stage === 'pack' ? 'garden.order' : g.stage === 'done' ? 'garden.last' : 'garden.' + g.stage;
     const title = iconLabel({ key: heading, tag: 'h3', slots: { baskets, each: 4, total: baskets * 4 }, audio });
     body.replaceChildren(title);
     switch (g.stage) {
-      case 'plant': planting(); break;
+      case 'plant':
+        if (g.inBorder) {
+          body.append(borderPanel(g, audio, next => { if (!busy) save(next); },
+            () => { if (!busy) go({ ...g, inBorder: false }); }));
+        } else planting();
+        break;
       case 'bloom':
         body.append(bed(false), label('garden.pollen'), action('garden.pick', () => go({ ...g, stage: 'harvest' }), true));
         for (const flight of flights) body.append(label('garden.route', { from: flight.from + 1, to: flight.to + 1 }));
@@ -318,7 +329,11 @@ export function createGarden(deps: GardenDeps) {
         }
         body.append(rack, label('garden.left'), loose, label('garden.stock', remaining));
         if (left.beans) {
-          const seed = action(g.savedSeed ? 'garden.release' : 'garden.reserve', () => go(reserveSeed(g)));
+          const seed = action(g.savedSeed ? 'garden.release' : 'garden.reserve', () => {
+            go(reserveSeed(g));
+            body.querySelector<HTMLButtonElement>('.garden-reserve')?.focus();
+          });
+          seed.classList.add('garden-reserve');
           body.append(seed);
           if (g.savedSeed) body.append(label('garden.saved'));
         }

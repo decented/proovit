@@ -56,6 +56,7 @@ import { everydayDesk } from './en-GB/everydayDesk';
 import { backup } from './en-GB/backup';
 import { starbase } from './en-GB/starbase';
 import { picnic } from './en-GB/picnic';
+import { border } from './en-GB/border';
 import { garden } from './en-GB/garden';
 import { radio } from './en-GB/radio';
 
@@ -87,6 +88,7 @@ export const catalogue: StringCatalogue = {
   ...evening,
   ...radio,
   ...picnic,
+  ...border,
   ...garden,
   ...starbase,
   ...everyday,
@@ -119,7 +121,7 @@ const COUNT_NOUNS = [
   'fossil', 'bone', 'track', 'print', 'slab', 'cast', 'dinosaur', 'spike', 'mark', 'tile', 'display', 'case', 'peg', 'step',
   'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train',
   'guest', 'pancake', 'towel', 'balloon', 'room', 'table',
-  'set', 'apple', 'dome', 'flower', 'bean', 'lettuce', 'plate',
+  'set', 'apple', 'dome', 'flower', 'bean', 'lettuce', 'litre', 'plate',
   'cell', 'pod', 'valve', 'panel', 'bank', 'tank', 'ember', 'drop', 'plum', 'petal', 'pack', 'rock',
   'bottle', 'ball', 'scoop', 'bag', 'day', 'egg', 'bundle', 'bucket', 'handful', 'nest', 'tray', 'carrot', 'coin', 'piece', 'poo',
   'cup', 'crate', 'stack', 'hole', 'jug', 'group', 'trip', 'pail', 'stall', 'row', 'week', 'order', 'post', 'stone',

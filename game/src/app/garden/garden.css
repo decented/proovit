@@ -52,3 +52,27 @@ button.garden-patch:hover {background-color:#b77b48}
   .garden .garden-row>.la-btn .la-icon {display:none}
   .garden .garden-seeds .la-btn {padding-inline:2px}
 }
+
+.garden-border {width:100%;display:grid;gap:10px}
+.garden-border p {line-height:1.26}
+.garden-border .border-supplies,.garden-border .border-pots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.garden-border .border-supplies>div,.garden-border .border-pots>div {padding:8px;background:#f3e6c9;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px}
+.garden-border .border-supplies svg:not(.la-icon),.garden-border .border-pot svg {display:block;height:clamp(58px,11vh,98px);width:100%;margin:auto}
+.garden-border .border-pots {grid-template-columns:repeat(3,minmax(0,1fr))}
+.garden-border .border-pots>div>p {flex:1;align-items:center}
+.garden-border .border-pots {user-select:none;-webkit-user-select:none}
+.garden-border .border-pots input {user-select:text;-webkit-user-select:text}
+.garden-border>div:empty {display:none}
+.garden-border .la-btn {padding-inline:9px}
+.garden-border .border-pot {border:2px solid #bf8b50;border-radius:15px;background:#fffbdd;cursor:pointer;width:100%;padding:0}
+.garden-border .border-pot[aria-disabled=true] {border-color:#417447;background:#e2efbc;cursor:default}
+.garden-border input {text-align:center;font:inherit;font-weight:bold;width:3em;height:48px;background:white;border:2px solid #805235;border-radius:12px;color:#382612}
+.garden-border :is(input,button):focus-visible {outline:4px solid #153c65;outline-offset:2px}
+@media(max-width:500px){
+  .garden-border .border-supplies,.garden-border .border-pots {gap:5px}
+  .garden-border .border-pots>div {padding:5px}
+  .garden-border p,.garden-border button {overflow-wrap:anywhere;font-size:.94em}
+}
+
+
+.garden-border .border-pot:active {background:#dfefda}

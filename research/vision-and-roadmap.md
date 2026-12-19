@@ -438,7 +438,7 @@ Live list. Add to it honestly; close it with evidence.
 
 ### Garden follow-up
 
-The [first garden](../game/src/app/garden/) supports one basket recipe and two, three or four baskets. The [playthrough](../game/scripts/playtest-garden.mjs) checks the order and the last delivery to each destination. The keeper can reserve a bean for the next planting. If a neighbour receives beans, one grows by their cottage in the next round. Free seed stays available. Next, vary market orders and connect the animal pens and the beds through compost. Test whether a child can explain how a different plan changes the harvest and recognise the same groups away from the screen.
+The [first garden](../game/src/app/garden/) supports one basket recipe and two, three or four baskets. The [playthrough](../game/scripts/playtest-garden.mjs) checks the order and the last delivery to each destination. The keeper can reserve a bean for the next planting. If a neighbour receives beans, one grows by their cottage in the next round. Free seed stays available. The [flower border](../game/src/core/session/border.ts) connects the pens, village compost heap and market. Six litres of rain grow three flowers. Keepers can leave them all for bees or take two to market. Next, vary market orders. Test whether a child can explain how a different plan changes the harvest and recognise the same groups away from the screen.
 
 ### Closed gaps and supporting evidence
 
