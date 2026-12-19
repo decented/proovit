@@ -20,6 +20,7 @@ npm run test:worlds # map, round trip, 22 projects, school, adult desk and keepe
 npm run test:boards # play through the 22 projects with their onscreen objects
 npm run site:art   # refresh the website after changing a world’s landscape
 npm run build:site # game at play/ and website in dist-site/
+node scripts/playtest-garden.mjs --compare # compare, restore and swap two planting plans
 node scripts/playtest-garden.mjs --split # share pairs and assign odd items across two homes
 node scripts/playtest-garden.mjs --story # trace crops from patches to a neighbour offline
 node scripts/playtest-garden.mjs --change # check pretend coins, offline return and wallet

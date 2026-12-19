@@ -10,6 +10,7 @@
  * renders with a fallback for unknown ids. // TODO(feel): swap to the
  * accessibility layer's icon set; shapes here are functional placeholders.
  */
+import { swapPath } from '@ui/swapIcon';
 
 import { pastureAnimalPaths } from '../animalIcons';
 import type { StringKey } from '@core/types';
@@ -51,6 +52,7 @@ const ICON_PATHS: Record<string, string> = {
   flower: 'M12 12v4 M6 16h12l-2 5H8z M12 4C8-1 5 4 7 6C2 6 5 13 9 11C10 16 15 13 15 11C20 13 21 6 17 6C19 2 14 0 12 4z M12 7v.1',
   duck: 'M8 10a3 3 0 1 1 6 0v2 M14 10h4l-2 2h-2 M5 15a6 4 0 0 0 13 1l-1-2H7z M7 20h9',
   'arrow-right': 'M4 12h14 M12 5l7 7-7 7',
+  swap: swapPath,
   'arrow-left': 'M20 12H6 M12 5l-7 7 7 7',
   check: 'M4 13l5 5L20 6',
   'cross-soft': 'M7 7l10 10 M17 7L7 17',

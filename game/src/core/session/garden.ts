@@ -24,6 +24,7 @@ export interface GardenDraft {
 
 export interface Garden {
   bed: Bed;
+  comparison?: Bed;
   bedding?: number;
   border?: Border;
   inBorder?: boolean;
@@ -106,6 +107,18 @@ export function harvest(bed: Bed, border?: Border) {
   const baskets = Math.min(4, stock.lettuce, stock.flowers / 2, Math.floor(stock.beans / 4));
   const left = afterBaskets(stock, baskets);
   return { stock, baskets, flights, left, patches, cutFlowers };
+}
+
+export function forecast(bed: Bed, border?: Border) {
+  const { stock, flights, baskets } = harvest(bed, border);
+  return { ...stock, visits: flights.length, baskets: flights.length ? baskets : 0 };
+}
+
+export function compareBeds(g: Garden, action: 'remember' | 'swap' | 'forget'): Garden {
+  if (g.stage !== 'plant') return g;
+  if (action === 'forget') return { ...g, comparison: undefined };
+  if (action === 'swap') return g.comparison ? { ...g, bed: g.comparison, comparison: g.bed } : g;
+  return { ...g, comparison: [...g.bed] };
 }
 
 function afterBaskets(stock: Produce, baskets: number): Produce {
@@ -225,7 +238,8 @@ export function toggleChange(g: Garden, coin: number): Garden {
 export function validGarden(value: unknown): value is Garden {
   if (!value || typeof value !== 'object') return false;
   const g = value as Garden;
-  if (!Array.isArray(g.bed) || g.bed.length !== 6 || ![...g.bed].every(c => c === null || crops.includes(c))) return false;
+  const isBed = (bed: Bed) => Array.isArray(bed) && bed.length === 6 && [...bed].every(c => c === null || crops.includes(c));
+  if (!isBed(g.bed) || (g.comparison !== undefined && (g.stage !== 'plant' || !isBed(g.comparison)))) return false;
   if (g.bedding !== undefined && (!Number.isInteger(g.bedding) || g.bedding < 0 || g.bedding > 6)) return false;
   if (g.inBorder !== undefined && (typeof g.inBorder !== 'boolean' || (g.inBorder && g.stage !== 'plant'))) return false;
   if (g.border !== undefined && !validBorder(g.border)) return false;

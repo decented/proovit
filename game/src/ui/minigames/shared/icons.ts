@@ -7,6 +7,7 @@
  * may be swapped to delegate to it. The ids used here are all
  * from the fixed shared vocabulary.
  */
+import { swapPath } from '@ui/swapIcon';
 
 const S =
   'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
@@ -36,6 +37,7 @@ const shapes: Record<string, string> = {
   'chicken': `<circle cx="12" cy="13" r="6" ${S}/><path d="M10 7c0-2 4-2 4 0M12 13l2 2-2 1" ${S}/>`,
   'note': `<path d="M6 4h9l3 3v13H6V4z" ${S}/><path d="M15 4v3h3M9 12h6M9 16h6" ${S}/>`,
   'arrow-right': `<path d="M5 12h14M13 6l6 6-6 6" ${S}/>`,
+  'swap': `<path d="${swapPath}" ${S}/>`,
   'arrow-left': `<path d="M19 12H5M11 6l-6 6 6 6" ${S}/>`,
   'broom': `<path d="M15 3l-5 8M8 12l7-1 2 8-11 1 2-8z" ${S}/>`,
   'duck': `<path d="M8 10a3 3 0 1 1 6 0v2M14 10h4l-2 2h-2M5 15a6 4 0 0 0 13 1l-1-2H7z" ${S}/>`,

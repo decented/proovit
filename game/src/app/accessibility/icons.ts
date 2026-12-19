@@ -7,6 +7,7 @@
  * TODO(feel): icon shapes below are functional placeholders with the right
  * silhouette; a later art pass may redraw any of them (same ids).
  */
+import { swapPath } from '@ui/swapIcon';
 
 /** Every icon id in the shared COMMON list. */
 import { pastureAnimalPaths } from '@ui/animalIcons'
@@ -14,6 +15,7 @@ export const ICON_IDS = [
   'guinea-pig', 'sheep', 'donkey',
   'arrow-right',
   'arrow-left',
+  'swap',
   'check',
   'cross-soft',
   'moon',
@@ -67,6 +69,7 @@ export type IconId = (typeof ICON_IDS)[number]
 /** Inner SVG content per icon (24×24 viewBox, stroke-based). */
 const PATHS: Record<IconId, string> = {
   'arrow-right': '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  swap: `<path d="${swapPath}"/>`,
   'arrow-left': '<path d="M20 12H5M11 6l-6 6 6 6"/>',
   check: '<path d="M4.5 12.5l5 5L19.5 7"/>',
   'cross-soft': '<path d="M7 7l10 10M17 7L7 17"/>',

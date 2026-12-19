@@ -93,3 +93,11 @@ button.garden-patch:hover {background-color:#b77b48}
 .garden-pair p:nth-child(4) {font-weight:700;margin-top:6px}
 .garden-pair .garden-surplus {background:#fffaf0}
 .garden-pair .garden-surplus svg {height:23px;width:23px}
+
+.garden-plans {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,510px)}
+.garden-plans>div {background:#fff2cc;border-radius:12px;padding:6px}
+.garden-plans p {display:block;margin:0;overflow-wrap:anywhere}
+.garden-plans p:first-child,.garden-plans p:last-child {font-weight:700}
+.garden-mini {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#734129;border-radius:10px;gap:3px;padding:4px;max-width:175px;margin:4px auto}
+.garden-mini div {background:#9f613b;border-radius:6px}
+.garden-mini svg {width:100%;display:block}

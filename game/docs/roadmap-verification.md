@@ -206,3 +206,16 @@ The pretend till went live in `83360df`. Build `061c3a869c38` traces a crop from
 ### Share between two homes, 19 December 2026
 
 Crop stories went live in `2a7a581`. Build `a11723654e7c` adds paired sharing. Opus passed 93 focused checks and the desktop and touch scenarios in `node scripts/playtest-garden.mjs --split`. Firefox also passed both paths. The test sends 6 beans, 1 lettuce and 1 flower to the pantry and 7 beans, 1 lettuce and 2 flowers to the neighbour, restores the receipt and checks the next planting. All playable orders are checked for conservation and a difference of at most one of each crop. All three release checksums passed.
+
+### Compare two beds, 19 December 2026
+
+Sharing between homes went live in `ca47493`. Build `aed28d589bbc` lets keepers compare planting plans. Run `node scripts/playtest-garden.mjs --compare` after the site build. The two example plans forecast 12 and 22 beans, two and three bee visits and three and four possible baskets. Restoring offline, swapping, undoing and watering leave one active harvest. The comparison has no score.
+
+Opus held an earlier candidate because the minigame renderer stored an invalid path for the swap icon. All three renderers now use one path and a regression test checks their SVG output. Opus cleared the hold after 122 focused tests and desktop and touch playthroughs. A combined Firefox check also completed the comparison, a split delivery, the crop story, a £3 change exercise and both new gardens offline, with the original wallet and one maths record. All three release archives passed checksum verification.
+
+#### Session handoff after the garden milestones
+
+- Start in [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
+- The [garden rules and save checks](../src/core/session/garden.ts) serve the [interactive garden](../src/app/garden/index.ts). Optional fields preserve earlier saves. The order is scored once. The planning tools, seed and delivery choices, crop story and pretend change are voluntary and unscored.
+- From `game/`, build with `npm run build:release`. The [README](../README.md#run-it) lists focused browser runs. The user requested Opus testing before committing, merging and pushing each milestone. Pushing main triggers Pages. Verify the live play page’s build identifier and guide.
+- One possible next project is a shared village meal using a delivery. Account for every ingredient, preserve seed choices and keep the original short visits available. This remains a roadmap idea. No household learning outcomes have been established.

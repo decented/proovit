@@ -170,6 +170,33 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--compare')) {
+    for (const name of ['Try a layout', 'Compare beds', 'Try a layout']) await click(name);
+    const before = await saved('plant', g => g.comparison && g.bed[5] === null);
+    await page.context().setOffline(true);
+    await resume();
+    const plans = garden.locator('.garden-plans > div');
+    assert.equal(await plans.count(), 2);
+    assert.equal(await garden.locator('.garden-plans').getAttribute('role'), 'group');
+    assert.equal(await button('Swap beds').locator('svg').count(), 1);
+    assert.match(await plans.first().innerText(), /Bee visits · 2\s+Beans · 12/);
+    assert.match(await plans.last().innerText(), /Bee visits · 3\s+Beans · 22/);
+    await click('Swap beds');
+    await saved('plant', g => g.comparison[5] === null);
+    await plans.last().scrollIntoViewIfNeeded();
+    await image('compare');
+    await click('Undo planting');
+    assert.match(await plans.first().innerText(), /Bee visits · 2\s+Beans · 12/);
+    await click('Swap beds');
+    await click('Water the bed');
+    const after = await saved('bloom');
+    assert.deepEqual(after.garden.bed, before.garden.comparison);
+    assert.equal(after.garden.comparison, undefined);
+    assert.equal((await read(page, 'evidence')).length, 0);
+    assert.deepEqual(issues, []);
+    console.log('Compare, restore, swap, undo and grow passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--split')) {
     for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Family · 2 baskets', 'Take to market']) await click(name);
     await garden.locator('input').fill('8');

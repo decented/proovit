@@ -122,6 +122,10 @@ The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery
 
 **Example to check after a reload.** Place beans, flowers and beans across the back, then lettuce, lettuce and flowers in front. Three neighbouring pairs add six beans to sixteen. Four baskets use sixteen of the twenty-two beans. The keeper saves one of the six remaining beans and gives five to a neighbour. In the next bed, place flowers either side of the saved bean and plant two lettuce patches. Three baskets now leave one lettuce and two flowers. Try keeping them. The neighbour’s plant is still visible.
 
+### Compare two plans
+
+Remember one layout while trying another in the same six patches. Both forecasts include the current border, so changing a companion is easy to isolate. The keeper can swap plans, undo, change the border and reopen the comparison offline. A plan without a bee route shows no possible orders. Watering starts just one harvest and clears the spare layout. Comparing plans earns no score.
+
 ### Rain and compost
 
 A clean-out supplies old bedding. The village takes bedding or free leaves for its heap and gives the keeper finished compost from an older heap. The keeper divides six litres of rain between three pots (1 + 2 + 3). Water can be returned and shared again. Uncut flowers stay across plantings. Cutting supplies two flowers once, leaving the sunflower for bees. In a bed with two bean patches, two lettuces and one flower patch beside beans, the extra flowers allow a third basket. Both choices are welcome.

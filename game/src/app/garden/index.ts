@@ -1,7 +1,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, chooseBaskets, cropStory, deliverPair, pairedShares, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
+  checkOrder, compareBeds, forecast, chooseBaskets, cropStory, deliverPair, pairedShares, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Produce, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
@@ -152,7 +152,23 @@ export function createGarden(deps: GardenDeps) {
         : ['beans', 'flowers', 'beans', 'lettuce', 'lettuce', 'flowers'];
       change({ ...g, bed });
     });
-    const grow = action('garden.grow', () => go({ ...g, stage: 'bloom' }), true);
+    const grow = action('garden.grow', () => go({ ...g, comparison: undefined, stage: 'bloom' }), true);
+    const compare = action('garden.remember', () => {
+      change(compareBeds(g, 'remember'));
+      swap.focus();
+    });
+    const swap = action('garden.swapBeds', () => change(compareBeds(g, 'swap')));
+    const forget = action('garden.forget', () => {
+      change(compareBeds(g, 'forget'));
+      compare.focus();
+    });
+    const plans = h('div', 'garden-plans');
+    // The planting status already announces changes. Let the keeper explore
+    // the two full layouts on demand instead of announcing twelve patches.
+    plans.setAttribute('role', 'group');
+    plans.setAttribute('aria-label', t('garden.remember'));
+    const tip = label('garden.compare');
+    const controlsRow = row(compare, swap, forget);
     let grid = bed(true);
     function change(next: Garden, remember = true) {
       if (remember) {
@@ -178,9 +194,30 @@ export function createGarden(deps: GardenDeps) {
       const prompt = missing.length === 1 ? 'garden.need.' + missing[0]
         : !baskets ? 'garden.mixed' : !flights.length ? 'garden.nextDoor' : 'garden.ready';
       status.replaceChildren(label(prompt, { baskets }));
+      compare.hidden = !!g.comparison;
+      plans.hidden = tip.hidden = swap.hidden = forget.hidden = !g.comparison;
+      if (g.comparison) {
+        const plan = (layout: Garden['bed'], name: string) => {
+          const card = h('div');
+          const mini = h('div', 'garden-mini');
+          layout.forEach((crop, i) => {
+            const patch = h('div');
+            patch.setAttribute('role', 'img');
+            patch.setAttribute('aria-label', t('garden.patch', { number: i + 1, crop: t('garden.' + (crop ?? 'empty')) }));
+            patch.append(cropArt(crop));
+            mini.append(patch);
+          });
+          const result = forecast(layout, g.border);
+          card.append(label(name), mini);
+          for (const key of ['visits', ...crops, 'baskets']) card.append(label('garden.forecast.' + key, result));
+          return card;
+        };
+        plans.replaceChildren(plan(g.bed, 'garden.now'), plan(g.comparison, 'garden.other'));
+      }
     }
     refresh();
     body.append(label('garden.choose'), choices, grid, status, row(example, undo, grow));
+    body.append(controlsRow, tip, plans);
     body.append(action('border.open', () => go({ ...g, inBorder: true })));
     if (g.border?.cut) body.append(label('border.picked'));
     if (Object.keys(g.deliveries).length) body.append(label('garden.last'), deliveries());

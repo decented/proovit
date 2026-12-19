@@ -1,11 +1,14 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { iconSvg as minigameIcon } from '@ui/minigames/shared/icons';
+import { iconSvg as accessibleIcon } from '@app/accessibility/icons';
+import { svgIcon } from '@ui/overlays/dom';
 import { createGarden } from '@app/garden';
 import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, deliverPair, pairedShares, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, compareBeds, forecast, deliverPair, pairedShares, cropStory, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -380,4 +383,28 @@ it('saves the two-home preview and rejects inconsistent receipts', () => {
   const small = reserveFlower({ ...preview, oddTo: undefined });
   expect(pairedShares(small)).toBeNull();
   expect(validGarden({ ...small, oddTo: 'pantry' })).toBe(false);
+});
+
+it('compares plans without turning the second bed into an extra harvest', () => {
+  const first = sample();
+  const second = plant(compareBeds(first, 'remember'), 2, 'beans');
+  expect(validGarden(second)).toBe(true);
+  expect(forecast(second.bed)).toMatchObject({ baskets: 2, visits: 1, beans: 18 });
+  const swapped = compareBeds(second, 'swap');
+  expect(swapped.bed).toEqual(first.bed);
+  expect(swapped.comparison).toEqual(second.bed);
+  expect(compareBeds(swapped, 'forget').comparison).toBeUndefined();
+  expect(validGarden({ ...second, comparison: [null] })).toBe(false);
+  expect(validGarden({ ...second, stage: 'bloom' })).toBe(false);
+  const border = { source: 'leaves' as const, caught: true, litres: [1,2,3] as [number, number, number], cut: true };
+  expect(forecast(second.bed, border).baskets).toBe(3);
+  expect(forecast(['beans', null, 'flowers', 'lettuce', null, null], border).baskets).toBe(0);
+});
+
+it('renders the same pair of arrows in all three swap controls', () => {
+  const doc = new DOMParser();
+  for (const svg of [minigameIcon('swap'), accessibleIcon('swap'), svgIcon('swap').outerHTML]) {
+    const path = doc.parseFromString(svg, 'text/html').querySelector('svg path');
+    expect(path?.getAttribute('d')).toBe('M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4');
+  }
 });

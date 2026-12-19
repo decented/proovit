@@ -246,7 +246,7 @@ describe('meetsEvidenceMinimums', () => {
 
 /** The fixed shared COMMON icon list. */
 const COMMON_ICON_LIST = [
-  'arrow-right', 'arrow-left', 'check', 'cross-soft', 'moon', 'lantern', 'sound',
+  'arrow-right', 'arrow-left', 'swap', 'check', 'cross-soft', 'moon', 'lantern', 'sound',
   'expand', 'coin', 'star', 'pause', 'menu', 'play', 'gear', 'parent-lock', 'feed-bucket',
   'water-drop', 'broom', 'egg', 'goat', 'rabbit', 'chicken', 'duck', 'guinea-pig', 'sheep', 'donkey', 'shop',
   'catalogue', 'wardrobe', 'home', 'hand', 'walk', 'gate', 'box', 'plus', 'minus',
