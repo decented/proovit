@@ -20,6 +20,7 @@ npm run test:worlds # map, round trip, 22 projects, school, adult desk and keepe
 npm run test:boards # play through the 22 projects with their onscreen objects
 npm run site:art   # refresh the website after changing a world’s landscape
 npm run build:site # game at play/ and website in dist-site/
+node scripts/playtest-garden.mjs --change # check pretend coins, offline return and wallet
 node scripts/playtest-garden.mjs --paper # open the market handout offline and count the pieces
 node scripts/playtest-garden.mjs --orders # compare family, bakery and café requests
 node scripts/playtest-garden.mjs --seeds # seed saving and the cottage garden

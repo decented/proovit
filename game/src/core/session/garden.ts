@@ -33,6 +33,8 @@ export interface Garden {
   bouquets?: boolean;
   // Older orders take the largest feasible number of baskets.
   requestedBaskets?: number;
+  // Only the pretend £1 coins on the tray. Never posted to the wallet.
+  changeCoins?: number[];
   draft?: GardenDraft;
   destination?: Destination;
   savedSeed?: boolean;
@@ -173,6 +175,14 @@ export function deliver(g: Garden, destination: Destination): Garden {
   };
 }
 
+export const pretendPayment = 5;
+
+export function toggleChange(g: Garden, coin: number): Garden {
+  const coins = g.changeCoins;
+  if (!coins || g.stage !== 'done' || g.bouquets || !Number.isInteger(coin) || coin < 0 || coin >= pretendPayment) return g;
+  return { ...g, changeCoins: coins.includes(coin) ? coins.filter(i => i !== coin) : [...coins, coin] };
+}
+
 /** Older farms have no garden. Once present, a bed and its unspent order
  * must agree, including when restoring a keeper from another browser. */
 export function validGarden(value: unknown): value is Garden {
@@ -187,6 +197,10 @@ export function validGarden(value: unknown): value is Garden {
     if (!destinations.includes(key as Destination) || !stock || !crops.every(c => Number.isInteger(stock[c]) && stock[c] >= 0 && stock[c] <= 48)) return false;
   }
   if (!['plant', 'bloom', 'harvest', 'pack', 'share', 'done'].includes(g.stage)) return false;
+  const coins = g.changeCoins;
+  if (coins !== undefined && (g.stage !== 'done' || g.bouquets || !Array.isArray(coins) ||
+      coins.length > pretendPayment || new Set(coins).size !== coins.length ||
+      ![...coins].every(i => Number.isInteger(i) && i >= 0 && i < pretendPayment))) return false;
   if (g.bouquets !== undefined && (typeof g.bouquets !== 'boolean' || !['pack', 'share', 'done'].includes(g.stage))) return false;
   const { baskets, flights } = harvest(g.bed, g.border);
   if (g.requestedBaskets !== undefined && (g.bouquets || !['harvest', 'pack', 'share', 'done'].includes(g.stage) ||

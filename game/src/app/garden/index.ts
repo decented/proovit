@@ -1,7 +1,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, chooseBaskets, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
+  checkOrder, chooseBaskets, pretendPayment, toggleChange, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
@@ -322,12 +322,43 @@ export function createGarden(deps: GardenDeps) {
     latency.markRenderReady();
   }
 
+  function changeTray(price: number) {
+    const tray = row();
+    tray.classList.add('garden-till');
+    const feedback = h('div');
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-atomic', 'true');
+    const coins = Array.from({ length: pretendPayment }, (_, i) => {
+      const coin = action('garden.pound', () => {
+        save(toggleChange(g, i));
+        refresh();
+      });
+      coin.setAttribute('aria-label', t('garden.coin', { n: i + 1 }));
+      tray.append(coin);
+      return coin;
+    });
+    function refresh() {
+      const selected = g.changeCoins!;
+      coins.forEach((coin, i) => coin.setAttribute('aria-pressed', String(selected.includes(i))));
+      const change = selected.length;
+      const sum = price + change;
+      const cue = sum === pretendPayment ? 'garden.exact' : sum < pretendPayment ? 'garden.short' : 'garden.over';
+      feedback.replaceChildren(label('garden.countUp', { price, change, sum }), label(cue, { change }));
+    }
+    refresh();
+    body.append(label('garden.customer.' + price), label('garden.payment', { baskets: price }),
+      label('garden.practice'), tray, feedback, action('garden.closeTill', () => {
+        go({ ...g, changeCoins: undefined });
+        body.querySelector<HTMLButtonElement>('.garden-open-till')?.focus();
+      }));
+  }
+
   function draw(initial: boolean) {
     timer = undefined;
     const { stock, flights, baskets } = harvest(g.bed, g.border);
     const { groups, left } = marketOrder(g);
     const prefix = g.bouquets ? 'bouquet.' : 'garden.';
-    const heading = g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
+    const heading = g.changeCoins ? 'garden.till' : g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
     const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets: groups, each: 4, total: groups * 4 }, audio });
     body.replaceChildren(title);
     switch (g.stage) {
@@ -386,9 +417,19 @@ export function createGarden(deps: GardenDeps) {
         break;
       }
       case 'done':
+        if (g.changeCoins) {
+          changeTray(groups);
+          break;
+        }
         if (g.savedSeed) body.append(label('garden.saved'));
         if (g.savedFlower) body.append(label('garden.flowerSaved'));
-        body.append(deliveries(), row(action('common.action.done', leave, true), action('garden.again', () => go(newGarden(g)))));
+        body.append(deliveries());
+        if (!g.bouquets) {
+          const till = action('garden.till', () => go({ ...g, changeCoins: [] }));
+          till.classList.add('garden-open-till');
+          body.append(till);
+        }
+        body.append(row(action('common.action.done', leave, true), action('garden.again', () => go(newGarden(g)))));
         break;
     }
     if (!initial) {

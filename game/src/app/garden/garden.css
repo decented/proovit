@@ -78,3 +78,8 @@ button.garden-patch:hover {background-color:#b77b48}
 
 
 .garden-border .border-pot:active {background:#dfefda}
+
+.garden-till {gap:6px;padding:9px 5px;border-radius:18px;background:#663e27}
+.garden .garden-till .la-btn {min-width:48px;width:clamp(48px,12.5vw,72px);height:clamp(48px,12.5vw,72px);border:4px double #88500e;border-radius:50%;padding:0;color:#523007;background:#ffe592;box-shadow:0 3px #ae6b15}
+.garden .garden-till .la-btn[aria-pressed=true] {color:#fff;background:#24543d;border-color:#adecc4;box-shadow:inset 0 3px #163f2b;text-decoration:underline}
+.garden .garden-till .la-btn:focus-visible {outline:3px solid #fff;outline-offset:1px}

@@ -1,6 +1,16 @@
 import type { StringCatalogue } from '../index';
 
 export const garden: StringCatalogue = {
+  'garden.till': { text: 'Practise change', iconId: 'coin' },
+  'garden.payment': { text: 'Pretend each basket costs £1. Your customer pays £5 for {baskets} baskets. How much change do they need?' },
+  'garden.practice': { text: 'Tap a coin to give it back. Tap again to undo. Your farm money stays the same.' },
+  'garden.pound': { text: '£1' },
+  'garden.coin': { text: '£1 coin {n}. Tap to give or take back.' },
+  'garden.countUp': { text: 'Price £{price} + change £{change} = £{sum}' },
+  'garden.short': { text: 'Count up until you reach £5.' },
+  'garden.over': { text: 'That goes past £5. Try taking a coin back.' },
+  'garden.exact': { text: 'That makes £5. Give the customer £{change} back.' },
+  'garden.closeTill': { text: 'Back to deliveries', iconId: 'arrow-left' },
   'bouquet.choose': { text: 'Make bouquets', iconId: 'flower' },
   'bouquet.order': { text: 'You have {total} flowers. Put {each} in each bouquet. How many bouquets can you make?' },
   'bouquet.contents': { text: 'Tap a pair to tie or untie it. You can also type how many bouquets.' },

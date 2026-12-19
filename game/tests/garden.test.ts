@@ -5,7 +5,7 @@ import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, toggleChange, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -297,4 +297,37 @@ describe('choosing how much to keep', () => {
     expect(validGarden({ ...startPacking(g, null, true), requestedBaskets: 2 })).toBe(false);
     expect(validGarden({ ...g, stage: 'plant', requestedBaskets: 2 })).toBe(false);
   });
+});
+
+describe('pretend change', () => {
+  const done = deliver({ ...sample(), stage: 'share' }, 'pantry');
+  it('restores only distinct real tray positions and forgets them next time', () => {
+    const open = { ...done, changeCoins: [] };
+    const two = toggleChange(toggleChange(open, 0), 4);
+    expect(validGarden(two)).toBe(true);
+    expect(toggleChange(two, 4).changeCoins).toEqual([0]);
+    expect(toggleChange(two, 5)).toBe(two);
+    expect(newGarden(two).changeCoins).toBeUndefined();
+    for (const changeCoins of [[1,1], [-1], [5], [0.5], ['2'], null]) {
+      expect(validGarden({ ...done, changeCoins })).toBe(false);
+    }
+    expect(validGarden({ ...sample(), changeCoins: [] })).toBe(false);
+    const flowers = deliver({ ...sample(), stage: 'share', bouquets: true }, 'picnic');
+    expect(validGarden({ ...flowers, changeCoins: [] })).toBe(false);
+  });
+});
+
+it.each([2, 3, 4])('counts change up to £5 on a £%i order', price => {
+  const sale = deliver({ ...newGarden(), stage: 'share', requestedBaskets: price,
+    bed: ['beans', 'flowers', 'beans', 'lettuce', 'lettuce', 'flowers'] }, 'picnic');
+  const { onOutcome } = mount(sale);
+  button('Practise change').click();
+  const coins = document.querySelectorAll<HTMLButtonElement>('.garden-till button');
+  expect(coins).toHaveLength(5);
+  for (let i = 0; i < 5 - price; i++) {
+    expect(coins[i]!.getAttribute('aria-label')).toContain('£1');
+    coins[i]!.click();
+  }
+  expect(document.body.textContent).toContain('Give the customer £' + (5 - price) + ' back');
+  expect(onOutcome).not.toHaveBeenCalled();
 });

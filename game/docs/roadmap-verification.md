@@ -194,3 +194,7 @@ Cottage seeds went live in `0bef1a2`. Build `275681d837bf` shows what the family
 ### Market day at the kitchen table, 19 December 2026
 
 Flexible orders went live in `7735ebf`. Build `2c0884a70a38` includes the printable activity in the game’s offline cache. Opus independently checked the three answers and passed 28 garden and border checks plus the offline desktop and touch script. Run `node scripts/playtest-garden.mjs --paper` after building the site. Chrome and Firefox both passed. The A4 and Letter PDFs each fit one page. The release build checked 393 local links and images on 14 pages. All three archives matched their checksums. The pretend £5 payment and change belong to the paper exercise only.
+
+### Practise change, 19 December 2026
+
+Market day went live in `8c3e192`. Build `ac819bb56380` adds optional pretend change after a basket delivery. From game run `node scripts/playtest-garden.mjs --change` after the site build. The bakery scenario checks an offline return, too much change and undoing a coin. It compares the wallet, deliveries and number of evidence records before and after practice. Opus passed 91 focused tests including all three prices and both browser paths. Chrome and Firefox completed the exercise on desktop and touch. The three release archive checksums passed.

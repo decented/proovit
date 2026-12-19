@@ -170,6 +170,36 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--change')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Bakery · 3 baskets', 'Take to market']) await click(name);
+    await garden.locator('input').fill('12');
+    await click('Send baskets');
+    await click('Take to the picnic');
+    const before = await saved('done');
+    await click('Practise change');
+    const coins = garden.locator('.garden-till button');
+    assert.equal(await coins.count(), 5);
+    await press(coins.first());
+    await saved('done', g => g.changeCoins?.length === 1);
+    await page.context().setOffline(true);
+    await resume();
+    assert.equal(await coins.first().getAttribute('aria-pressed'), 'true');
+    await press(coins.nth(1));
+    await press(coins.nth(2));
+    assert.match(await garden.innerText(), /past £5/);
+    if (touch) await coins.nth(2).tap();
+    else await coins.nth(2).press('Enter');
+    assert.match(await garden.innerText(), /Give the customer £2 back/);
+    await image('change');
+    await click('Back to deliveries');
+    const after = await saved('done', g => g.changeCoins === undefined);
+    assert.deepEqual(after.wallet, before.wallet);
+    assert.deepEqual(after.garden.deliveries, before.garden.deliveries);
+    assert.equal((await read(page, 'evidence')).length, 1);
+    assert.deepEqual(issues, []);
+    console.log('Change, offline return, undo and wallet passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--orders')) {
     for (const name of ['Try a layout', 'Water the bed', 'Look for pods']) await click(name);
     await click('Bakery · 3 baskets');

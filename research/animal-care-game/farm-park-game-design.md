@@ -126,6 +126,10 @@ The [garden rules](../../game/src/core/session/garden.ts) keep the last delivery
 
 A clean-out supplies old bedding. The village takes bedding or free leaves for its heap and gives the keeper finished compost from an older heap. The keeper divides six litres of rain between three pots (1 + 2 + 3). Water can be returned and shared again. Uncut flowers stay across plantings. Cutting supplies two flowers once, leaving the sunflower for bees. In a bed with two bean patches, two lettuces and one flower patch beside beans, the extra flowers allow a third basket. Both choices are welcome.
 
+### Change for the customer
+
+After sharing the surplus from a basket order, the keeper can use a pretend till. The price is £1 per basket. Tap pound coins to count from the price to £5 and undo any coin. A running total explains overpayment. The tray survives an offline return. Leaving the exercise clears the tray. Neither practice nor replay changes the wallet, deliveries or recorded maths attempts.
+
 ### Market day away from the screen
 
 [Print the market](../../site/home-education/market-day/index.html) or draw counters for the same harvest of 22 beans, four lettuces and eight flowers. Each basket costs a pretend £1. The customer pays with £5. Compare what each order leaves for food and for planting two gardens, then reset and swap roles. The paper exercise has no effect on the farm wallet. A4 and Letter sheets are part of the guides archive.
@@ -135,7 +139,7 @@ A clean-out supplies old bedding. The village takes bedding or free leaves for i
 | Stage | What the keeper does | Maths and acceptance check |
 |---|---|---|
 | Regenerate the farm | Plant herbs and fruit trees. Preview shade from a trellis. | Compare litres, area and growing times. Trace a resource through two plantings. Free essentials keep every plan recoverable. |
-| Run a varied market | Try a priced order, count coins and offer change. Let visitors ask where their food came from. | Practise division, remainders, money and change. Compare equal-sized plots across several orders and avoid one dominant crop or layout. |
+| Run a varied market | Let visitors ask where their food came from. | Practise division, remainders, money and change. Compare equal-sized plots across several orders and avoid one dominant crop or layout. |
 | Connect the village | Supply a baker with eggs, lend equipment, visit a neighbour’s garden and deliver ingredients for a shared meal. | Plan routes, loads, time and portions. Let a neighbour contribute expertise too. Show what the community did with a gift without promising repayment. |
 | Invest in time and habitat | Choose between a greenhouse, better irrigation, wildflower borders and shared tools. Link volunteers and the existing programmable helpers to real jobs. | Compare costs, future output and time saved. Make saved time available for free play. Preserve space for wildlife and quiet visits. |
 
