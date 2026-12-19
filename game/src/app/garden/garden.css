@@ -8,7 +8,9 @@
 .garden-seeds {width:100%;flex-wrap:nowrap}
 .garden-seeds .la-btn {flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
 .garden-seeds svg {width:43px}
-.garden-seeds .la-btn[aria-pressed=true] {background:#fff2bf;border:3px solid #28603c;box-shadow:0 3px #28603c}
+.garden-offers {width:100%;flex-wrap:nowrap;gap:6px}
+.garden-offers .la-btn {flex:1;min-width:0;border:3px solid #d9ad67;padding:6px 3px;overflow-wrap:anywhere}
+.garden-offers .la-btn[aria-pressed=true],.garden-seeds .la-btn[aria-pressed=true] {background:#fff2bf;border:3px solid #28603c;box-shadow:0 3px #28603c}
 .garden-bed {width:min(100%,470px);position:relative;display:grid;grid-template-columns:repeat(3,1fr);padding:5px;gap:5px;border:7px solid #d0904c;border-radius:20px;box-shadow:0 4px #86502c,inset 0 0 0 2px #553626;background:#734129}
 .garden-patch {border:0;border-radius:14px;background:radial-gradient(ellipse at 75% 25%,#bc8050 2%,transparent 3%),radial-gradient(ellipse at 20% 70%,#7e4b30 3%,transparent 4%),#9f613b;position:relative;min-height:54px;padding:0}
 .garden-patch svg {display:block;width:100%;height:clamp(65px,14vh,112px)}

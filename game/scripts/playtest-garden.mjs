@@ -154,6 +154,33 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--orders')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods']) await click(name);
+    await click('Bakery · 3 baskets');
+    assert.match(await garden.innerText(), /10 beans · 1 lettuce · 2 flowers/);
+    await click('Family · 2 baskets');
+    await saved('harvest', g => g.requestedBaskets === 2);
+    await page.context().setOffline(true);
+    await resume();
+    assert.equal(await button('Family · 2 baskets').getAttribute('aria-pressed'), 'true');
+    assert.match(await garden.innerText(), /14 beans · 2 lettuces · 4 flowers/);
+    await image('orders');
+    await click('Take to market');
+    assert.match(await garden.innerText(), /2 baskets with 4 beans/);
+    await garden.locator('input').fill('8');
+    await click('Send baskets');
+    await click('Keep in the pantry');
+    const done = await saved('done');
+    assert.deepEqual(done.garden.deliveries.pantry, { beans: 14, lettuce: 2, flowers: 4 });
+    const records = await read(page, 'evidence');
+    assert.equal(records.length, 1);
+    assert.deepEqual(records[0].task.atomIds, ['mult.fact.2x4']);
+    await click('Plant another bed');
+    await saved('plant', g => g.requestedBaskets === undefined);
+    assert.deepEqual(issues, []);
+    console.log('Order choice, offline preview and pantry delivery passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   if (process.argv.includes('--seeds')) {
     // One lettuce patch limits this order to two baskets.
     await click('Try a layout');

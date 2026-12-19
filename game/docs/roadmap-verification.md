@@ -186,3 +186,7 @@ Rain and compost went live in `5489ae9`. Build `36069cad82cd` adds a second orde
 Bouquets went live in `5285cc0`. Build `7aff7bc396a9` lets the keeper save a flower for seed. Opus passed 26 focused checks and `node scripts/playtest-garden.mjs --seeds` on desktop and touch. Firefox also passed both paths. The test reloads offline with two seeds reserved and checks that the keeper and neighbour both start mixed beds. The last delivery to the cottage stays visible across deliveries to other places. All three archive checksums passed.
 
 The parallel run passed 3,002 of 3,003 checks. One feeding scenario timed out after five seconds. All 22 tests in that file passed on a separate run at the original timeout.
+
+### Flexible orders, 19 December 2026
+
+Cottage seeds went live in `0bef1a2`. Build `275681d837bf` shows what the family, bakery and café orders will leave. Opus passed 87 focused checks and `node scripts/playtest-garden.mjs --orders` on desktop and touch. Firefox also passed. That script checks the singular lettuce on the bakery preview, restores a family order offline, confirms the eight-bean question and reconciles the pantry with the preview. All three archive checksums passed.

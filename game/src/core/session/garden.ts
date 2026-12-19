@@ -31,6 +31,8 @@ export interface Garden {
   deliveries: Partial<Record<Destination, Produce>>;
   stage: 'plant' | 'bloom' | 'harvest' | 'pack' | 'share' | 'done';
   bouquets?: boolean;
+  // Older orders take the largest feasible number of baskets.
+  requestedBaskets?: number;
   draft?: GardenDraft;
   destination?: Destination;
   savedSeed?: boolean;
@@ -95,20 +97,30 @@ export function harvest(bed: Bed, border?: Border) {
   // needs a bean/flower pair and all three crops to open the order.
   if (border?.cut && flowering(border)) stock.flowers += 2;
   const baskets = Math.min(4, stock.lettuce, stock.flowers / 2, Math.floor(stock.beans / 4));
-  const left = { lettuce: stock.lettuce - baskets, flowers: stock.flowers - 2 * baskets, beans: stock.beans - 4 * baskets };
+  const left = afterBaskets(stock, baskets);
   return { stock, baskets, flights, left };
 }
 
+function afterBaskets(stock: Produce, baskets: number): Produce {
+  return { lettuce: stock.lettuce - baskets, flowers: stock.flowers - 2 * baskets, beans: stock.beans - 4 * baskets };
+}
+
+export function chooseBaskets(g: Garden, count: number): Garden {
+  if (g.stage !== 'harvest' || !Number.isInteger(count) || count < 2 || count > harvest(g.bed, g.border).baskets) return g;
+  return { ...g, requestedBaskets: count };
+}
+
 export function marketOrder(g: Garden) {
-  const { stock, baskets, left } = harvest(g.bed, g.border);
+  const { stock, baskets } = harvest(g.bed, g.border);
+  const groups = g.requestedBaskets ?? baskets;
   return g.bouquets
     ? { groups: stock.flowers / 2, answer: stock.flowers / 2, left: { ...stock, flowers: 0 } }
-    : { groups: baskets, answer: baskets * 4, left };
+    : { groups, answer: groups * 4, left: afterBaskets(stock, groups) };
 }
 
 export function startPacking(g: Garden, reviewGap: number | null = null, bouquets = false): Garden {
   if (g.stage !== 'harvest') return g;
-  return { ...g, bouquets, stage: 'pack', draft: {
+  return { ...g, bouquets, requestedBaskets: bouquets ? undefined : g.requestedBaskets, stage: 'pack', draft: {
     reviewGap, input: '', filled: [], usedBaskets: false, tapped: false, keyboard: false,
     misses: 0, firstWrong: null, hints: [], replays: 0, undos: 0,
   } };
@@ -176,8 +188,10 @@ export function validGarden(value: unknown): value is Garden {
   }
   if (!['plant', 'bloom', 'harvest', 'pack', 'share', 'done'].includes(g.stage)) return false;
   if (g.bouquets !== undefined && (typeof g.bouquets !== 'boolean' || !['pack', 'share', 'done'].includes(g.stage))) return false;
-  const { groups, left } = marketOrder(g);
   const { baskets, flights } = harvest(g.bed, g.border);
+  if (g.requestedBaskets !== undefined && (g.bouquets || !['harvest', 'pack', 'share', 'done'].includes(g.stage) ||
+      !Number.isInteger(g.requestedBaskets) || g.requestedBaskets < 2 || g.requestedBaskets > baskets)) return false;
+  const { groups, left } = marketOrder(g);
   if (g.stage !== 'plant' && (!baskets || !flights.length)) return false;
   if (g.savedFlower !== undefined && (typeof g.savedFlower !== 'boolean' || !left.flowers ||
       (g.stage !== 'share' && g.stage !== 'done'))) return false;

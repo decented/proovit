@@ -5,7 +5,7 @@ import { gardenTask } from '@app/garden/task';
 import { catalogue, t } from '@content/strings';
 import { currencies } from '@content/currencies';
 import { fixedClock } from '@core/clock';
-import { newGarden, harvest, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
+import { newGarden, harvest, chooseBaskets, marketOrder, deliver, reserveFlower, reserveSeed, surplus, validGarden, crops, destinations, startPacking, checkOrder, plant, type Garden } from '@core/session/garden';
 import type { FarmProjectDeps } from '@app/farmProject';
 import { gardenModel } from '@world/garden';
 import type { ActivityResult, ValidatedTaskInstance } from '@core/types';
@@ -252,11 +252,14 @@ it('balances both kinds of order, saved seeds and gifts on every playable bed', 
       const border = cut ? { source: 'leaves' as const, caught: true, litres: [1, 2, 3] as [number, number, number], cut } : undefined;
       const { stock, baskets, flights } = harvest(bed, border);
       if (!baskets || !flights.length) continue;
-      for (const bouquets of [true, false]) {
-        const g = reserveFlower(reserveSeed({ ...newGarden(), bed, stage: 'share', border, bouquets }));
+      // Zero represents the flower stall. Compare it with every available basket order.
+      for (const n of [0, 2, 3, 4]) {
+        if (n > baskets) continue;
+        const bouquets = n === 0;
+        const g = reserveFlower(reserveSeed({ ...newGarden(), bed, stage: 'share', border,
+          bouquets, requestedBaskets: bouquets ? undefined : n }));
         const done = deliver(g, 'neighbour');
         const gift = done.deliveries.neighbour!;
-        const n = bouquets ? 0 : baskets;
         expect([validGarden(g), validGarden(done), validGarden(newGarden(done))]).toEqual([true, true, true]);
         expect({
           beans: gift.beans + Number(!!g.savedSeed) + n * 4,
@@ -266,4 +269,32 @@ it('balances both kinds of order, saved seeds and gifts on every playable bed', 
       }
     }
   }
+});
+
+describe('choosing how much to keep', () => {
+  const g: Garden = { ...sample(), stage: 'harvest' };
+  it('keeps the chosen order across packing, sharing and delivery', () => {
+    expect(marketOrder(g).groups).toBe(3);
+    const chosen = chooseBaskets(g, 2);
+    const pack = startPacking(chosen);
+    expect(chooseBaskets(pack, 3)).toBe(pack);
+    const share = checkOrder({ ...pack, draft: { ...pack.draft!, input: '8' } }, 1);
+    const done = deliver(share, 'pantry');
+    for (const state of [chosen, pack, share, done]) {
+      expect(validGarden(state)).toBe(true);
+      expect(marketOrder(state)).toEqual({ groups: 2, answer: 8, left: { beans: 4, flowers: 4, lettuce: 2 } });
+    }
+    expect(newGarden(done).requestedBaskets).toBeUndefined();
+    expect(validGarden({ ...done, requestedBaskets: 3 })).toBe(false);
+    expect(startPacking(chosen, null, true).requestedBaskets).toBeUndefined();
+  });
+
+  it('rejects unavailable quantities and stale choices', () => {
+    for (const n of [0, 1, 2.5, 4, NaN]) {
+      expect(chooseBaskets(g, n)).toBe(g);
+      expect(validGarden({ ...g, requestedBaskets: n })).toBe(false);
+    }
+    expect(validGarden({ ...startPacking(g, null, true), requestedBaskets: 2 })).toBe(false);
+    expect(validGarden({ ...g, stage: 'plant', requestedBaskets: 2 })).toBe(false);
+  });
 });

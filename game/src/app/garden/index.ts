@@ -1,7 +1,7 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
+  checkOrder, chooseBaskets, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveFlower, reserveSeed, startPacking, surplus,
   type Crop, type Garden, type GardenDraft,
 } from '@core/session/garden';
 import { t } from '@content/strings';
@@ -186,13 +186,38 @@ export function createGarden(deps: GardenDeps) {
     if (Object.keys(g.deliveries).length) body.append(label('garden.last'), deliveries());
   }
 
+  function basketOffers(limit: number) {
+    const offers = row();
+    offers.classList.add('garden-offers');
+    const remainder = h('div');
+    remainder.setAttribute('role', 'status');
+    const options = Array.from({ length: limit - 1 }, (_, index) => {
+      const count = index + 2;
+      const offer = action('garden.customer.' + count, () => {
+        save(chooseBaskets(g, count));
+        refresh();
+      });
+      offers.append(offer);
+      return offer;
+    });
+    function refresh() {
+      const { groups, left } = marketOrder(g);
+      options.forEach((el, i) => el.setAttribute('aria-pressed', String(i + 2 === groups)));
+      remainder.replaceChildren(label('garden.remaining', left));
+    }
+    refresh();
+    if (limit > 2) body.append(label('garden.customers'), offers);
+    else body.append(label('garden.customer.2'));
+    body.append(remainder);
+  }
+
   function packing(resumed: boolean) {
     const { groups } = marketOrder(g);
     const { bouquets } = g;
     const prefix = bouquets ? 'bouquet.' : 'garden.';
     const task = gardenTask(groups, deps, g.draft!.reviewGap, bouquets);
     if (!task) {
-      body.append(label('picnic.unavailable'), action('border.back', () => go({ ...g, stage: 'plant', bouquets: undefined, draft: undefined })));
+      body.append(label('picnic.unavailable'), action('border.back', () => go({ ...g, stage: 'plant', bouquets: undefined, requestedBaskets: undefined, draft: undefined })));
       return;
     }
     const latency = new LatencyRecorder(now, task.interactionDemand);
@@ -303,7 +328,7 @@ export function createGarden(deps: GardenDeps) {
     const { groups, left } = marketOrder(g);
     const prefix = g.bouquets ? 'bouquet.' : 'garden.';
     const heading = g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
-    const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets, each: 4, total: baskets * 4 }, audio });
+    const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets: groups, each: 4, total: groups * 4 }, audio });
     body.replaceChildren(title);
     switch (g.stage) {
       case 'plant':
@@ -317,9 +342,10 @@ export function createGarden(deps: GardenDeps) {
         for (const flight of flights) body.append(label('garden.route', { from: flight.from + 1, to: flight.to + 1 }));
         break;
       case 'harvest':
-        body.append(bed(false), label('garden.yield', { extra: flights.length * 2 }), label('garden.stock', stock),
-          row(action('garden.toMarket', () => {
-            go(startPacking(g, deps.makeIntent(marketAtom(baskets)).previousIntervalSeconds));
+        body.append(bed(false), label('garden.yield', { extra: flights.length * 2 }), label('garden.stock', stock));
+        basketOffers(baskets);
+        body.append(row(action('garden.toMarket', () => {
+            go(startPacking(g, deps.makeIntent(marketAtom(marketOrder(g).groups)).previousIntervalSeconds));
           }, true), action('bouquet.choose', () => {
             go(startPacking(g, deps.makeIntent(marketAtom(stock.flowers / 2, true)).previousIntervalSeconds, true));
           })));
