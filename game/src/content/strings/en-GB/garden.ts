@@ -1,6 +1,18 @@
 import type { StringCatalogue } from '../index';
 
 export const garden: StringCatalogue = {
+  'bouquet.choose': { text: 'Make bouquets', iconId: 'flower' },
+  'bouquet.order': { text: 'You have {total} flowers. Put {each} in each bouquet. How many bouquets can you make?' },
+  'bouquet.contents': { text: 'Tap a pair to tie or untie it. You can also type how many bouquets.' },
+  'bouquet.total': { text: 'Number of bouquets' },
+  'bouquet.check': { text: 'Send bouquets', iconId: 'flower' },
+  'bouquet.pair': { text: 'Pair {n}. Tap to tie or untie two flowers.' },
+  'bouquet.fill': { text: 'Pair {n}. Tie two flowers.' },
+  'bouquet.full': { text: 'Bouquet {n}. Untie two flowers.' },
+  'bouquet.retry': { text: 'Each bouquet needs two flowers. Can you use them all?' },
+  'bouquet.hint': { text: 'Take two flowers at a time. Count one bouquet each time you tie a ribbon.' },
+  'bouquet.worked': { text: '{total} ÷ 2 = {bunches}. That makes {bunches} bouquets.' },
+  'bouquet.share': { text: 'You made {bunches} bouquets with {total} flowers.' },
   'garden.title': { text: 'Market garden', iconId: 'flower' },
   'garden.plant': { text: 'Grow a market basket' },
   'garden.choose': { text: 'Choose a plant, then a patch. Tap the same plant again to lift it.' },

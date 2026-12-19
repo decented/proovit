@@ -1,17 +1,16 @@
 import type { AudioPromptService } from '@core/ports';
 import type { ActivityResult, Clock, ValidatedTaskInstance } from '@core/types';
 import {
-  checkOrder, crops, deliver, destinations, gardenHint, harvest, newGarden, pack, plant, reserveSeed, startPacking, surplus,
+  checkOrder, crops, deliver, destinations, gardenHint, harvest, marketOrder, newGarden, pack, plant, reserveSeed, startPacking, surplus,
   type Crop, type Garden, type GardenDraft,
 } from '@core/session/garden';
-import { multAtomId } from '@content/atoms';
 import { t } from '@content/strings';
 import { button, h, iconLabel, overlay } from '@ui/overlays/dom';
 import { LatencyRecorder } from '@ui/minigames/shared/latency';
 import { projectResult, type FarmProjectDeps } from '../farmProject';
-import { basketArt, beeArt, cropArt, deliveryArt, pieceArt } from './art';
+import { basketArt, beeArt, cropArt, deliveryArt, pairArt, pieceArt } from './art';
 import { borderPanel } from './border';
-import { gardenTask } from './task';
+import { gardenTask, marketAtom } from './task';
 import './garden.css';
 
 interface GardenDeps extends FarmProjectDeps {
@@ -184,16 +183,18 @@ export function createGarden(deps: GardenDeps) {
   }
 
   function packing(resumed: boolean) {
-    const { baskets } = harvest(g.bed, g.border);
-    const task = gardenTask(baskets, deps, g.draft!.reviewGap);
+    const { groups } = marketOrder(g);
+    const { bouquets } = g;
+    const prefix = bouquets ? 'bouquet.' : 'garden.';
+    const task = gardenTask(groups, deps, g.draft!.reviewGap, bouquets);
     if (!task) {
-      body.append(label('picnic.unavailable'), action('border.back', () => go({ ...g, stage: 'plant', draft: undefined })));
+      body.append(label('picnic.unavailable'), action('border.back', () => go({ ...g, stage: 'plant', bouquets: undefined, draft: undefined })));
       return;
     }
     const latency = new LatencyRecorder(now, task.interactionDemand);
     timer = latency;
     const rack = row();
-    const field = h('label', 'garden-total', t('garden.total'));
+    const field = h('label', 'garden-total', t(prefix + 'total'));
     const input = h('input');
     input.inputMode = 'numeric';
     input.autocomplete = 'off';
@@ -202,24 +203,24 @@ export function createGarden(deps: GardenDeps) {
     field.append(input);
     const feedback = h('div');
     feedback.setAttribute('role', 'status');
-    const submit = action('garden.check', () => void send(), true);
-    const help = action('common.action.hint', () => update(gardenHint(g.draft!, now(), true)));
+    const submit = action(prefix + 'check', () => void send(), true);
+    const help = action('common.action.hint', () => update(gardenHint(g.draft!, now(), true, bouquets)));
     const hear = action('common.action.hear', async () => {
       update({ ...g.draft!, replays: g.draft!.replays + 1 });
       const start = now();
       await audio.speak(task.promptTextKey, task.promptSlots);
       latency.addExcluded(now() - start);
     });
-    const tiles = Array.from({ length: baskets }, (_, i) => {
+    const tiles = Array.from({ length: groups }, (_, i) => {
       const tile = h('button', 'garden-basket');
       tile.type = 'button';
       tile.addEventListener('click', e => {
         if (busy) return;
         latency.markFirstAction();
-        update(pack(g.draft!, i, e.detail === 0));
+        update(pack(g.draft!, i, e.detail === 0, bouquets));
         input.value = g.draft!.input;
       });
-      audio.attachHoldToHear(tile, 'garden.basket', { n: i + 1 });
+      audio.attachHoldToHear(tile, bouquets ? 'bouquet.pair' : 'garden.basket', { n: i + 1 });
       rack.append(tile);
       return tile;
     });
@@ -231,16 +232,18 @@ export function createGarden(deps: GardenDeps) {
       const d = g.draft!;
       tiles.forEach((tile, index) => {
         const full = d.filled.includes(index);
-        tile.setAttribute('aria-label', t(full ? 'garden.full' : 'garden.fill', { n: index + 1 }));
+        tile.setAttribute('aria-label', t(prefix + (full ? 'full' : 'fill'), { n: index + 1 }));
         tile.setAttribute('aria-pressed', String(full));
-        tile.replaceChildren(basketArt(full));
+        tile.replaceChildren(bouquets ? pairArt(full) : basketArt(full));
       });
       submit.disabled = !d.input;
       help.disabled = d.hints.length >= 2;
       feedback.replaceChildren();
-      if (d.hints.length >= 2) feedback.append(label('garden.worked', { baskets, sum: Array(baskets).fill(4).join(' + '), total: baskets * 4 }));
-      else if (d.hints.length) feedback.append(label('garden.hint'));
-      else if (d.misses) feedback.append(label('garden.retry'));
+      if (d.hints.length >= 2) feedback.append(bouquets
+        ? label('bouquet.worked', { bunches: groups, total: groups * 2 })
+        : label('garden.worked', { baskets: groups, sum: Array(groups).fill(4).join(' + '), total: groups * 4 }));
+      else if (d.hints.length) feedback.append(label(prefix + 'hint'));
+      else if (d.misses) feedback.append(label(prefix + 'retry'));
     }
     input.addEventListener('input', () => {
       if (busy) return;
@@ -285,16 +288,18 @@ export function createGarden(deps: GardenDeps) {
       }
       await commit(task);
     }
-    body.append(label('garden.contents'), rack, row(field, submit), feedback, row(hear, help));
+    body.append(label(prefix + 'contents'), rack, row(field, submit), feedback, row(hear, help));
     refresh();
     latency.markRenderReady();
   }
 
   function draw(initial: boolean) {
     timer = undefined;
-    const { stock, left, flights, baskets } = harvest(g.bed, g.border);
-    const heading = g.inBorder ? 'border.title' : g.stage === 'pack' ? 'garden.order' : g.stage === 'done' ? 'garden.last' : 'garden.' + g.stage;
-    const title = iconLabel({ key: heading, tag: 'h3', slots: { baskets, each: 4, total: baskets * 4 }, audio });
+    const { stock, flights, baskets } = harvest(g.bed, g.border);
+    const { groups, left } = marketOrder(g);
+    const prefix = g.bouquets ? 'bouquet.' : 'garden.';
+    const heading = g.inBorder ? 'border.title' : g.stage === 'pack' ? prefix + 'order' : g.stage === 'done' ? 'garden.last' : prefix + g.stage;
+    const title = iconLabel({ key: heading, tag: 'h3', slots: g.bouquets ? { bunches: groups, total: stock.flowers, each: 2 } : { baskets, each: 4, total: baskets * 4 }, audio });
     body.replaceChildren(title);
     switch (g.stage) {
       case 'plant':
@@ -309,17 +314,18 @@ export function createGarden(deps: GardenDeps) {
         break;
       case 'harvest':
         body.append(bed(false), label('garden.yield', { extra: flights.length * 2 }), label('garden.stock', stock),
-          action('garden.toMarket', () => {
-            const intent = deps.makeIntent(multAtomId(baskets, 4));
-            go(startPacking(g, intent.previousIntervalSeconds));
-          }, true));
+          row(action('garden.toMarket', () => {
+            go(startPacking(g, deps.makeIntent(marketAtom(baskets)).previousIntervalSeconds));
+          }, true), action('bouquet.choose', () => {
+            go(startPacking(g, deps.makeIntent(marketAtom(stock.flowers / 2, true)).previousIntervalSeconds, true));
+          })));
         break;
       case 'pack': packing(initial); break;
       case 'share': {
         const rack = row();
-        for (let i = 0; i < baskets; i++) {
+        for (let i = 0; i < groups; i++) {
           const full = h('div', 'garden-basket');
-          full.append(basketArt(true));
+          full.append(g.bouquets ? pairArt(true) : basketArt(true));
           rack.append(full);
         }
         const remaining = surplus(g);

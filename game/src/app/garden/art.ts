@@ -72,3 +72,12 @@ export function pieceArt(crop: Crop) {
     case 'lettuce': return picture(lettuce);
   }
 }
+
+export function pairArt(tied: boolean) {
+  const spread = tied ? 8 : 23;
+  return picture(shadow + `
+    <path d="M27 30L${50 + spread} 72M73 30L${50 - spread} 72" stroke="#296438" stroke-width="5"/>
+    <g transform="translate(27 28)">${head('#ff8844')}</g>
+    <g transform="translate(73 28)">${head('#fff4d6')}</g>` +
+    (tied ? '<path d="M50 57Q17 38 33 65L50 57Q83 38 67 65Z" fill="#e85073" stroke="#8b2241" stroke-width="2"/><circle cx="50" cy="57" r="5" fill="#ffb3a9"/>' : ''));
+}

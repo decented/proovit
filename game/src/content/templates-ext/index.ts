@@ -17,7 +17,7 @@ import { packTemplates } from './packs'
 import { brooderTemplates } from './brooder'
 import { remainderTemplates } from './remainders'
 import { derivationTemplates } from './derivation'
-import { gardenTemplate } from './garden'
+import { bouquetTemplate, gardenTemplate } from './garden'
 import { picnicTemplates } from './picnic'
 
 export const extensionTemplates: readonly AuthoredTemplate[] = [
@@ -33,5 +33,6 @@ export const extensionTemplates: readonly AuthoredTemplate[] = [
   ...remainderTemplates,
   ...picnicTemplates,
   gardenTemplate,
+  bouquetTemplate,
   ...derivationTemplates,
 ]

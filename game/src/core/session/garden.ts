@@ -30,6 +30,7 @@ export interface Garden {
   // Keep just the last delivery at each destination, even across new plantings.
   deliveries: Partial<Record<Destination, Produce>>;
   stage: 'plant' | 'bloom' | 'harvest' | 'pack' | 'share' | 'done';
+  bouquets?: boolean;
   draft?: GardenDraft;
   destination?: Destination;
   savedSeed?: boolean;
@@ -94,44 +95,51 @@ export function harvest(bed: Bed, border?: Border) {
   return { stock, baskets, flights, left };
 }
 
-export function startPacking(g: Garden, reviewGap: number | null = null): Garden {
+export function marketOrder(g: Garden) {
+  const { stock, baskets, left } = harvest(g.bed, g.border);
+  return g.bouquets
+    ? { groups: stock.flowers / 2, answer: stock.flowers / 2, left: { ...stock, flowers: 0 } }
+    : { groups: baskets, answer: baskets * 4, left };
+}
+
+export function startPacking(g: Garden, reviewGap: number | null = null, bouquets = false): Garden {
   if (g.stage !== 'harvest') return g;
-  return { ...g, stage: 'pack', draft: {
+  return { ...g, bouquets, stage: 'pack', draft: {
     reviewGap, input: '', filled: [], usedBaskets: false, tapped: false, keyboard: false,
     misses: 0, firstWrong: null, hints: [], replays: 0, undos: 0,
   } };
 }
 
-export function pack(d: GardenDraft, index: number, keyboard: boolean): GardenDraft {
+export function pack(d: GardenDraft, index: number, keyboard: boolean, bouquets = false): GardenDraft {
   const undo = d.filled.includes(index);
   const filled = undo ? d.filled.filter(i => i !== index) : [...d.filled, index];
-  return { ...d, filled, input: filled.length ? String(filled.length * 4) : '',
+  return { ...d, filled, input: filled.length ? String(filled.length * (bouquets ? 1 : 4)) : '',
     usedBaskets: true, undos: d.undos + Number(undo), keyboard: d.keyboard || keyboard, tapped: d.tapped || !keyboard };
 }
 
-export function gardenHint(d: GardenDraft, atMs: number, requested: boolean): GardenDraft {
+export function gardenHint(d: GardenDraft, atMs: number, requested: boolean, bouquets = false): GardenDraft {
   if (d.hints.length >= 2) return d;
   const hint = d.hints.length
-    ? { stage: 6, kind: 'worked-baskets', requested, atMs }
-    : { stage: 3, kind: 'count-in-fours', requested, atMs };
+    ? { stage: 6, kind: bouquets ? 'worked-pairs' : 'worked-baskets', requested, atMs }
+    : { stage: 3, kind: bouquets ? 'make-pairs' : 'count-in-fours', requested, atMs };
   return { ...d, hints: [...d.hints, hint] };
 }
 
 export function checkOrder(g: Garden, atMs: number): Garden {
   const d = g.draft;
   if (g.stage !== 'pack' || !d || !/^\d{1,2}$/.test(d.input)) return g;
-  if (Number(d.input) === harvest(g.bed, g.border).baskets * 4) return { ...g, draft: undefined, stage: 'share' };
+  if (Number(d.input) === marketOrder(g).answer) return { ...g, draft: undefined, stage: 'share' };
   const retry = { ...d, firstWrong: d.firstWrong ?? Number(d.input), misses: d.misses + 1 };
-  return { ...g, draft: retry.misses >= 2 ? gardenHint(retry, atMs, false) : retry };
+  return { ...g, draft: retry.misses >= 2 ? gardenHint(retry, atMs, false, g.bouquets) : retry };
 }
 
 export function surplus(g: Garden): Produce {
-  const { left } = harvest(g.bed, g.border);
+  const { left } = marketOrder(g);
   return { ...left, beans: left.beans - Number(!!g.savedSeed) };
 }
 
 export function reserveSeed(g: Garden): Garden {
-  if (g.stage !== 'share' || !harvest(g.bed, g.border).left.beans) return g;
+  if (g.stage !== 'share' || !marketOrder(g).left.beans) return g;
   return { ...g, savedSeed: !g.savedSeed };
 }
 
@@ -157,7 +165,9 @@ export function validGarden(value: unknown): value is Garden {
     if (!destinations.includes(key as Destination) || !stock || !crops.every(c => Number.isInteger(stock[c]) && stock[c] >= 0 && stock[c] <= 48)) return false;
   }
   if (!['plant', 'bloom', 'harvest', 'pack', 'share', 'done'].includes(g.stage)) return false;
-  const { baskets, flights, left } = harvest(g.bed, g.border);
+  if (g.bouquets !== undefined && (typeof g.bouquets !== 'boolean' || !['pack', 'share', 'done'].includes(g.stage))) return false;
+  const { groups, left } = marketOrder(g);
+  const { baskets, flights } = harvest(g.bed, g.border);
   if (g.stage !== 'plant' && (!baskets || !flights.length)) return false;
   if (g.savedSeed !== undefined && typeof g.savedSeed !== 'boolean') return false;
   if (g.savedSeed && (!left.beans || (g.stage !== 'share' && g.stage !== 'done'))) return false;
@@ -171,9 +181,9 @@ export function validGarden(value: unknown): value is Garden {
   const d = g.draft;
   if (g.stage !== 'pack') return d === undefined;
   if (!d || typeof d.input !== 'string' || !/^\d{0,2}$/.test(d.input)) return false;
-  if (!Array.isArray(d.filled) || d.filled.length > baskets || new Set(d.filled).size !== d.filled.length ||
-      !d.filled.every(i => Number.isInteger(i) && i >= 0 && i < baskets)) return false;
-  if (d.filled.length && (!d.usedBaskets || Number(d.input) !== d.filled.length * 4)) return false;
+  if (!Array.isArray(d.filled) || d.filled.length > groups || new Set(d.filled).size !== d.filled.length ||
+      !d.filled.every(i => Number.isInteger(i) && i >= 0 && i < groups)) return false;
+  if (d.filled.length && (!d.usedBaskets || Number(d.input) !== d.filled.length * (g.bouquets ? 1 : 4))) return false;
   return [d.tapped, d.keyboard, d.usedBaskets].every(flag => typeof flag === 'boolean') &&
     (d.reviewGap === null || (Number.isFinite(d.reviewGap) && d.reviewGap >= 0)) &&
     [d.undos, d.replays, d.misses].every(n => Number.isSafeInteger(n) && n >= 0) &&

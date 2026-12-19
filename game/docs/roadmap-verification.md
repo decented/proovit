@@ -176,3 +176,7 @@ The Chrome farm paused despite its lower mean gap. Firefox had repeated long gap
 ### Rain and compost, 19 December 2026
 
 The market garden went live in `35fa191`. Build `2924e417c888` extends it with a village compost heap and three flower pots. After `npm run build:site`, run `node scripts/playtest-garden.mjs --border` from game. Chrome and Firefox passed desktop and touch paths including a clean-out, a partial pour restored offline, a change of plan, an extra basket, picnic delivery and starting over with leaves. Opus independently passed the desktop and touch script and 25 focused checks. All three release archives matched SHA256SUMS. These are software checks. Child understanding and real screen-reader behaviour still need observation.
+
+### Bouquet orders, 19 December 2026
+
+Rain and compost went live in `5489ae9`. Build `36069cad82cd` adds a second order. Run `node scripts/playtest-garden.mjs --market` after the site build. Chrome and Firefox completed the desktop and touch paths. Opus passed 23 focused tests and the desktop and touch playthrough. The example uses eight flowers, four bouquets, a saved bean and a delivery of 21 beans and four lettuces. All three release checksums passed. Pairs are visible throughout, so a typed answer alone cannot establish independent recall.

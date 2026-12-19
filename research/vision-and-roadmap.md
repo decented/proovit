@@ -37,7 +37,7 @@ updated, or the lower one is. Say which, in writing, and move on.
 | Grow into a community | Let keepers see neighbours turn produce into meals, share tools and teach skills. Extend Everyday maths with portions, costs and waste when planning a community meal. | Two different plans can meet the same need. Learners can explain the trade-offs. No account, multiplayer service or donation is required. |
 | Make it possible for others to contribute | Publish an authoring example with its maths, artwork, accessibility checks, translations and saved example. Invite families and teachers to adapt it to local foods and practices. | A contributor can add a locally meaningful activity and verify it offline without forking the learner model. |
 
-**What would convince us.** Alongside the existing return and delayed-learning questions, invite a child to describe what changed, try another plan and explain who benefits. Accept saving everything as a legitimate choice. Keep observations voluntary and local. A completed game, a large harvest or a gift count cannot establish a change in mindset. The first garden is playable locally. The later horizons are ambitions.
+**What would convince us.** Alongside the existing return and delayed-learning questions, invite a child to describe what changed, try another plan and explain who benefits. Accept saving everything as a legitimate choice. Keep observations voluntary and local. A completed game, a large harvest or a gift count cannot establish a change in mindset. The first garden is [live](https://decented.github.io/proovit/play/). The later horizons are ambitions.
 
 #### A shared idea in six worlds
 
@@ -438,7 +438,7 @@ Live list. Add to it honestly; close it with evidence.
 
 ### Garden follow-up
 
-The [first garden](../game/src/app/garden/) supports one basket recipe and two, three or four baskets. The [playthrough](../game/scripts/playtest-garden.mjs) checks the order and the last delivery to each destination. The keeper can reserve a bean for the next planting. If a neighbour receives beans, one grows by their cottage in the next round. Free seed stays available. The [flower border](../game/src/core/session/border.ts) connects the pens, village compost heap and market. Six litres of rain grow three flowers. Keepers can leave them all for bees or take two to market. Next, vary market orders. Test whether a child can explain how a different plan changes the harvest and recognise the same groups away from the screen.
+The [first garden](../game/src/app/garden/) supports one basket recipe and two, three or four baskets. The [playthrough](../game/scripts/playtest-garden.mjs) checks the order and the last delivery to each destination. The keeper can reserve a bean for the next planting. If a neighbour receives beans, one grows by their cottage in the next round. Free seed stays available. The [flower border](../game/src/core/session/border.ts) connects the pens, village compost heap and market. Six litres of rain grow three flowers. Keepers can leave them all for bees or take two to market. A second order uses division. A keeper can group all the flowers into pairs for bouquets and choose where the vegetables go. Next, let the keeper save flower seed and watch a neighbour grow a mixed garden. Test whether a child can explain how a different plan changes the harvest and recognise the same groups away from the screen.
 
 ### Closed gaps and supporting evidence
 

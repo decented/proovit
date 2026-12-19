@@ -20,3 +20,22 @@ export const gardenTemplate: AuthoredTemplate = {
   familyId: 'garden-baskets', baseDifficultyBand: 1,
   operandBinding: { a: 'baskets', b: 'each', result: 'total' },
 };
+
+const bunches = Array.from({ length: 8 }, (_, i) => i + 2);
+export const bouquetTemplate: AuthoredTemplate = {
+  ...gardenTemplate,
+  templateId: 'garden-bouquets', familyId: 'garden-bouquets',
+  atomSelectors: bunches.map(n => 'div.fact.' + n * 2 + 'by2'),
+  ...ask(equalGroups('bunches', 'each'), 'bunches'),
+  divisionSemantics: 'grouping',
+  variables: [
+    { name: 'bunches', kind: 'integer', min: 2, max: 9 },
+    { name: 'each', kind: 'integer', min: 2, max: 2 },
+    { name: 'total', kind: 'integer', min: 4, max: 18, step: 2 },
+  ],
+  constraints: ['total == bunches * each'],
+  promptPatterns: { bunches: { textKey: 'bouquet.order', iconId: 'flower' } },
+  intrinsicIntegrationNote: 'Tie the flowers from this harvest in pairs for market.',
+  curatedFallbacks: bunches.map(n => ({ bunches: n, each: 2, total: n * 2 })),
+  operandBinding: { a: 'total', b: 'each', result: 'bunches' },
+};

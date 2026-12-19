@@ -15,7 +15,7 @@ export const border: StringCatalogue = {
   'border.water': { text: 'Can you use all six litres? Tap a pot to pour one litre or type how much it needs.' },
   'border.goal': { text: '{plant} · {n} litres' },
   'border.pot': { text: '{plant} has {amount} of {n} litres. Pour one litre.' },
-  'border.full': { text: '{plant} has all {n} litres.' },
+  'border.full': { text: '{plant} is full with {n} litres.' },
   'border.label': { text: 'Litres for {plant}' },
   'border.over': { text: 'Choose a whole number from 0 to {n} for this pot.' },
   'border.daisy': { text: 'Daisy' },

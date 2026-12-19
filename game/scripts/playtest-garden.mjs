@@ -154,6 +154,33 @@ async function exercise(page, touch) {
     return;
   }
   await open();
+  if (process.argv.includes('--market')) {
+    for (const name of ['Try a layout', 'Water the bed', 'Look for pods', 'Make bouquets']) await click(name);
+    const pairs = garden.locator('button.garden-basket');
+    assert.equal(await pairs.count(), 4);
+    await press(pairs.first());
+    await click('Send bouquets');
+    await saved('pack', g => g.bouquets && g.draft.firstWrong === 1);
+    await page.context().setOffline(true);
+    await resume();
+    assert.equal(await garden.locator('input').inputValue(), '1');
+    await image('bouquets');
+    if (touch) for (let i = 1; i < 4; i++) await press(pairs.nth(i));
+    else await garden.locator('input').fill('4');
+    await click('Send bouquets');
+    await click('Save one bean to plant');
+    await click('Give to a neighbour');
+    const after = await saved('done');
+    assert.deepEqual(after.garden.deliveries.neighbour, { beans: 21, lettuce: 4, flowers: 0 });
+    const records = await read(page, 'evidence');
+    assert.equal(records.length, 1);
+    assert.deepEqual(records[0].task.atomIds, ['div.fact.8by2']);
+    await click('Plant another bed');
+    await saved('plant', g => !g.bouquets && g.neighbourGrowing && g.bed[1] === 'beans');
+    assert.deepEqual(issues, []);
+    console.log('Bouquets, offline retry, surplus and next bed passed', touch ? 'touch' : 'desktop');
+    return;
+  }
   const patches = garden.locator('button.garden-patch');
   for (let i = 0; i < 6; i++) await press(patches.nth(i));
   assert.ok(await button('Water the bed').isDisabled());

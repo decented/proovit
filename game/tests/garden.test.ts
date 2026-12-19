@@ -192,3 +192,27 @@ it('reserves a seed exactly once, allows a change of mind and shows both plantin
   expect(reserveSeed(noBeans)).toBe(noBeans);
   expect(validGarden({ ...noBeans, savedSeed: true })).toBe(false);
 });
+
+describe('bouquet orders', () => {
+  it.each([2,3,4,5,6,7,8,9])('asks for %i pairs using a grouping fact', groups => {
+    const task = gardenTask(groups, deps, null, true);
+    expect(task?.intent.atomId).toBe('div.fact.' + groups * 2 + 'by2');
+    expect(task?.canonicalAnswer).toBe(groups);
+    expect(task?.unknownSlot).toBe('bunches');
+  });
+
+  it('accounts for every flower and vegetable across a retry and replanting', () => {
+    const g = startPacking({ ...sample(), stage: 'harvest' }, null, true);
+    const draft = { ...g.draft!, input: '1', filled: [2], usedBaskets: true };
+    const retry = checkOrder({ ...g, draft }, 10);
+    expect(validGarden(retry)).toBe(true);
+    expect(validGarden({ ...retry, bouquets: false })).toBe(false);
+    const ready = checkOrder({ ...retry, draft: { ...retry.draft!, input: '4', filled: [] } }, 20);
+    const done = deliver(reserveSeed(ready), 'picnic');
+    expect(done.deliveries.picnic).toEqual({ beans: 11, lettuce: 4, flowers: 0 });
+    expect(validGarden(done)).toBe(true);
+    expect(validGarden({ ...done, bouquets: false })).toBe(false);
+    expect(newGarden(done).bouquets).toBeUndefined();
+    expect(validGarden({ ...newGarden(done), bouquets: true })).toBe(false);
+  });
+});

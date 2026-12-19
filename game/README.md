@@ -1,6 +1,6 @@
 # Proovit
 
-**Little Acres** is a 3D farm for children around 7–9. Look after Bramble and Marigold, finish a short visit after one job or open the gate, collect orders and count the value box. The optional picnic gives children halves and quarters to share. **Today’s jobs → Market garden** opens a [companion planting project](../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Pack groups of four beans and decide where the surplus goes.
+**Little Acres** is a 3D farm for children around 7–9. Look after Bramble and Marigold, finish a short visit after one job or open the gate, collect orders and count the value box. The optional picnic gives children halves and quarters to share. **Today’s jobs → Market garden** opens a [companion planting project](../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Pack groups of four beans or tie flowers in pairs and decide where the surplus goes.
 
 **Choose a world** also opens Starbase, Dragon Academy, Railway Island, Dinosaur Expedition and Monster Hotel. All five are playable before the first farm day. The [22 projects](src/worlds/) have their own pieces, settings and consequences. One keeper carries a shared history of practice, help and review. The [scrapbook](src/app/adventures/scrapbook.ts) shows places visited and ideas used in more than one world.
 
@@ -20,6 +20,7 @@ npm run test:worlds # map, round trip, 22 projects, school, adult desk and keepe
 npm run test:boards # play through the 22 projects with their onscreen objects
 npm run site:art   # refresh the website after changing a world’s landscape
 npm run build:site # game at play/ and website in dist-site/
+node scripts/playtest-garden.mjs --market # tie bouquets, resume offline and share vegetables
 node scripts/playtest-garden.mjs --border # pen to flower pots, rain, offline return and picnic
 node scripts/playtest-garden.mjs # after build:site, check two harvests and offline return
 npm run build:usb  # also create dist-usb/ with START.txt and start.mjs
