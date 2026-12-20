@@ -3,8 +3,9 @@ import { preview } from 'vite';
 import { launchPlaytest } from './playtest-browser.mjs';
 import { checkLayout } from './playtest-reading.mjs';
 const firefox = process.argv.includes('--firefox');
-const server = await preview({ build: { outDir: 'dist-site' }, preview: { host: '127.0.0.1', port: 0 } });
-const origin = 'http://127.0.0.1:' + server.httpServer.address().port + '/play/';
+const dev = process.argv.includes('--dev');
+const server = dev ? null : await preview({ build: { outDir: 'dist-site' }, preview: { host: '127.0.0.1', port: 0 } });
+const origin = dev ? 'http://127.0.0.1:5413/' : 'http://127.0.0.1:' + server.httpServer.address().port + '/play/';
 const browser = await launchPlaytest(firefox, false);
 try {
   for (const phone of [false, true]) {
@@ -27,8 +28,10 @@ try {
     };
     try {
       await page.goto(origin);
-      await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-      await context.setOffline(true);
+      if (!dev) {
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+        await context.setOffline(true);
+      }
       if (phone) {
         await click('Set up a group');
         for (const digit of '13791379') await click(digit);
@@ -98,7 +101,7 @@ try {
       console.log(
         phone
           ? 'Two keepers, one shared design, independent machines'
-          : 'Sweep and water, offline reload between trips',
+          : 'Sweep and water, reload between trips',
       );
     } catch (e) {
       console.log(errors, (await page.locator('body').innerText()).slice(-850));
@@ -109,5 +112,5 @@ try {
   }
 } finally {
   await browser.close();
-  await server.close();
+  await server?.close();
 }

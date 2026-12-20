@@ -1,3 +1,4 @@
+import { playableWorld } from '@content/worldAccess';
 import { catalogue, t } from '@content/strings';
 import { linkedExample } from '@core/evidence/transfer';
 import type { AudioPromptService } from '@core/ports';
@@ -139,7 +140,8 @@ export function scrapbook(
     toggles.set(id, heart);
     const go = button({ key: 'worlds.view', audio, kind: 'secondary', onPress: () => visit(world) });
     go.setAttribute('aria-label', t('worlds.open', { world: name }));
-    actions.append(heart, go);
+    if (playableWorld(id)) actions.append(heart, go);
+    else actions.append(h('small', 'journey-badge', t('worlds.soon')));
     sheet.append(art, h('h2', '', name), list, actions);
     album.append(sheet);
   }

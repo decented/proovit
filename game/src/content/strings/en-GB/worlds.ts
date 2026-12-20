@@ -1,11 +1,12 @@
 import type { StringCatalogue } from '../index';
 
 export const worlds: StringCatalogue = {
+  'worlds.soon': { text: 'Coming soon' },
   'worlds.choose': { text: 'Choose a world', iconId: 'compass' },
   'worlds.book': { text: 'My scrapbook', iconId: 'book' },
   'worlds.album': { text: '{keeper}’s scrapbook' },
   'worlds.pages': { text: 'Here are the places you’ve been. Choose a heart to mark a favourite on your map.' },
-  'worlds.blank': { text: 'Pick any world to start your scrapbook. Your pictures will appear here.' },
+  'worlds.blank': { text: 'Visit Little Acres to start your scrapbook. Your pictures will appear here.' },
   'worlds.view': { text: 'Visit', iconId: 'arrow-right' },
   'worlds.favourite': { text: 'Favourite', iconId: 'heart' },
   'worlds.heart': { text: 'Favourite world · {world}' },

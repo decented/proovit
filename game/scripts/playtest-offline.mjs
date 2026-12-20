@@ -48,7 +48,7 @@ function refuses(dir, message) {
   assert.match(run.stderr, message);
 }
 
-async function visit(mode, expected, next) {
+async function visit(mode) {
   const offline = mode === 'offline';
   const context = await chromium.launchPersistentContext(profile, {
     ...chromeOptions(['--enable-unsafe-swiftshader', '--use-angle=swiftshader']),
@@ -94,20 +94,14 @@ async function visit(mode, expected, next) {
       });
     });
     assert.ok(cached, 'Worker is missing files for the running build');
-    if (!expected) await page.locator('input').first().fill('Piper');
+    if (mode === 'install') await page.locator('input').first().fill('Piper');
     await button('Choose a world').click();
-    await page.locator('[data-destination="railway-island"]').click();
-    if (!expected) await page.locator('[data-mission="harbour"]').click();
-    else await page.locator('.journey-invite button').first().click();
-    const answer = page.locator('.journey-job input');
-    assert.equal(await answer.inputValue(), expected);
-    if (next) {
-      await answer.fill(next);
-      await button('Save for later').click();
-      await page.locator('.journey-invite button').first().waitFor();
-    }
+    await page.getByText('Playing as Piper', {exact: true}).waitFor();
+    assert.equal(await page.locator('[data-upcoming]').count(), 6);
+    assert.equal(await page.locator('[data-destination]').count(), 1);
+    await page.locator('[data-destination="little-acres"]').waitFor();
     assert.deepEqual(errors, []);
-    console.log(mode, 'verified build', cached, expected ? 'restored draft ' + expected : 'with a new keeper');
+    console.log(mode, 'verified build', cached, 'with Piper');
   } finally {
     await context.close();
   }
@@ -118,12 +112,12 @@ try {
   assert.deepEqual((await readdir(stick)).sort(), ['START.txt', 'site', 'start.mjs']);
   await start(stick, stick);
   refuses(stick, /in use/);
-  await visit('install', '', '34');
+  await visit('install');
   await stop();
   await rename(stick, installed);
-  await visit('offline', '34', '57');
+  await visit('offline');
   await start(installed, root);
-  await visit('restart', '57');
+  await visit('restart');
   await stop();
   await rm(join(installed, 'site/play/manifest.webmanifest'));
   refuses(installed, /copy the whole/);

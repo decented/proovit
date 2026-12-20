@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test -- --maxWorkers=4 --testTimeout=20000
-      - run: npm run build:site
+      - run: npm run test:release
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

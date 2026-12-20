@@ -151,6 +151,7 @@ import type { EggStallProject } from '@core/types';
 import { activeFocus } from '@core/scheduler/groupFocus';
 import { currentGroupTurn, learningDayFor, practiceToday } from '@core/scheduler/practiceDay';
 import { pendingGroupFocus } from './adventures/state';
+import { playableWorld } from '@content/worldAccess';
 import { placeLabel } from '@content/worldNames';
 import { playtimeKey, readPracticeGroup, readPracticeRegister, writePracticeRegister } from './persistence/practiceRegister';
 import { weekStart } from './shell/parent/weeklyNote';
@@ -5299,7 +5300,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       catch { /* Tab storage is optional in restricted browser sessions. */ }
     }
     const target = new URL(location.href).searchParams.get('world') ?? '';
-    const name = placeLabel(target);
+    const name = playableWorld(target) ? placeLabel(target) : undefined;
     document.title = name ? name + ' · ' + t('common.brand') : t('common.brand');
     const lobby = createLobby({
       startAt: name ? { id: target, name } : undefined,

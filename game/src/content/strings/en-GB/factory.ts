@@ -58,7 +58,7 @@ export const factory: StringCatalogue = {
   'factory.packed': { text: 'Full trays · {n}' },
   'factory.compare': { text: 'Check my trays' },
   'factory.success': { text: 'The parts are ready. A new box is on your workshop shelf.' },
-  'factory.personal': { text: 'Use each keeper’s own maths plan without a shared practice focus.' },
+  'factory.personal': { text: 'Use each keeper’s own plan without a shared practice focus.' },
   'factory.group': {
     text: 'Open the co-op for this group on this device. Members can share seed varieties and robot designs.',
   },

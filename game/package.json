@@ -1,6 +1,6 @@
 {
   "name": "little-acres",
-  "description": "Proovit includes Little Acres, five illustrated maths worlds and Everyday maths for adults.",
+  "description": "Proovit includes Little Acres and Everyday maths for adults.",
   "private": true,
   "author": "The Proovit contributors",
   "repository": {
@@ -20,6 +20,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:worlds": "vite --mode workshop --host 127.0.0.1 --port 5413 --strictPort",
     "build": "tsc --noEmit && vite build && node scripts/build-sw-manifest.mjs",
     "build:site": "npm run build && node scripts/build-site.mjs",
     "site:art": "node scripts/world-art.mjs",
@@ -30,8 +31,10 @@
     "test:watch": "vitest",
     "test:pace": "SIM_SEEDS=16 vitest run tests/progression-sim.test.ts",
     "typecheck": "tsc --noEmit",
-    "test:worlds": "npm run build:site && node scripts/playtest-worlds.mjs",
-    "test:boards": "npm run build:site && node scripts/playtest-boards.mjs && node scripts/playtest-boards.mjs --phone",
+    "test:release": "npm run build:site && node scripts/playtest-release.mjs",
+    "test:worlds": "node scripts/test-workshop.mjs worlds",
+    "test:boards": "node scripts/test-workshop.mjs boards",
+    "test:factory": "node scripts/test-workshop.mjs factory",
     "test:play": "npm run build:site && node scripts/playtest.mjs"
   },
   "dependencies": {

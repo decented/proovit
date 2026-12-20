@@ -6,6 +6,12 @@
 
 The first measure of progress is a working story. A child builds a sweeper, tests it, sees it clear a workshop path and comes back offline to change the design. A farm keeper can later choose that design and watch it work on their own paths. Both can play alone.
 
+## Next release
+
+Little Acres sets the standard. Keep it as the only playable child world. Show the other six as non-interactive “Coming soon” cards. Keep previous visits and maths evidence. Check the website, game map, old links, scrapbook and offline relaunch before publishing.
+
+Deepen Robot Factory first, then Railway Island. Before opening either, verify that a child can explore a 3D space, make meaningful choices, see lasting changes and find new reasons to return over many sessions. A child must be able to stay in that world indefinitely. Test both fresh keepers and returning learners. Changing worlds should change the activity while preserving the appropriate maths challenge. Sharing must remain optional.
+
 ## What abundance means in play
 
 - **Copy an idea.** Giving away a blueprint leaves the original, tools and materials available. The receiving child can adapt a copy. They owe nothing.

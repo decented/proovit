@@ -1,3 +1,4 @@
+import { playableWorld } from '@content/worldAccess';
 import { coop } from './coop';
 import { workshop } from './workshop';
 import { t } from '@content/strings/index';
@@ -108,6 +109,20 @@ export async function adventureMap(options: MapOptions) {
     local.art.append(picture);
     cards.append(local.tile);
     for (const world of adventures) {
+      if (!playableWorld(world.id)) {
+        const tile = h('article', 'journey-postcard journey-soon');
+        tile.dataset.upcoming = world.id;
+        tile.style.setProperty('--ink', world.colour);
+        const art = h('div', 'journey-landscape');
+        art.setAttribute('aria-hidden', 'true');
+        art.innerHTML = world.postcard(0, false, {});
+        art.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+        const caption = h('div', 'journey-caption');
+        caption.append(h('strong', '', t(world.nameKey)), h('small', 'journey-badge', t('worlds.soon')));
+        tile.append(art, caption);
+        cards.append(tile);
+        continue;
+      }
       const progress = session.region(world);
       const pending = world.missions.find(m => m.id === progress.active?.missionId);
       const copy = pending ? t('worlds.next', { place: t(pending.nameKey) })
@@ -152,6 +167,7 @@ export async function adventureMap(options: MapOptions) {
   }
 
   function overview(world: Adventure, success?: Mission) {
+    if (!playableWorld(world.id)) return map();
     const page = h('div', 'journey-page journey-overview');
     const progress = session.region(world);
     const head = h('header', 'journey-heading');

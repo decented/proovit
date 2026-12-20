@@ -199,3 +199,8 @@
   .journey .journey-toolbar .la-btn { flex: 1 0 auto; }
   .journey .journey-book .journey-heading > div { flex-basis: 100%; }
 }
+
+.journey .journey-postcard.journey-soon,
+.journey .journey-postcard.journey-soon:hover { cursor: default; transform: none; outline: none; }
+.journey-soon .journey-caption { flex-wrap: wrap; align-items: center; }
+.journey-badge { background: #fff1ca; color: #573b08; padding: .25em .65em; border-radius: 1em; font-weight: 700; }

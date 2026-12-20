@@ -2,15 +2,15 @@
 
 **Little Acres** is a 3D farm for children around 7–9. Look after Bramble and Marigold, finish a short visit after one job or open the gate, collect orders and count the value box. The optional picnic gives children halves and quarters to share. **Today’s jobs → Market garden** opens a [companion planting project](../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Pack groups of four beans or tie flowers in pairs and decide where the surplus goes. After any delivery, **Village lunch** lets you set a table for two, four or six guests.
 
-**Choose a world** also opens Starbase, Dragon Academy, Railway Island, Dinosaur Expedition, Monster Hotel and Robot Factory. All six are playable before the first farm day. The [25 projects](src/worlds/) have their own pieces, settings and consequences. One keeper carries a shared history of practice, help and review. The [scrapbook](src/app/adventures/scrapbook.ts) shows places visited and ideas used in more than one world.
+**Choose a world** opens Little Acres. Six upcoming worlds have non-interactive cards. Only the local workshop (`npm run dev:worlds`) opens Starbase, Dragon Academy, Railway Island, Dinosaur Expedition, Monster Hotel and Robot Factory. All six are playable before the first farm day. The [25 projects](src/worlds/) have their own pieces, settings and consequences. One keeper carries a shared history of practice, help and review. The [scrapbook](src/app/adventures/scrapbook.ts) shows places visited and ideas used in more than one world.
 
-**Everyday maths** uses fictional bills and payslips for adults. Open it at `?practice=everyday`. The browser has one shared adult practice space, with its own storage and clear button. The seven direct links from the [website](../site/worlds/index.html) use `?world=` with `little-acres`, `starbase`, `dragon-academy`, `railway-island`, `dinosaur-expedition`, `monster-hotel` or `robot-factory`.
+**Everyday maths** uses fictional bills and payslips for adults. Open it at `?practice=everyday`. The browser has one shared adult practice space, with its own storage and clear button. The release supports `?world=little-acres`. Bookmarks for unfinished worlds go to the keeper screen.
 
 The [roadmap](../research/vision-and-roadmap.md) separates the local software checks from open questions about learning, voluntary return and physical devices. The [verification record](docs/roadmap-verification.md) explains how to reproduce the checks.
 
 ## Robot Factory
 
-Select a keeper and open **Choose a world → Robot Factory**. The same keeper carries their maths history into three parts jobs. Free building, programming and sharing are unscored. The first course takes three forward steps, a right turn and two more forward steps. Fit the wheels before running. Choose **Use on my farm** to send the last tested design. See the [local guide](../site/guide/index.html#robot-factory) for the farm jobs and optional group shelf.
+Run `npm run dev:worlds`, select a keeper and open **Choose a world → Robot Factory**. The same keeper carries their maths history into three parts jobs. Free building, programming and sharing are unscored. The first course takes three forward steps, a right turn and two more forward steps. Fit the wheels before running. Choose **Use on my farm** to send the last tested design. See the [local guide](../site/guide/index.html#local-coop) for the optional group shelf.
 
 ## Run it
 
@@ -22,7 +22,8 @@ npm run test:pace  # progression and variety across 16 simulated histories per l
 npm run test:play  # offline Chromium farm playthroughs
 npm run test:worlds # map, round trip, 25 projects, school, adult desk and keeper files
 npm run test:boards # play through the 25 projects with their onscreen objects
-node scripts/playtest-factory.mjs # workshop, water trips, offline siblings and shared robot
+npm run test:release # packaged site, old bookmarks, scrapbook and farm entry
+npm run test:factory # local workshop, water trips, siblings and shared robot
 npm run site:art   # refresh the website after changing a world’s landscape
 npm run build:site # game at play/ and website in dist-site/
 node scripts/playtest-garden.mjs --lunch # change the guest list, resume offline and serve once
@@ -54,11 +55,11 @@ SIM_SEEDS=64 SIM_SEED_OFFSET=64 npx vitest run tests/progression-sim.test.ts
 The browser checks use local Chrome. Set `CHROME_PATH` to use another Chromium executable. Each run starts its own loopback server and disposable farms. The [browser settings](scripts/playtest-browser.mjs) mute the tests without changing the keeper’s sound preferences. After `npm run build:site`, run any of these from `game/`.
 
 ```bash
-node scripts/playtest-worlds.mjs --gpu
-node scripts/playtest-boards.mjs
-node scripts/playtest-boards.mjs --phone
-node scripts/playtest-worlds.mjs --map-only --large
-node scripts/playtest-boards.mjs --phone --large --no-3d
+npm run test:worlds -- --gpu
+npm run test:boards --
+npm run test:boards -- --phone
+npm run test:worlds -- --map-only --large
+npm run test:boards -- --phone --large --no-3d
 node scripts/playtest-offline.mjs  # after npm run build:usb
 node scripts/playtest-hosted.mjs   # after npm run build:usb, or pass the extracted site folder
 node scripts/playtest.mjs --stall --slow-touch
@@ -66,7 +67,7 @@ node scripts/playtest.mjs --gpu --hybrid --stall --update
 node scripts/playtest-layout.mjs
 npx playwright-core install firefox
 node scripts/playtest-layout.mjs --firefox
-node scripts/playtest-worlds.mjs --firefox
+npm run test:worlds -- --firefox
 node scripts/playtest.mjs --firefox --stall --update
 ```
 

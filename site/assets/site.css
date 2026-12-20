@@ -562,3 +562,6 @@ body:has(#activity) .wrap, body:has(button[onclick]) .wrap { max-width: 54rem; }
   .site-nav .wordmark { font-size: 1.2rem; }
   .site-nav .btn, .hero .btn { font-size: .9rem; padding-inline: .75rem; }
 }
+
+.place.place-soon:hover { outline: none; }
+.place-badge { display: inline-block; margin-top: .5rem; padding: .25em .7em; border-radius: 1em; background: #fff1ca; color: #573b08; font-weight: 700; }
