@@ -106,9 +106,6 @@ export const economy: StringCatalogue = {
   'economy.consequence.surplus': {
     text: 'The barn is filling up with spare bags.',
   },
-  'economy.consequence.topup': {
-    text: 'The feed store was running low, so a neighbour dropped a bag round. Everyone gets fed.',
-  },
 
   // --- Shop --------------------------------------------------------------
   'shop.title': { text: 'Farm shop', iconId: 'shop' },

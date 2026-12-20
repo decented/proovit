@@ -58,3 +58,18 @@ describe('the water volunteer', () => {
     helper.dispose()
   })
 })
+
+it('takes a workshop carrier along the water route and finishes exactly once',()=>{
+  const scene=new THREE.Scene()
+  const round=new FarmVolunteer(scene,planFarm(['goat','chicken'],{},starterLayout()))
+  const design={paint:2,stripe:false,tank:true}
+  let pours=0
+  for(let i=0;i<1800;i++){
+    round.setActive(!pours,design)
+    if(round.update(1/30,false)) pours++
+  }
+  expect(pours).toBe(1)
+  expect(round.gateUser()).toBeNull()
+  round.dispose()
+  expect(scene.children).toHaveLength(0)
+})

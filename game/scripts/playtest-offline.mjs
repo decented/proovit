@@ -73,7 +73,7 @@ async function visit(mode, expected, next) {
           await image.decode();
           return image.currentSrc;
         })));
-      assert.equal(new Set(pictures).size, 6, 'Missing world artwork');
+      assert.equal(new Set(pictures).size, 7, 'Missing world artwork');
     }
     const response = await page.goto(url);
     assert.ok(response.ok());

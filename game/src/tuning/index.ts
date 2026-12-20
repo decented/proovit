@@ -455,6 +455,7 @@ export const learning = {
 } as const;
 
 export const feel = {
+  factoryStepMs: 520,
   /** Camera (farm-park-game-design.md §5.2): dolly arc, no free orbit. */
   camera: {
     minDistance: 4, // over-the-shoulder end of the dolly

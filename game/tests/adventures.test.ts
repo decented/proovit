@@ -325,3 +325,42 @@ describe('same-device visits across worlds', () => {
     expect(next.region(starbase).playDays).toEqual({ [clock.localDate()]: 3000 });
   });
 });
+
+describe('Robot Factory on a shared computer',()=>{
+  const factory=adventures.find(w=>w.id==='robot-factory')!;
+  it('carries a farm division question into the workshop and updates the same learner',async()=>{
+    const {visit,saveStore,clock}=await setup();
+    const prior=earlier();
+    const {cueItemId,familyId,atomIds:[atomId]}=prior.task;
+    const item=initItemState({profileId:id,atomId:atomId!,cueItemId,familyId,difficultyDefault:0.4});
+    const farm=newWorldSave(id);
+    farm.dayState=createSessionDirector({lastDayNumber:()=>2}).startDay(id);
+    await saveStore.commitOutcome(prior,{...item,reviewCount:1,lastScoredReviewAt:at},{learner:createEmptyLearnerState(id),world:farm});
+    clock.advance(3*DAY_MS);
+    const session=await visit();
+    const job=session.invitation(factory)!;
+    expect(job.task.equivalenceKey).toBe(prior.task.equivalenceKey);
+    await session.draft(factory,job.draft);
+    await session.finish(factory,job,missionResult(job.task,job.draft,'number',timing,false));
+    expect(await saveStore.loadItemStates(id)).toMatchObject([{cueItemId,reviewCount:2}]);
+    expect(await saveStore.loadWorld(id)).toEqual(farm);
+    expect((await saveStore.loadLearner(id))?.atoms[atomId!]).toBeDefined();
+  });
+  it('keeps a nine-times practice draft, hint and half-built robot away from another keeper with the same alias',async()=>{
+    const {visit,saveStore}=await setup();
+    await putMeta(saveStore.database,tablePracticeKey(id),9);
+    const a=await visit();
+    const job=a.create(factory,factory.missions[0]!)!;
+    expect(job.task.intent.practiceFocus).toBe(9);
+    await a.saveWorkshop({...a.workshop(),wheels:2,paint:3});
+    await a.draft(factory,{...job.draft,hints:[{stage:3,atMs:2,requested:true,kind:'concept'}]});
+    const b=await visit({...profile,profileId:'other'});
+    expect(b.workshop().wheels).toBe(0);
+    expect(b.resume(factory)).toBeNull();
+    expect(b.create(factory,factory.missions[0]!)!.task.intent.practiceFocus).toBeUndefined();
+    const again=await visit();
+    expect(again.workshop()).toMatchObject({wheels:2,paint:3});
+    expect(again.resume(factory)?.draft.hints).toHaveLength(1);
+    expect(again.resume(factory)?.task.canonicalAnswer).toBe(job.task.canonicalAnswer);
+  });
+});

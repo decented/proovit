@@ -1,3 +1,5 @@
+import { coop } from './coop';
+import { workshop } from './workshop';
 import { t } from '@content/strings/index';
 import type { AudioPromptService } from '@core/ports';
 import type { StringKey } from '@core/types';
@@ -143,7 +145,9 @@ export async function adventureMap(options: MapOptions) {
       quiet('shell.lobby.settings', () => void exit(options.onSettings)),
       quiet('shell.lobby.parentArea', () => void exit(options.onParent)),
     );
-    page.append(head, cards, toolbar);
+    page.append(head, cards);
+    if (session.group?.shelf) page.append(coop(session, options.saveStore, profile.profileId, audio));
+    page.append(toolbar);
     mount(page);
   }
 
@@ -211,7 +215,8 @@ export async function adventureMap(options: MapOptions) {
     if (invitation.children.length) page.append(invitation);
     page.append(view);
     if (progress.active) {
-      scene.inert = true;
+      // Free building never touches the saved maths question.
+      scene.inert = world.id !== 'robot-factory';
     } else {
       const choices = h('div', 'journey-missions');
       for (const mission of world.missions) {
@@ -236,6 +241,10 @@ export async function adventureMap(options: MapOptions) {
       page.append(choices);
     }
     mount(page, world);
+    if (world.id === 'robot-factory') {
+      const reduced = prefs.reducedMotion || prefs.lowStressMode || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      dispose = workshop(scene, session, reduced, progress.completed, audio);
+    }
   }
 
   const destination = adventures.find(w => w.id === options.initialWorld);

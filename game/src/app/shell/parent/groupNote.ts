@@ -75,6 +75,16 @@ export async function groupNote(
     host.append(h('p', undefined, t('parent.register.empty')));
     return host;
   }
+  if (group.individualPlans) {
+    host.append(h('h3', undefined, t('parent.register.report')), h('p', undefined, t('factory.personal')));
+    for (const keeper of members) {
+      const open = h('button', 'la-keeper-note', keeper.displayName);
+      open.type = 'button';
+      open.onclick = () => openKeeper(keeper.profileId);
+      host.append(open);
+    }
+    return host;
+  }
   const report = h('article', 'la-group-note la-stack');
   report.append(
     h('h3', undefined, t('parent.register.report')),

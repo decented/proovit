@@ -10,6 +10,7 @@ const ownColumns: readonly ChoreId[] = ['headcount'];
 interface CareBoardDeps {
   audio: AudioPromptService;
   firstMorning?: boolean;
+  helper?: {colour:string; kind:string};
   hutch?: { ready: boolean; open(): void };
   packing?: { key: StringKey; open(): void }[];
   sweep?: { done: boolean; open(): void };
@@ -108,6 +109,7 @@ export function createCareBoard(deps: CareBoardDeps) {
     },
   });
   body.append(invite);
+  if (deps.helper) body.append(iconLabel({key:'factory.farm', slots:deps.helper, audio:deps.audio, tag:'p'}));
   if (deps.sweep) body.append(deps.sweep.done
     ? iconLabel({ key: 'sweep.done', audio: deps.audio, tag: 'p' })
     : button({ key: 'session.optional.tidy', kind: 'primary', audio: deps.audio, onPress: deps.sweep.open }));

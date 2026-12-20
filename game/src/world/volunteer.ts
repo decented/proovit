@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { factoryRobot, discard } from './factoryRobot'
+import type { Design } from '@core/session/factory'
 import { barnPath, FEET_Y, type FarmPlan, type Pt } from './layout'
 import { buildVisitor } from './models/characters'
 import { cyl, grp, sphere } from './models/parts'
@@ -57,7 +59,14 @@ export class FarmVolunteer {
     scene.add(this.root)
   }
 
-  setActive(active: boolean): void {
+  private carrier?: THREE.Group
+  setActive(active: boolean, design?: Design): void {
+    if (design && !this.carrier) {
+      this.carrier = factoryRobot(design)
+      for (const part of this.rig.root.children) part.visible = false
+      this.rig.root.add(this.carrier)
+      this.handle.visible = false
+    }
     if (active === this.enabled) return
     this.enabled = active
     if (!active || !this.route) {
@@ -122,8 +131,13 @@ export class FarmVolunteer {
 
   private pose(dt: number, still: boolean, speed: number, tilt: number) {
     const { root, motion, foreR, hand } = this.rig
-    motion.update(dt, speed ? 'walk' : 'idle', still, speed)
-    foreR.localToWorld(this.handle.position.fromArray(hand))
+    if (this.carrier) {
+      this.handle.position.copy(root.position)
+      this.handle.position.y += .65
+    } else {
+      motion.update(dt, speed ? 'walk' : 'idle', still, speed)
+      foreR.localToWorld(this.handle.position.fromArray(hand))
+    }
     this.handle.rotation.set(tilt * .99, root.rotation.y, 0, 'YXZ')
     if (!still && tilt > .7) this.handle.localToWorld(this.lip.set(0, .145, .46))
     this.drops.forEach((drop, i) => {
@@ -139,6 +153,7 @@ export class FarmVolunteer {
 
   dispose(): void {
     this.finish()
+    if (this.carrier) discard(this.carrier)
     releaseSculpts(this.root, this.scene)
   }
 }

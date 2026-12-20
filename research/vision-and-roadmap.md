@@ -286,6 +286,8 @@ behind that friction is needed to learn any maths.
 
 ## 6. The roadmap
 
+**Next build, 20 December 2026.** Follow the [connected worlds build strategy](connected-worlds-build-strategy.md) for the sequence after the original six worlds. Start with automated release checks and a standalone Robot Factory workshop. Then connect designs to Little Acres, support voluntary local collaboration and extend Railway Island. Family and classroom feedback can change priorities whenever it arrives. Development continues independently.
+
 The [Little Acres delivery plan](animal-care-game/farm-park-game-design.md#delivery-roadmap) covers the home edition. The three tracks below share the same learning and accessibility requirements. Real-world observation can inform improvements at any time.
 
 ### Track A — the product
@@ -409,6 +411,10 @@ throughout. [Visual style guide](../game/docs/style-guide.md)
 | Distribution | [Static site and offline launcher](../game/docs/offline-start.txt) checked in real browsers on localhost. The launcher works without installing game dependencies. | No public release or physical USB, Chromebook or Android test is claimed. |
 
 Future work still calls for optional verified-adult sign-in through an open decentralised identity library, encrypted progress sync and a signed-in parent view of time, progress, balances and spending across devices. The [adult gate](../game/src/app/shell/ports.ts) currently accepts a device PIN for local features. Before connecting a service, agree the trusted issuer, adult-to-device binding, recovery, revocation and conflict rules. Verify the chosen library and measure the effect on offline installation. [Teacher custody decisions](teacher-custodied-profiles.md) describe what a school can already do locally. Keep account-free play available through every failure.
+
+### Local communities before remote collaboration
+
+The [local community strategy](local-community-strategy.md) takes the co-op from a shared computer to disconnected classroom activities and then an optional school or home-education network. Test a local project hub before considering roaming records. Keep central support, hosting and adult identity separate decisions.
 
 ### Track C — every age
 

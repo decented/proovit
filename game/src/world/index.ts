@@ -46,6 +46,8 @@ import { FarmRadio } from './radio'
 import { disposeMaterials, mat, P } from './palette'
 import { disposePartGeometries } from './models/parts'
 import { disposeSculpts, fitDetailToDistance, setSculptDetail } from './sculpt'
+import { factoryRobot, discard } from './factoryRobot'
+import type { Design } from '@core/session/factory'
 import { FarmVolunteer } from './volunteer'
 import { Sweepers } from './sweepers'
 import { PathSweep, type ScrapId } from './pathSweep'
@@ -81,7 +83,7 @@ export interface WorldExtras {
   /** Pause play and frame the farm for the layout HUD. */
   beginFarmEdit(): FarmEditView
   setPathLitter(litter: readonly ScrapId[], sites?: GameDayState['pathSites'], held?: ScrapId): void
-  setHelpers(programs: readonly string[], water: boolean): void
+  setHelpers(programs: readonly string[], water: boolean, design?: Design): void
   hasGuest(id: string): boolean
   guestReply(id: string, accepted?: ScrapId): void
   openPathSweep(): SweepView | null
@@ -219,6 +221,8 @@ class World implements WorldApi {
   private brood: ChickBrood | null = null
   private nameTags: NameTags | null = null
   private visitors: VisitorsSystem | null = null
+  private guestRobot?: THREE.Group
+  private helperRefs?: Map<string, THREE.Group>
   private volunteer?: FarmVolunteer
   private readonly sweepers = new Sweepers()
   private programmed: readonly PlacedItem[] = []
@@ -423,6 +427,9 @@ class World implements WorldApi {
     this.animals?.dispose()
     this.brood?.dispose()
     this.brood = null
+    if (this.guestRobot) discard(this.guestRobot)
+    this.guestRobot = undefined
+    this.helperRefs = undefined
     this.volunteer?.dispose()
     this.volunteer = undefined
     this.sweepers.reset()
@@ -488,7 +495,7 @@ class World implements WorldApi {
     // swing for the keeper alone.
     if (!this.sweeping && !this.farmEdit && this.phase === 'gatesOpen' && this.gateOpen) {
       if (this.volunteer?.update(dt, this.reducedMotion)) this.events.onVolunteerWater?.()
-      this.sweepers.update(dt, this.programmed, this.farm.placedRefs, this.obstacles,
+      this.sweepers.update(dt, this.programmed, this.helperRefs ?? this.farm.placedRefs, this.obstacles,
         this.reducedMotion, id => this.events.onRobotSweep?.(id))
     }
     const gateUsers = this.visitors.gateUsers()
@@ -937,6 +944,7 @@ class World implements WorldApi {
       () => this.core?.requestStillFrame(),
       () => {
         this.farmEdit = null
+        if (this.guestRobot) this.guestRobot.visible = !!this.helperRefs
         this.guideEditStart = null
         // Undo may have made the original standing place clear again.
         if (start) this.restoreKeeper(start)
@@ -945,6 +953,7 @@ class World implements WorldApi {
       },
     )
     this.farmEdit = view
+    if (this.guestRobot) this.guestRobot.visible = false
     if (this.farm) view.attach(this.farm, this.plan)
     if (this.tapMarker) this.tapMarker.visible = false
     this.keeper?.setJoystickVector(null)
@@ -1030,9 +1039,33 @@ class World implements WorldApi {
     }
   }
 
-  setHelpers(programs: readonly string[], water: boolean): void {
+  setHelpers(programs: readonly string[], water: boolean, design?: Design): void {
     this.programmed = this.placedItems.filter(it => it.itemId === 'dec-sweeper' && programs.includes(it.instanceId))
-    this.volunteer?.setActive(water)
+    // Borrowed machines never enter the shop inventory or the editable layout.
+    this.volunteer?.setActive(water, design?.tank ? design : undefined)
+    this.helperRefs = undefined
+    if (this.guestRobot && (!design || design.tank)) {
+      discard(this.guestRobot)
+      this.guestRobot = undefined
+    }
+    if (design && !design.tank && this.farm) {
+      const id = 'factory-guest'
+      const spot = this.findFreeSpot('dec-sweeper', 0, id)
+      if (!spot) {
+        if (this.guestRobot) this.guestRobot.visible = false
+        return
+      }
+      if (!this.guestRobot) {
+        this.guestRobot = factoryRobot(design)
+        this.guestRobot.name = id
+        this.farm.scene.add(this.guestRobot)
+      }
+      this.guestRobot.visible = !this.farmEdit
+      this.guestRobot.position.set(spot.x, 0, spot.z)
+      this.programmed = [...this.programmed, { ...spot, instanceId:id, itemId:'dec-sweeper', rot:0 }]
+      this.helperRefs = new Map(this.farm.placedRefs)
+      this.helperRefs.set(id, this.guestRobot)
+    }
   }
 
   hasGuest(id: string): boolean { return this.visitors?.hasGuest(id) ?? false }

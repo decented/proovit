@@ -2,6 +2,8 @@
 
 **Local implementation, 18 December 2026.** A teacher or co-op organiser can run a session without issuing child credentials. The browser stores the register and the learning history for each alias. One local adult PIN opens the controls on that browser. Anyone with the PIN can see all keepers there. Aliases on the start screen are selectable by anyone using the game.
 
+For the proposed next steps beyond one browser, see [known groups on local devices and networks](local-community-strategy.md). The proposed hub shares a project only.
+
 ## Start a group
 
 1. On a new device, choose **Set up a group**. On a device with keepers, open **Grown-ups → Sections → Groups**. Set or enter the local PIN.
@@ -11,6 +13,10 @@
 5. Moving a keeper between groups requires an explicit choice. A new group’s window starts at the later of its start and the keeper’s joining time. Leaving or removing a group preserves individual work. Deleting a keeper is a separate operation.
 
 [Classroom guide](../site/schools/index.html) · [Register and migration](../game/src/core/scheduler/groupFocus.ts) · [Atomic changes](../game/src/app/persistence/practiceRegister.ts) · [Group note](../game/src/app/shell/parent/groupNote.ts)
+
+## Optional co-op in the local development build
+
+In the group editor, open the co-op and choose whether each keeper should follow an individual maths plan. A new group that opens the co-op defaults to individual plans. The shelf appears below the world map. Fixed seed varieties, spare kits and machine designs can be copied by any group member. No names, chat or learning records travel with them. Anyone able to select a keeper can use that keeper’s shelf. Disabling sharing clears the shelf while leaving accepted copies in individual saves. A keeper backup excludes the group shelf.
 
 ## What can move
 

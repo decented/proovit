@@ -1,4 +1,4 @@
-/** Refresh the website's six illustrations from the same authored,
+/** Refresh the website's illustrations from the same authored,
  * motionless views shown in the game. No browser or saved profile needed. */
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

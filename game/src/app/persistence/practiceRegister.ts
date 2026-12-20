@@ -84,3 +84,28 @@ export function removeKeeperSettings(tx: IDBTransaction, id: string): void {
     meta.put({key, value: {...current, revision: current.revision + 1, groups}});
   };
 }
+
+/** An anonymous set of reusable copies. Concurrent offers of one design
+ * converge. A stale picker cannot publish into a different group. */
+export async function shareCopy(store: Pick<IdbSaveStore,'database'|'isReadOnly'>,
+  keeper: string, groupId: string, gift: import('@core/scheduler/groupFocus').Gift) {
+  if (store.isReadOnly) throw new Error('Read-only session');
+  const tx = store.database.transaction(STORES.meta, 'readwrite');
+  const done = transactionDone(tx);
+  const meta = tx.objectStore(STORES.meta);
+  const entry = await requestToPromise(meta.get(key));
+  const register = decode(entry?.value);
+  const group = register?.groups.find(g => g.id === groupId && g.keeperIds.includes(keeper));
+  if (!register || !group?.shelf) {
+    await done;
+    throw new Error('Sharing unavailable');
+  }
+  if (!group.shelf.some(item => JSON.stringify(item) === JSON.stringify(gift))) {
+    group.shelf.push(gift);
+    register.revision++;
+    if (!validRegister(register)) throw new Error('Invalid design');
+    meta.put({key, value: register});
+  }
+  await done;
+  return group.shelf;
+}

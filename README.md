@@ -1,10 +1,12 @@
 # Proovit
 
-Proovit is an open-source maths platform by decented. A child chooses any of six worlds, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
+Proovit is an open-source maths platform by decented. A child chooses any of seven worlds, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
 
 [Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. Open **Today’s jobs → Market garden** to grow a mixed bed, follow the bees and pack baskets from the harvest. After a delivery, plan a [village lunch](site/guide/index.html#village-lunch) together. [Five illustrated worlds](game/src/worlds/) offer 22 shorter projects. Wire a solar array in Starbase, care for a hatchling in Dragon Academy, deliver freight on Railway Island, measure a fossil in Dinosaur Expedition or prepare a party in Monster Hotel.
 
-![The six destinations on the keeper’s map](site/assets/shots/world-map.webp)
+[Robot Factory](game/src/worlds/robot-factory/) adds three adaptive parts jobs, a programmable sweeper and a water carrier. The optional group co-op shares designs, spare parts and seeds in one browser. [Getting started](game/README.md#robot-factory).
+
+![The original six destinations on the keeper’s map](site/assets/shots/world-map.webp)
 
 **Everyday maths** gives adults a separate place to practise bills, discounts, recipes, unit rates, paid hours and payslips. The fictional examples share one local history in this browser. They never add to a keeper’s records.
 
@@ -27,6 +29,8 @@ Open the address Vite prints and select **Choose a world** or **Everyday maths**
 - Saves belong to the browser profile and address. Before changing either, use **Grown-ups → Back up or restore a keeper**. Keep the encrypted file and its recovery code separately. A restored keeper is a separate copy. There is no automatic sync.
 
 ## Where to read more
+
+- The [connected worlds build strategy](research/connected-worlds-build-strategy.md) covers Robot Factory, optional cooperation and release checks.
 
 - [`site/`](site/) is the public website: a user guide, pages for parents,
   home educators and schools, and the safety and privacy page. It is plain

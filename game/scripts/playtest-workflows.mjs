@@ -16,14 +16,14 @@ export async function directions(browser, origin, read) {
     const routes = await page.locator('a.place').evaluateAll(links => links.map(a => ({
       label: a.getAttribute('aria-label'), url: a.href,
     })));
-    assert.equal(new Set(routes.map(r => r.url)).size, 6);
+    assert.equal(new Set(routes.map(r => r.url)).size, 7);
     assert.ok(routes.every(r => r.url.startsWith(origin + '?world=')));
     assert.ok(await page.locator('a[href$="?practice=everyday"]').count());
     return routes;
   };
   try {
     const routes = dev
-      ? ['little-acres','starbase','dragon-academy','railway-island','dinosaur-expedition','monster-hotel'].map(id => ({
+      ? ['little-acres','starbase','dragon-academy','railway-island','dinosaur-expedition','monster-hotel','robot-factory'].map(id => ({
           label: 'Visit ' + id.replace(/(^|-)([a-z])/g, (_, dash, first) => (dash ? ' ' : '') + first.toUpperCase()),
           url: origin + '?world=' + id,
         }))
@@ -65,7 +65,7 @@ export async function directions(browser, origin, read) {
     assert.equal(await page.locator('h1').innerText(), 'Proovit');
     assert.equal((await read(page, 'evidence')).length, 0);
     assert.deepEqual(errors, []);
-    console.log('Six destinations, matching welcome art, direct and map entry, unknown link fallback and a single keeper');
+    console.log('Seven destinations, matching welcome art, direct and map entry, unknown link fallback and a single keeper');
   } finally { await context.close(); }
 }
 

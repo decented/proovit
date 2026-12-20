@@ -1,15 +1,21 @@
+import { validDesign, type Design } from '../session/factory';
 import { isPracticeSet, type PracticeSet } from './tablePractice';
 
 export type GroupFocus = 'ten' | 'groups' | PracticeSet;
 
 /** Also the shape saved by the original single-group setup. */
 export interface PracticeGroup {
+  individualPlans?: boolean;
   keeperIds: string[];
   focus: GroupFocus;
   until: number;
 }
 
+export const spareParts = ['wheelKit','tankKit','stripeKit'] as const;
+export type Gift = 'beans' | 'flowers' | typeof spareParts[number] | Design;
 export interface NamedPracticeGroup extends PracticeGroup {
+  /** Only anonymous, reusable varieties and blueprints. Absent when sharing is off. */
+  shelf?: Gift[];
   id: string;
   name: string;
   startedAt: number;
@@ -24,7 +30,7 @@ export interface PracticeRegister {
 }
 
 export function activeFocus(group: PracticeGroup | null, id: string, now: number): GroupFocus | null {
-  return group && group.until > now && group.keeperIds.includes(id) ? group.focus : null;
+  return group && !group.individualPlans && group.until > now && group.keeperIds.includes(id) ? group.focus : null;
 }
 
 export const registerNameLimit = 40;
@@ -36,7 +42,7 @@ function validDate(value: unknown): value is number {
 
 function validGroup(value: unknown): value is PracticeGroup {
   const entry = value as Partial<PracticeGroup> | null;
-  return !!entry && Array.isArray(entry.keeperIds)
+  return !!entry && (entry.individualPlans === undefined || typeof entry.individualPlans === "boolean") && Array.isArray(entry.keeperIds)
     && entry.keeperIds.every(id => typeof id === 'string' && id.length > 0)
     && new Set(entry.keeperIds).size === entry.keeperIds.length
     && (entry.focus === 'groups' || entry.focus === 'ten' || isPracticeSet(entry.focus))
@@ -54,6 +60,8 @@ export function validRegister(value: unknown): value is PracticeRegister {
     if (!validGroup(group) || typeof group.id !== 'string' || !group.id
       || typeof group.name !== 'string' || !group.name.trim() || group.name.length > registerNameLimit
       || !validDate(group.startedAt) || group.startedAt >= group.until) return false;
+    if (group.shelf !== undefined && (!Array.isArray(group.shelf) || group.shelf.length > 21 ||
+      !group.shelf.every(g => g === 'beans' || g === 'flowers' || spareParts.some(item => item === g) || (typeof g === 'object' && validDesign(g) && Object.keys(g).length === 3)))) return false;
     const name = registerNameKey(group.name);
     if (ids.has(group.id) || names.has(name)) return false;
     ids.add(group.id);

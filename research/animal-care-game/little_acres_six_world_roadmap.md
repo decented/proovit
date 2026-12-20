@@ -1,5 +1,7 @@
 # Little Acres: Six-World Product Roadmap
 
+The [connected worlds build strategy](../connected-worlds-build-strategy.md) picks up after these six implementations. It covers Robot Factory and optional design sharing while keeping each adventure independent.
+
 ## Product vision
 
 Little Acres begins as a 3D farm-based mathematics game, but the long-term product is a shared learning platform expressed through six distinct game worlds.

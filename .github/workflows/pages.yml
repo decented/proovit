@@ -2,17 +2,16 @@
 name: Publish site
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,12 +28,20 @@ jobs:
           cache: npm
           cache-dependency-path: game/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --maxWorkers=4 --testTimeout=20000
       - run: npm run build:site
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: game/dist-site
 
   deploy:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

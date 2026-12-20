@@ -5,7 +5,7 @@ import type { AccessibilityPreferences, StringKey } from '@core/types';
  * the question, answer entry, hints, evidence, persistence and navigation. */
 export type Relation = 'missing-part' | 'equal-groups' | 'equal-sharing' | 'grouping' |
   'count' | 'addition' | 'subtraction';
-export type WorldId = 'starbase' | 'dragon-academy' | 'railway-island' | 'dinosaur-expedition' | 'monster-hotel';
+export type WorldId = 'starbase' | 'dragon-academy' | 'railway-island' | 'dinosaur-expedition' | 'monster-hotel' | 'robot-factory';
 
 export interface Mission {
   /** Different stories that reuse an action share this id. */

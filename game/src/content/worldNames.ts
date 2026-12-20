@@ -9,6 +9,7 @@ const labels: Record<string, string> = {
   'railway-island': 'railway.name',
   'dinosaur-expedition': 'dino.name',
   'monster-hotel': 'hotel.name',
+  'robot-factory': 'factory.name',
 };
 
 export function placeNameKey(id: string) {

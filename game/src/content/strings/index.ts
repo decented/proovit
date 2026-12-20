@@ -1,3 +1,4 @@
+import { factory } from './en-GB/factory';
 /**
  * String catalogue — every player-facing string lives here as a keyed entry.
  * No literals in components (style guide §3.9). Keys: `area.moment.slug`.
@@ -69,6 +70,7 @@ export const catalogue: StringCatalogue = {
   ...look,
   ...chores,
   ...robotProgram,
+  ...factory,
   ...minigames,
   ...feedbackStrings,
   ...economy,
@@ -120,6 +122,7 @@ function entryFor(key: string, slots?: Record<string, string | number>): StringC
  * never touched.
  */
 const COUNT_NOUNS = [
+  'bolt', 'cog', 'part',
   'fossil', 'bone', 'track', 'print', 'slab', 'cast', 'dinosaur', 'spike', 'mark', 'tile', 'display', 'case', 'peg', 'step',
   'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train',
   'guest', 'pancake', 'towel', 'balloon', 'room', 'table',

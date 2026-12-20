@@ -36,7 +36,7 @@ const board = page.locator('.journey-stage > :first-child');
 const button = name => page.getByRole('button', { name, exact: true });
 const card = id => page.locator(`[data-destination="${id}"]`);
 const mission = id => page.locator(`[data-mission="${id}"]`);
-const commit = board.locator('.sb-commit, .da-commit, .ri-go, .dx-commit, .mh-main');
+const commit = board.locator('.sb-commit, .da-commit, .ri-go, .dx-commit, .mh-main, .rf-commit');
 // Sending a key directly to a locator can focus an unreachable button.
 // Traverse the real tab order, including after a board repaints its tools.
 async function pressKey(target, key) {
@@ -84,6 +84,13 @@ async function arrange(world, { missionId: id, relation, variables: v }) {
   const loose = v.taken ?? v.missing ?? v.b ?? v.total;
   const sharing = relation === 'equal-sharing', grouping = relation === 'grouping', product = relation === 'equal-groups';
   switch (world) {
+    case 'robot-factory':
+      if (sharing) return repeat(v.perGroup, () => act(button('One in every tray')));
+      if (grouping) return repeat(v.groups, async () => {
+        await act(button('Fill the tray')); await act(button('Pack this tray'));
+      });
+      if (product) return repeat(v.groups, () => act(board.locator('button:enabled').filter({hasText:/^Tray /}).first()));
+      return repeat(loose, () => act(button(relation === 'subtraction' ? 'Take one' : 'Add one')));
     case 'starbase':
       if (sharing) return repeat(v.perGroup, () => act(button('One each')));
       if (grouping) return repeat(v.groups, async () => {
@@ -241,7 +248,7 @@ try {
     await activate(button('Worlds'));
     console.log(world, projects.join(', '));
   }
-  assert.equal(count, 22);
+  assert.equal(count, 25);
   const before = await saved();
   await page.reload();
   await activate(button('Choose a world'));

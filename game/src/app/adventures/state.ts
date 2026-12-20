@@ -1,3 +1,4 @@
+import type { Workshop } from '@core/session/factory';
 import type { PlayDays } from './visits';
 import type { ActivityResult, HintEvent, ProbeSource, ProfileId, TaskIntent } from '@core/types';
 import type { AdventureProgress, Relation, WorldId } from '../../worlds/contract';
@@ -33,6 +34,7 @@ export interface Region extends AdventureProgress {
 }
 
 export interface JourneyLog {
+  workshop?: Workshop;
   schemaVersion: 1;
   profileId: ProfileId;
   worlds: Partial<Record<WorldId, Region>>;

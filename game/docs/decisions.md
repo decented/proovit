@@ -2626,3 +2626,27 @@ The [draft](../src/ui/overlays/farmEdits.ts) stays out of autosaves. **Done** an
 19 December 2026. The last delivery to each place is a picture. The [lunch](../src/core/session/lunch.ts) uses just the delivery from this harvest, including both shares when the keeper split it. The keeper's own seeds were taken out before delivery. Set the cottage seeds aside from the neighbour's share before working out what can go on the table. The baker supplies bread and the village garden covers shortfalls so every family can choose any table size.
 
 Save the number of beans placed on each roll and whether the table is open or served. Derive the totals from the receipts on every visit. This keeps an old save readable and lets a child change their mind before serving. After serving, reopening shows the same lunch. A new bed clears the plan. Only the original market order produces a maths record. Neither sharing nor taking part in lunch changes the wallet or a keeper's progress.
+
+## N-106. Start Robot Factory with an independent workshop
+
+20 December 2026. The [connected worlds build strategy](../../research/connected-worlds-build-strategy.md) proposes a new playable destination in the same offline installation. A child can build and use a machine without a farm. Start with a sweeper because the farm already has one and can demonstrate the result on its own paths.
+
+Copy a design by choice. Keep the original available and preserve each keeper's own progress, wallet and learning evidence. Offer equivalent local designs so that no child has to wait for another player. Start with one keeper and introduce optional local sharing between profiles later. Build and verify each step with automated journeys. Voluntary feedback can inform priorities at any point.
+
+## N-107. Carry learning with the keeper and share only chosen items
+
+20 December 2026. Use the selected local profile for every world's maths plan from the first workshop visit. A new machine may need a tutorial even when the child already knows the maths. Keep world projects independent and never pool sibling or class evidence. The [build strategy](../../research/connected-worlds-build-strategy.md) specifies alternating profiles, two-way learning checks and a voluntary co-op.
+
+The farm used to announce a neighbour's delivery whenever feed ran short. That made routine care sound like a new gift every time. Refill feed silently and keep the no-hunger guarantee. Future co-op receipts should appear once per genuine arrival.
+
+## N-108. Share a local project before connecting learner records
+
+20 December 2026. Keep play on a single computer first. The proposed [community hub](../../research/local-community-strategy.md) lets adults bring known teams together on a local network without collecting their maths histories. Reuse the offline classroom project. Compare existing school hardware with portable hosts and publish measured capacity. A school can choose a named support provider while retaining on-site control. No network service or change to the loopback launcher accompanies this decision.
+
+## N-109. Keep a workshop draft, a tested design and one farm helper per keeper
+
+20 December 2026. Robot Factory runs in the same installation. The [workshop](../src/app/adventures/workshop.ts) saves the machine, route, water delivered, last tested design and selected farm helper with the keeper's journeys. A new edit leaves the tested copy and any farm helper alone. An older save opens with an empty bench. The farm uses its own paths, obstacles and water round. It never buys, sells or moves shop stock in exchange for the helper.
+
+The parts bench reuses the adventure scheduler and evidence path. Each keeper's fixed practice, due work, attempts, hints and prior activities follow the same profile ID. Free building and gift copies never call the maths scoring path. A group can turn off common practice and keep individual scheduling.
+
+The adult opts into one shelf per local group. Its complete vocabulary is two seed varieties, three kits and sixteen finished designs. A member can copy any of them again. Adding an existing option is a no-op. This removes the need for stock reservations, authorship records and arrival notifications. Turning sharing off clears the shelf. A keeper keeps the copy they already took. There is no network lookup, message or new sign-in.

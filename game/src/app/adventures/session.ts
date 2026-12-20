@@ -1,3 +1,4 @@
+import { workshopState, type Workshop } from '@core/session/factory';
 import { atoms, clusterOrder, probeAnchorAtomIds, tableSteps } from '@content/atoms';
 import { misconceptionRules } from '@content/misconceptions';
 import { createCurriculumGraph } from '@core/curriculum/graph';
@@ -239,7 +240,7 @@ export async function createJourneySession({
     const write = tail.then(() => saveStore.saveJourneys(snapshot));
     tail = write.catch(() => {
       // Back out a failed preference change without erasing newer work.
-      if (log === snapshot && log.favourite !== previous.favourite) log = previous;
+      if (log === snapshot && (log.favourite !== previous.favourite || log.workshop !== previous.workshop)) log = previous;
     });
     return write;
   }
@@ -318,7 +319,11 @@ export async function createJourneySession({
       committing = false;
     }
   }
-  return { favourite, cover: () => log.favourite, recent: (): readonly EvidenceRecord[] => history, region, visible, create, resume, invitation, draft, dismiss, clear, finish, farm, flush: () => tail };
+  function saveWorkshop(workshop: Workshop) {
+    if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
+    return queueSave({ ...log, workshop });
+  }
+  return { group, saveWorkshop, workshop: () => workshopState(log.workshop), favourite, cover: () => log.favourite, recent: (): readonly EvidenceRecord[] => history, region, visible, create, resume, invitation, draft, dismiss, clear, finish, farm, flush: () => tail };
 }
 
 export type JourneySession = Awaited<ReturnType<typeof createJourneySession>>;

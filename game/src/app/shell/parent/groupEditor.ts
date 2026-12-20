@@ -99,6 +99,16 @@ export function groupEditor({register, profiles, group, now, cancel, save}: Edit
   select.value = String(group?.focus ?? 'ten');
   focusLabel.append(select);
   fields.append(aliasesLabel, focusLabel, h('p', 'la-quiet-line', t('parent.register.week')));
+  const sharing = checkedLabel(t('factory.group'), !!group?.shelf);
+  const individual = checkedLabel(t('factory.personal'), !!group?.individualPlans);
+  fields.append(sharing.label, individual.label);
+  const updateFocus = () => { select.disabled = individual.check.checked; };
+  individual.check.onchange = updateFocus;
+  sharing.check.onchange = () => {
+    if (!group && sharing.check.checked) individual.check.checked = true;
+    updateFocus();
+  };
+  updateFocus();
   const renew = checkedLabel(t('parent.register.renew'), !!group && group.until <= now());
   if (group) {
     fields.append(renew.label);
@@ -193,11 +203,13 @@ export function groupEditor({register, profiles, group, now, cancel, save}: Edit
     }
 
     const focus = choices[select.selectedIndex]![0];
-    const restart = !group || renew.check.checked || group.focus !== focus;
+    const restart = !group || !!group.individualPlans !== individual.check.checked || renew.check.checked || group.focus !== focus;
     const end = new Date(time);
     end.setDate(end.getDate() + 7);
     const replacement: NamedPracticeGroup = {
       id: group?.id ?? newId(), name: title, focus, keeperIds,
+      ...(individual.check.checked ? {individualPlans: true} : {}),
+      ...(sharing.check.checked ? {shelf: group?.shelf ?? []} : {}),
       startedAt: restart ? time : group.startedAt, until: restart ? end.getTime() : group.until,
     };
     if (!restart) {

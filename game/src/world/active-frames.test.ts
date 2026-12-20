@@ -374,3 +374,30 @@ it('continues an interrupted tour towards the moved gate and still lets the chil
     world.destroy()
   }
 })
+
+it('parks just one borrowed sweeper on clear grass without adding a shop item',()=>{
+  const world=createWorld()
+  world.setFarmPlan(planFarm(['goat','chicken'],{},starterLayout()))
+  world.mount(document.createElement('div'))
+  try {
+    const bot={paint:1,stripe:true,tank:false}
+    world.setHelpers([],false,bot)
+    tick(30)
+    const parked=lastScene.getObjectByName('factory-guest')!
+    expect(parked).toBeDefined()
+    world.setPlacedItems([])
+    world.setHelpers([],false,bot)
+    tick(30)
+    expect(lastScene.getObjectByName('factory-guest')).toBe(parked)
+    expect(lastScene.children.filter(m=>m.name==='factory-guest')).toHaveLength(1)
+    const {x}=parked.position
+    const sweep=vi.fn()
+    world.events.onRobotSweep=sweep
+    world.setDayPhase('gatesOpen')
+    world.setGateOpen(true)
+    world.setPathLitter(['cup'],{cup:{visitorId:'v5',x:landmarks.green.x,z:landmarks.green.z}})
+    for(let frame=0;frame<600;frame++)tick(40)
+    expect(sweep).toHaveBeenCalledExactlyOnceWith('cup')
+    expect(parked.position.x).toBeCloseTo(x)
+  } finally { world.destroy() }
+})

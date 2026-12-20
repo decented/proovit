@@ -7,7 +7,7 @@ import { EVERYDAY_ID, emptyLog } from '@app/everyday/state';
 import { newWorldSave } from '@app/game';
 import { getMeta, putMeta, tablePracticeKey } from '@app/persistence/db';
 import { IdbEvidenceStore } from '@app/persistence/evidenceStore';
-import { playtimeKey, readPracticeGroup, readPracticeRegister, writePracticeRegister } from '@app/persistence/practiceRegister';
+import { shareCopy, playtimeKey, readPracticeGroup, readPracticeRegister, writePracticeRegister } from '@app/persistence/practiceRegister';
 import { IdbSaveStore } from '@app/persistence/saveStore';
 import { createKeeperProfile } from '@app/shell/defaults';
 import { groupExample } from '@app/shell/parent/groupNote';
@@ -248,4 +248,22 @@ describe('local teaching register', () => {
     expect(lintCatalogue(practiceGroups)).toEqual([]);
     for (const key of Object.keys(practiceGroups)) expect(t(key)).not.toContain('⟦');
   });
+});
+
+it('shares anonymous copies only within an opted-in group, independently of its maths focus',async()=>{
+  const store=await open();
+  const keepers=[keeper('Wren'),keeper('Robin'),keeper('Rook')];
+  const [a,b,c]=keepers.map(k=>k.profileId) as [string,string,string];
+  const oak={...group('Oak',9,keepers.slice(0,2)),individualPlans:true,shelf:[]};
+  await writePracticeRegister(store,assignGroup(empty(),oak),keepers.slice(0,2));
+  expect(activeFocus(await readPracticeGroup(store.database,a),a,now)).toBeNull();
+  await Promise.all([shareCopy(store,a,'oak','beans'),shareCopy(store,b,'oak','beans')]);
+  const d={tank:true,paint:3,stripe:false};
+  await shareCopy(store,a,'oak',d);
+  expect((await readPracticeGroup(store.database,b))?.shelf).toEqual(['beans',d]);
+  await expect(shareCopy(store,c,'oak','flowers')).rejects.toThrow();
+  const updated=await readPracticeRegister(store.database);
+  await writePracticeRegister(store,assignGroup(updated,group('Oak',9,keepers.slice(0,2))),[]);
+  await expect(shareCopy(store,b,'oak','flowers')).rejects.toThrow();
+  expect((await readPracticeGroup(store.database,a))?.shelf).toBeUndefined();
 });

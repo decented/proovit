@@ -1,16 +1,8 @@
 import type * as THREE from 'three'
-import type { Garden } from '@core/session/garden'
-import { lunchIngredients } from '@core/session/lunch'
+import { servedTable } from '@core/session/lunch'
+export { servedTable }
 import { box, colouredModel, cone, cyl, sphere } from './models/parts'
 import { P, shade } from './palette'
-
-/** Unserved plates belong in the planner. The jug on the grass only holds
- * flowers from this meal, after both homes have put their seed aside. */
-export function servedTable(garden?: Garden) {
-  if (!garden?.lunch?.served) return
-  const meal = lunchIngredients(garden)
-  if (meal) return { guests: garden.lunch.plates.length, flowers: meal.used.flowers }
-}
 
 const petals = [P.chickenComb, '#e27fb0', P.carrot]
 

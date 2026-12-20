@@ -1,7 +1,7 @@
 # Proovit website and family guides
 
 The public-facing site for the game in `game/`: landing page, complete user
-guide, audience pages (parents, home education, schools), the six playable
+guide, audience pages (parents, home education, schools), the seven playable
 worlds and Everyday maths, and safety & privacy. Static HTML with local styles, illustrations and fonts. A small script handles the mobile menu and the farm tour. All links work without JavaScript.
 
 ## Structure

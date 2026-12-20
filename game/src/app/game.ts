@@ -48,9 +48,10 @@ import { scaffoldProfileFor } from '@core/curriculum/stageEngine';
 import { createScheduler, type SpacedScheduler } from '@core/scheduler/scheduler';
 import { recallIntervalSeconds } from '@core/scheduler/stability';
 import { assessActivity } from './assess';
+import { workshopState } from '@core/session/factory';
 import { createGarden } from './garden';
 import { servedLunch } from './garden/lunch';
-import { servedTable } from '@world/villageLunch';
+import { servedTable } from '@core/session/lunch';
 import { createPicnic, picnicAction } from './picnic';
 import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
@@ -1020,6 +1021,9 @@ export async function startGame(root: HTMLElement): Promise<void> {
     // ---- state ----
     // Older farms keep every animal, name, coin and decoration; arrivals
     // count from today on the first load after the progression update.
+    const journeys = await saveStore.loadJourneys(profile.profileId);
+    const workshop = workshopState(journeys?.workshop);
+    const carrier = workshop.farm?.tank === true;
     let save = migrateArrivals(migrateInventory(
       (await saveStore.loadWorld(profile.profileId)) ??
         { ...newWorldSave(profile.profileId), playtimeAfterChores: (await getMeta<PlaytimeSetting>(saveStore.database, playtimeKey(profile.profileId))) ?? undefined },
@@ -1216,7 +1220,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     const practiceTable = await getMeta<PracticeSet>(saveStore.database, tablePracticeKey(profile.profileId));
     const practiceGroup = await readPracticeGroup(saveStore.database, profile.profileId);
-    const parkedJourneys = practiceGroup ? await saveStore.loadJourneys(profile.profileId) : null;
+    const parkedJourneys = practiceGroup ? journeys : null;
     const sessionId = `s-${profile.profileId.slice(0, 6)}-${clock.nowUtcMs().toString(36)}`;
 
     function sessionCtx(): SessionContext {
@@ -1294,7 +1298,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         save = { ...save, inventory: { ...save.inventory, placedItems } };
       }
       world.setHelpers(save.inventory.programmedSweepers ?? [],
-        day.phase === 'gatesOpen' && !!day.volunteerWater && !day.visitorWaterDone);
+        day.phase === 'gatesOpen' && !!day.volunteerWater && !day.visitorWaterDone, workshop.farm);
       world.setKeeperLook(profile.keeperLook);
       world.setKeeperOutfit(outfitFromInventory(save.inventory));
       if (!preview) {
@@ -2460,9 +2464,8 @@ export async function startGame(root: HTMLElement): Promise<void> {
       // no animal ever goes hungry for a maths error), and every completed
       // care chore nudges the animals' trust upward (bounded, persisted).
       if (choreId === 'feeding') {
-        const fed = applyFeedingCare(save, habitat, careDeps);
-        save = fed.save;
-        if (fed.toppedUp) deliverFeedbackKeys(['economy.consequence.topup'], {});
+        // Routine refills are silent. Reserve gift messages for actual exchanges.
+        save = applyFeedingCare(save, habitat, careDeps).save;
       } else if (choreId === 'water') {
         save = applyWateringCare(save, { habitat, animals: animalRegistry });
       } else if (choreId === 'mucking-out') {
@@ -2498,7 +2501,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function openGarden(onBack: () => void) {
       openOverlay(createGarden({
-        garden: save.garden, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
+        garden: save.garden, seed: workshop.seeds, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
         world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
         makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
         // Closing here (not via onBack, which would reopen the menu the garden came from)
@@ -2574,6 +2577,10 @@ export async function startGame(root: HTMLElement): Promise<void> {
     function openCareBoard(remind = false): void {
       const done = readyForVisitors(day);
       const api = createCareBoard({
+        helper: workshop.farm && {
+          colour: t('factory.paint' + workshop.farm.paint),
+          kind: t(carrier ? 'factory.water' : 'factory.sweep'),
+        },
         onGarden: () => openGarden(() => openCareBoard(remind)),
         picnic: picnicOffer(() => openCareBoard(remind)),
         packing: packingJobs(() => openCareBoard(remind)),
@@ -2656,12 +2663,12 @@ export async function startGame(root: HTMLElement): Promise<void> {
       if (unprogrammed) parts.body.append(uiButton({ key: 'helpers.program', audio,
         onPress: () => programSweeper(unprogrammed.instanceId) }));
       if (day.volunteerWater) {
-        parts.body.append(uiIconLabel({ key: day.visitorWaterDone ? 'helpers.thanks' : 'helpers.water', audio, tag: 'p' }));
-      } else if (!day.visitorWaterDone && save.reputationStars >= 3) {
-        parts.body.append(uiButton({ key: 'helpers.invite', audio, onPress: () => {
+        parts.body.append(uiIconLabel({ key: day.visitorWaterDone ? (carrier ? 'factory.thanks' : 'helpers.thanks') : (carrier ? 'factory.roundStart' : 'helpers.water'), audio, tag: 'p' }));
+      } else if (!day.visitorWaterDone && (carrier || save.reputationStars >= 3)) {
+        parts.body.append(uiButton({ key: carrier ? 'factory.invite' : 'helpers.invite', audio, onPress: () => {
           day = { ...day, volunteerWater: true };
           leave();
-          deliverFeedbackKeys(['helpers.water'], {});
+          deliverFeedbackKeys([carrier ? 'factory.roundStart' : 'helpers.water'], {});
           runGuarded('invite-volunteer', () => persistWorld());
         } }));
       }
@@ -2972,7 +2979,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         }
         day = { ...day, visitorWaterDone: true };
         if (!volunteer) day = recordOptionalTask(day);
-        hud?.setObjectiveHint(volunteer ? 'helpers.thanks' : 'gates.waterDone');
+        hud?.setObjectiveHint(volunteer ? (carrier ? 'factory.thanks' : 'helpers.thanks') : 'gates.waterDone');
       } else {
         return;
       }

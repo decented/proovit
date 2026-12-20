@@ -17,6 +17,7 @@ import './garden.css';
 
 interface GardenDeps extends FarmProjectDeps {
   garden?: Garden;
+  seed?: 'beans' | 'flowers';
   audio: AudioPromptService;
   clock: Clock;
   reducedMotion: boolean;
@@ -212,7 +213,14 @@ export function createGarden(deps: GardenDeps) {
       refresh();
       if (index >= 0) grid.querySelectorAll('button')[index]!.focus({ preventScroll: true });
     }
+    const seed = deps.seed;
+    const donated = action('factory.seed', () => {
+      const slot = g.bed.indexOf(null);
+      if (seed && slot >= 0 && !busy) change(plant(g, slot, seed));
+    });
+    if (seed) choices.append(donated);
     function refresh() {
+      donated.disabled = !g.bed.includes(null);
       grid.querySelectorAll('button').forEach((patch, i) => {
         patch.addEventListener('click', () => { if (!busy) change(plant(g, i, selected)); });
       });

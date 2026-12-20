@@ -102,12 +102,12 @@ describe('one harvest', () => {
 });
 type Outcome = (task: ValidatedTaskInstance, result: ActivityResult, next: Garden) => Promise<void>;
 let view: ReturnType<typeof createGarden> | undefined;
-function mount(garden?: Garden, onOutcome = vi.fn<Outcome>().mockResolvedValue(undefined)) {
+function mount(garden?: Garden, onOutcome = vi.fn<Outcome>().mockResolvedValue(undefined), seed?: 'beans'|'flowers') {
   const onSave = vi.fn(async (_next: Garden) => undefined);
   const audio = { speak: vi.fn(async () => undefined), speakText: vi.fn(async () => undefined),
     attachHoldToHear: vi.fn(), cancel: vi.fn() };
   const onBack = vi.fn();
-  view = createGarden({ ...deps, garden, clock, audio, reducedMotion: true, onSave, onOutcome, onBack });
+  view = createGarden({ ...deps, garden, seed, clock, audio, reducedMotion: true, onSave, onOutcome, onBack });
   document.body.append(view.el);
   return { onOutcome, onSave, onBack, audio };
 }
@@ -575,4 +575,15 @@ describe('village lunch', () => {
     }));
     expect(onOutcome).not.toHaveBeenCalled();
   });
+});
+
+it('puts co-op seed in the next open patch and supports undo without scoring', async () => {
+  const {onSave,onOutcome}=mount(undefined,undefined,'flowers');
+  button('Plant co-op seeds').click();
+  await vi.waitFor(()=>expect(onSave).toHaveBeenCalledTimes(1));
+  expect(onSave.mock.calls[0]![0].bed[0]).toBe('flowers');
+  button(t('garden.undo')).click();
+  await vi.waitFor(()=>expect(onSave).toHaveBeenCalledTimes(2));
+  expect(onSave.mock.calls[1]![0].bed[0]).toBeNull();
+  expect(onOutcome).not.toHaveBeenCalled();
 });

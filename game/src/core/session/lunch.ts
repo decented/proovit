@@ -85,3 +85,11 @@ export function lunchIngredients(g: Garden) {
   };
   return { delivered, seed, used, village, later };
 }
+
+/** Unserved plates belong in the planner. The jug on the grass only holds
+ * flowers from this meal, after both homes have put their seed aside. */
+export function servedTable(garden?: Garden) {
+  if (!garden?.lunch?.served) return
+  const meal = lunchIngredients(garden)
+  if (meal) return { guests: garden.lunch.plates.length, flowers: meal.used.flowers }
+}

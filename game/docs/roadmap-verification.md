@@ -267,3 +267,19 @@ The `--lunch` touch pass now checks, at 390 and 320 pixels, that the chip lies w
 - Start with [the Proovit moonshot](../../research/vision-and-roadmap.md#the-proovit-moonshot) and [the Little Acres design](../../research/animal-care-game/farm-park-game-design.md#a-companion-planted-market-garden). Keep companion planting, free essentials and equal standing for keeping, sharing or saving a harvest.
 - The [garden rules and save checks](../src/core/session/garden.ts) serve the [interactive garden](../src/app/garden/index.ts). Optional fields preserve earlier saves. The order is scored once. Planning, seed and delivery choices, the crop story, lunch and pretend change are voluntary and unscored.
 - From `game/`, build with `npm run build:release`. The [README](../README.md#run-it) lists focused browser runs. Pushing main triggers Pages. Verify the live play page’s build identifier and the guide.
+
+## Robot Factory and local co-op · 20 December 2026
+
+Local build `c2bd5a9a99a7` on branch `feature/local-robot-factory`. No push or deployment. The release build typechecked, checked 450 local links and images, and packaged three archives. All three matched SHA256SUMS. Run the scripts below from `game/` after `npm run build:release`.
+
+| Check | Result |
+| --- | --- |
+| `node scripts/playtest-factory.mjs` and `xvfb-run -a node scripts/playtest-factory.mjs --firefox` | Chrome and Firefox built a machine, corrected a blocked route, ran the sweeper and restored a half-finished water job offline. In simulated touch at 320 pixels, a second keeper used a shared design while retaining a separate unfinished workshop. Chrome also checked the receiving farm’s jobs board. |
+| `node scripts/playtest-boards.mjs --no-3d` | All 25 projects completed with keyboard-operated pieces. Checked evidence, reload and a separate repair. No farm or Three.js bundle loaded on the page. The installed service worker still caches graphics for later use. |
+| `node scripts/playtest-worlds.mjs --links-only --school-only --backup-only` | Seven direct routes, matching artwork, two groups, four keepers, declined practice, backup and restore. |
+| `node scripts/playtest-offline.mjs` | Offline draft restored across restarts, including moving the launcher. A busy port and an incomplete copy were detected. |
+| `node scripts/playtest-hosted.mjs dist-site` | A temporary local server reproduced an interrupted install. After repair the same keeper, jobs, first question and paper activity opened with the server stopped. |
+
+The farm scene tests use an emulated renderer. They exercise dispatch, collection and return at the green and one water round. The browser tests do not establish physical tablet performance or learning outcomes. The [greenhouse sheet](community-greenhouse.pdf) is a separate one-page, tagged A4 printable. No network service is required.
+
+The final full run passed 3,086 tests across 182 files. The final Chrome map run (`node scripts/playtest-worlds.mjs --map-only`) completed 25 jobs with saved help, reloads and independent keepers. Earlier development runs had a missed simulated tap and a missing saved hint in the fossil pit. Both paths passed on the final package. These runs do not rule out intermittent timing issues.
