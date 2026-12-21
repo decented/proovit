@@ -39,6 +39,9 @@ interface NoteSpec {
 
 /** Marimba-ish patches. TODO(feel): tone/pitch review. */
 export const PATCHES: Record<string, readonly NoteSpec[]> = {
+  'bot.drum': [{ freq: 130.81, at: 0, dur: .12, type: 'triangle' }, {freq: 65.41, at: .02, dur: .19}],
+  'bot.bell': [{ freq: 523.25, at: 0, dur: .32 }, {freq: 1046.5, at: 0, dur: .16, gain: .32}],
+  'bot.chime': [{ freq: 784, at: 0, dur: .24 }, {freq: 987.77, at: .06, dur: .24, gain: .45}],
   // Two rising soft notes.
   correct: [
     { freq: 659.3, at: 0, dur: 0.16 },

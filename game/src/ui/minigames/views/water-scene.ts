@@ -117,6 +117,9 @@ function ensureStyles(): void {
   padding: 10px 12px 10px; pointer-events: auto;
 }
 /* Room above the rim for the item that tips in, and for the sign. */
+.mg-tray:has(.water-stage) .mg-caption-chip {
+  top: 4px; bottom: auto; width: max-content; max-width: 94%; padding: 5px 10px; pointer-events: none;
+}
 .water-stage {
   position: relative; flex: 1 1 0; min-height: 0; width: 100%;
   display: flex; justify-content: center; align-items: flex-end;
@@ -755,9 +758,8 @@ function mount(
     countN.textContent = String(level);
     const countW = document.createElement('span');
     countW.className = 'water-count-w';
-    countW.textContent = piecesWord(host, task);
     // Numeral and word as one line for a screen reader, the numeral large on the tag.
-    countW.textContent = ` ${piecesWord(host, task)}`;
+    countW.textContent = ` ${piecesWord(host, task, level)}`;
     count.replaceChildren(countN, countW);
     // Never disable the tap: a control that only works when the answer is right
     // announces the answer.
@@ -768,6 +770,7 @@ function mount(
 
   /** A unit moved: the logical level first, then the dressing. */
   function step(dir: 'more' | 'less', before: number): void {
+    host.root.querySelector('[data-mg-caption]')?.remove();
     render(dir);
     gesture(dir, before, model.level());
     cue(dir);
@@ -819,6 +822,14 @@ function mount(
     };
   }
 
+  function compareLevels() {
+    const level = model.level();
+    shell.promptCaption(level < cfg.targetLevel ? 'minigame.water.notThere' : 'minigame.water.tooMuch', {
+      current: level,
+      target: cfg.targetLevel,
+    });
+  }
+
   attachCommitFlow({
     *complete() {
       while (model.level() !== cfg.targetLevel) {
@@ -833,8 +844,8 @@ function mount(
     shell,
     host,
     classify: () => model.classifyCommit(),
-    onIncorrectFirst: () => shell.promptCaption('minigame.water.notThere'),
-    onIncomplete: () => shell.promptCaption('minigame.water.notThere'),
+    onIncorrectFirst: compareLevels,
+    onIncomplete: compareLevels,
     bridge: () => ({ spec: makeBridgeSpec(), sceneGroupEls: [] }),
     extras: () => ({
       undoCount: model.undoCount,

@@ -50,9 +50,10 @@ export function showsCountableScene(task: ValidatedTaskInstance): boolean {
   );
 }
 
-/** Plural word for the task's item kind ("scoops of feed"). */
-export function piecesWord(host: MinigameHost, task: ValidatedTaskInstance): string {
+/** Quantity label (plural by default) for the task's item kind ("scoops of feed"). */
+export function piecesWord(host: MinigameHost, task: ValidatedTaskInstance, count?: number): string {
   const kind = task.scenarioBinding.itemKind ?? 'item';
+  if (count === 1) return host.t(pieceLabelKey(task)).toLowerCase();
   const key = KNOWN_PIECES.has(kind) ? `minigame.piece.${kind}.plural` : 'minigame.piece.item.plural';
   return host.t(key);
 }

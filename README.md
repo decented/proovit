@@ -1,12 +1,12 @@
 # Proovit
 
-Proovit is an open-source maths platform by decented. A child explores Little Acres, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
+Proovit is an open-source maths platform by decented. A child explores eight connected places, solves a problem by moving objects or entering a number and sees the result in that world. One keeper carries the learning history between visits. The game is free and works offline after installation. There are no accounts, adverts or analytics.
 
-[Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. Open **Today’s jobs → Market garden** to grow a mixed bed, follow the bees and pack baskets from the harvest. After a delivery, plan a [village lunch](site/guide/index.html#village-lunch) together. In the development workshop, [five illustrated worlds](game/src/worlds/) offer 22 shorter projects. Wire a solar array in Starbase, care for a hatchling in Dragon Academy, deliver freight on Railway Island, measure a fossil in Dinosaur Expedition or prepare a party in Monster Hotel.
+[Little Acres](game/src/app/game.ts) is the 3D farm. Its first morning starts with Bramble the goat and Marigold the hen. Open **Today’s jobs → Market garden** to grow a mixed bed, follow the bees and pack baskets from the harvest. After a delivery, plan a [village lunch](site/guide/index.html#village-lunch) together.
 
-The local [Robot Factory prototype](game/src/worlds/robot-factory/) adds three adaptive parts jobs, a programmable sweeper and a water carrier. The optional group co-op shares designs, spare parts and seeds in one browser. [Getting started](game/README.md#robot-factory).
+[Robot Factory](game/src/worlds/robot-factory/) adds three adaptive parts jobs, a programmable sweeper and a water carrier. The optional group co-op shares designs, spare parts and seeds in one browser. [Getting started](game/README.md#robot-factory).
 
-![The original six destinations on the keeper’s map](site/assets/shots/world-map.webp)
+[Open the countryside](https://decented.github.io/proovit/play/). Visit Little Acres, Robot Factory, The Railway, Village Centre, Builder’s Yard, Wildwood, Power Planet and Moon Base. Use **Zoom out** to return to the map.
 
 **Everyday maths** gives adults a separate place to practise bills, discounts, recipes, unit rates, paid hours and payslips. The fictional examples share one local history in this browser. They never add to a keeper’s records.
 
@@ -20,7 +20,7 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints and select **Choose a world** or **Everyday maths**. For unfinished worlds use `npm run dev:worlds` locally. The release accepts `?world=little-acres` or `?practice=everyday` at that address.
+Open the address Vite prints. Choose a place on the map or use **Choose a place**. The farm bookmark remains `?world=little-acres` and adult practice uses `?practice=everyday`. Use `npm run dev:worlds` for the archived illustrated activities.
 
 - Run `npm test` and `npm run typecheck` from `game/` to check the code.
 - `npm run build:site` packages the website with the game at `play/` under `game/dist-site/`. Serve it through localhost or HTTPS to install for offline use.

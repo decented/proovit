@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { newWorkshop, runTrip, trace, workshopState, type Workshop } from '@core/session/factory';
+import {
+  courses,
+  reachable,
+  switchCourse,
+  newWorkshop,
+  runTrip,
+  trace,
+  workshopState,
+  type Workshop,
+} from '@core/session/factory';
 
 const robot: Workshop = {
   ...newWorkshop(),
@@ -39,5 +48,26 @@ describe('workshop routes', () => {
     }
     expect(w.tested?.tank).toBe(true);
     expect(runTrip(w)).toEqual(w);
+  });
+});
+
+describe('personal courses', () => {
+  it('keeps every course solvable within the program length', () => {
+    expect(courses.every(reachable)).toBe(true);
+    expect(reachable({ target: 2, crates: [8, 13] })).toBe(false);
+    expect(reachable({ target: 2, crates: [1, 3, 6] })).toBe(false);
+  });
+  it('saves programs independently and checks custom crates when driving', () => {
+    const custom = {
+      ...switchCourse(robot, courses.length - 1),
+      layout: { target: 2, crates: [8] },
+      commands: ['forward'] as Workshop['commands'],
+    };
+    expect(trace(custom).blocked).toBe(1);
+    const first = switchCourse(custom, 0);
+    expect(trace(first).arrived).toBe(true);
+    expect(switchCourse(workshopState(structuredClone(first)), courses.length - 1).commands).toEqual([
+      'forward',
+    ]);
   });
 });

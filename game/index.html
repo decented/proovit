@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#7fb069" />
-    <meta name="description" content="Play maths in six worlds, starting anywhere from a farm to a moon base. Everyday maths for adults is included. Free and open source." />
+    <meta name="description" content="Play with maths at Little Acres. Everyday maths for adults is included. Free, open source and playable offline." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -14,7 +14,7 @@
       if (entry.get('practice') === 'everyday') {
         document.documentElement.setAttribute('data-desk-boot', '');
         document.title = 'Everyday maths · Proovit';
-      } else if (entry.has('world') && entry.get('world') !== 'little-acres') {
+      } else if (('%MODE%' === 'countryside' && !entry.has('world')) || (entry.has('world') && entry.get('world') !== 'little-acres')) {
         document.documentElement.setAttribute('data-visit-boot', '');
       }
     </script>

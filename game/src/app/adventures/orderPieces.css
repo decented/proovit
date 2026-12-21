@@ -1,0 +1,319 @@
+/* The removable paper order holds a miniature working tray. It stays small
+   enough to leave the surrounding scene in view, even for a large order. */
+.order-pieces {
+  --op-ink: #513e2c;
+  --op-rim: #a97446;
+  --op-wood: #f0d7b2;
+  --op-well: #f9e9cb;
+  --op-selected: #235e54;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  color: var(--op-ink);
+  font-size: 13px;
+  line-height: 1.2;
+}
+:is(.potter .order-pieces, .order-pieces) * {
+  box-sizing: border-box;
+}
+:is(.potter .order-pieces, .order-pieces) .op-help {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.92em;
+}
+:is(.potter .order-pieces, .order-pieces) .op-board {
+  min-width: 0;
+  max-height: 148px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid #ba986e;
+  border-radius: 9px;
+  background: #e9cc9f;
+  background-image: repeating-linear-gradient(0deg, #b88c4b09 0 1px, transparent 1px 6px);
+  box-shadow: inset 0 2px 4px #75512a31;
+  scrollbar-color: #9c7a50 #f2dfbc;
+  overscroll-behavior: contain;
+}
+:is(.potter .order-pieces, .order-pieces) button {
+  appearance: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--op-rim);
+  box-shadow: none;
+  border-radius: 7px;
+  background: var(--op-well);
+  color: var(--op-ink);
+  font: inherit;
+  font-weight: 750;
+  line-height: 1.1;
+  min-width: 48px;
+  min-height: 48px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+:is(.potter .order-pieces, .order-pieces) button:focus-visible {
+  outline: 3px solid #194c77;
+  outline-offset: -3px;
+  z-index: 1;
+}
+:is(.potter .order-pieces, .order-pieces) button[aria-disabled='true'] {
+  cursor: default;
+}
+:is(.potter .order-pieces, .order-pieces) button[aria-disabled='false']:hover {
+  border-color: #235e54;
+}
+:is(.potter .order-pieces, .order-pieces) .op-rack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  justify-content: start;
+  gap: 3px;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-slot {
+  position: relative;
+  height: 48px;
+  padding: 2px;
+  box-shadow: inset 0 1px 3px #79552d26;
+}
+:is(.potter .order-pieces, .order-pieces) .op-piece {
+  display: inline-flex;
+  width: 40px;
+  height: 38px;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+:is(.potter .order-pieces, .order-pieces) .op-piece svg {
+  width: 100%;
+  height: 100%;
+}
+:is(.potter .order-pieces, .order-pieces) .op-slot.op-empty {
+  background: #c9a77955;
+  border-style: dashed;
+  box-shadow: inset 0 2px 4px #805d4938;
+}
+:is(.potter .order-pieces, .order-pieces) .op-slot.op-empty .op-piece {
+  opacity: 0;
+}
+:is(.potter .order-pieces, .order-pieces) .op-marked {
+  border: 2px solid var(--op-selected);
+  background: #e5eee1;
+}
+:is(.potter .order-pieces, .order-pieces) .op-mark {
+  display: none;
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  border-radius: 99px;
+  width: 17px;
+  height: 17px;
+  justify-content: center;
+  align-items: center;
+  background: var(--op-selected);
+  color: white;
+}
+:is(.potter .order-pieces, .order-pieces) .op-marked .op-mark {
+  display: flex;
+}
+:is(.potter .order-pieces, .order-pieces) .op-trays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(103px, 1fr));
+  gap: 5px;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-tray {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 5px;
+  border: 2px solid var(--op-rim);
+  box-shadow: inset 0 0 0 2px #fff5d34d;
+  background: var(--op-wood);
+  min-height: 72px;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-tray.op-marked {
+  border-color: var(--op-selected);
+  background: #e7ecda;
+}
+:is(.potter .order-pieces, .order-pieces) .op-tray-label {
+  font-size: 0.85em;
+  font-weight: 800;
+  display: block;
+}
+:is(.potter .order-pieces, .order-pieces) .op-tray-check {
+  display: none;
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  color: var(--op-selected);
+}
+:is(.potter .order-pieces, .order-pieces) .op-marked .op-tray-check {
+  display: block;
+}
+:is(.potter .order-pieces, .order-pieces) .op-minis {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-height: 25px;
+  padding: 3px;
+  border: 1px solid #b78c5c;
+  border-radius: 4px;
+  background: #fff3d7;
+  box-shadow: inset 0px 2px 3px #95724e2b;
+}
+:is(.potter .order-pieces, .order-pieces) .op-minis .op-piece {
+  width: 17px;
+  height: 16px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-sharing > svg {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  color: var(--op-selected);
+}
+:is(.potter .order-pieces, .order-pieces) .op-supply {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-supply > .op-piece {
+  width: 26px;
+  height: 25px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-reserve {
+  flex: 1;
+  font-weight: 750;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-inline {
+  padding: 4px 8px;
+  gap: 4px;
+  background: #fef6de;
+}
+:is(.potter .order-pieces, .order-pieces) .op-inline[aria-disabled='true'],
+:is(.potter .order-pieces, .order-pieces) .op-footer button[aria-disabled='true'] {
+  opacity: 0.58;
+}
+:is(.potter .order-pieces, .order-pieces) .op-cargo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-cargo-source,
+:is(.potter .order-pieces, .order-pieces) .op-cargo-destination {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+}
+:is(.potter .order-pieces, .order-pieces) .op-source-pieces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(48px, 1fr));
+  gap: 2px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-cargo-tray {
+  min-height: 48px;
+  flex: 1;
+}
+:is(.potter .order-pieces, .order-pieces) .op-cargo-tray .op-piece {
+  width: 20px;
+  height: 20px;
+  padding: 1px;
+  border: 1px solid #bb9b734d;
+  border-radius: 3px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-cargo-tray .op-mini-empty {
+  border: 1px dashed #987e5c;
+}
+:is(.potter .order-pieces, .order-pieces) .op-mini-empty svg {
+  visibility: hidden;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-pack {
+  background: #35695b;
+  color: #fff8e1;
+  border-color: #244e46;
+}
+:is(.potter .order-pieces, .order-pieces) .op-packed {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #b08b5c;
+}
+:is(.potter .order-pieces, .order-pieces) .op-packed-trays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1;
+}
+:is(.potter .order-pieces, .order-pieces) .op-sealed-tray {
+  background: #d49e5e;
+  border: 1px solid #846040;
+  border-radius: 4px;
+  padding: 2px;
+  color: #6f4b28;
+  display: flex;
+}
+:is(.potter .order-pieces, .order-pieces) .op-footer {
+  display: flex;
+  gap: 4px;
+}
+:is(.potter .order-pieces, .order-pieces) .op-footer button {
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 0.94em;
+  text-align: center;
+  min-width: 48px;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-tool {
+  background: #fff5db;
+}
+:is(.potter .order-pieces, .order-pieces) button.op-check {
+  flex: 1;
+  background: #285e50;
+  border-color: #19473b;
+  color: #fff9e8;
+}
+:is(.potter .order-pieces, .order-pieces) button svg.la-icon {
+  flex-shrink: 0;
+}
+.order-pieces.op-done .op-check {
+  background: #567653;
+  opacity: 1;
+}
+.order-pieces--contrast {
+  --op-ink: #000;
+  --op-rim: #171717;
+  --op-wood: #fff;
+  --op-well: #fff;
+  --op-selected: #002d5e;
+}
+.order-pieces--contrast .op-board,
+.order-pieces--contrast .op-minis {
+  background: #fff;
+  border-color: #000;
+}
+.order-pieces--contrast .op-slot.op-empty {
+  background: #fff;
+  border-color: #000;
+}
+@media (max-width: 480px) {
+  :is(.potter .order-pieces, .order-pieces) .op-footer button {
+    font-size: 0.88em;
+    gap: 3px;
+    padding: 2px 4px;
+  }
+  :is(.potter .order-pieces, .order-pieces) .op-footer svg {
+    width: 15px;
+    height: 15px;
+  }
+  :is(.potter .order-pieces, .order-pieces) .op-trays {
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  }
+}

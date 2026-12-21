@@ -2,6 +2,25 @@
  * separation. It never seeds or modifies the user's records. */
 import assert from 'node:assert/strict';
 
+// The classic project controls remain available through the scene menu.
+// When WebGL is unavailable, the overview is already the entry screen.
+export async function openDestinationTools(page, world, activate = target => target.click()) {
+  const labels = {
+    'robot-factory': ['Factory menu', 'Factory tools'],
+    'railway-island': ['Train menu', 'Railway office'],
+  }[world];
+  if (!labels) return;
+  const destination = page.locator(`.journey[data-world="${world}"]`);
+  const menu = destination.getByRole('button', { name: labels[0], exact: true });
+  const overview = destination.locator('.journey-overview');
+  await menu.or(overview).first().waitFor();
+  if (await menu.isVisible()) {
+    await activate(menu);
+    await activate(destination.getByRole('button', { name: labels[1], exact: true }));
+  }
+  await overview.waitFor();
+}
+
 /** Verify the links a visitor actually follows, including the first choice
  * with no existing profile and the alternative route via the map. */
 export async function directions(browser, origin, read) {
@@ -16,15 +35,15 @@ export async function directions(browser, origin, read) {
     const routes = await page.locator('a.place').evaluateAll(links => links.map(a => ({
       label: a.getAttribute('aria-label'), url: a.href,
     })));
-    assert.equal(new Set(routes.map(r => r.url)).size, 7);
+    assert.equal(new Set(routes.map(r => r.url)).size, 1);
     assert.ok(routes.every(r => r.url.startsWith(origin + '?world=')));
     assert.ok(await page.locator('a[href$="?practice=everyday"]').count());
     return routes;
   };
   try {
     const routes = dev
-      ? ['little-acres','starbase','dragon-academy','railway-island','dinosaur-expedition','monster-hotel','robot-factory'].map(id => ({
-          label: 'Visit ' + id.replace(/(^|-)([a-z])/g, (_, dash, first) => (dash ? ' ' : '') + first.toUpperCase()),
+      ? ['little-acres','starbase','dragon-academy','railway-island','dinosaur-expedition','robot-factory'].map(id => ({
+          label: 'Visit ' + (id === 'railway-island' ? 'The Railway' : id.replace(/(^|-)([a-z])/g, (_, dash, first) => (dash ? ' ' : '') + first.toUpperCase())),
           url: origin + '?world=' + id,
         }))
       : await collect(new URL('../', origin).href);
@@ -35,7 +54,7 @@ export async function directions(browser, origin, read) {
       else await page.goto(url);
       await button(label).waitFor();
       assert.equal(await page.locator('h1').innerText(), where);
-      assert.ok(await button('Choose a world').isVisible());
+      assert.ok(await button('Choose a place').isVisible());
       if (i === 0) {
         assert.equal(await page.locator('input').count(), 1);
         await page.locator('input').first().fill('Robin');
@@ -45,23 +64,24 @@ export async function directions(browser, origin, read) {
         }
       }
       if (where === 'Little Acres') {
-        await button('Choose a world').click();
+        await button('Choose a place').click();
         await page.locator('[data-destination="little-acres"]').waitFor();
       } else {
         await page.locator('.la-door__scene svg').waitFor();
         await button(label).click();
+        await openDestinationTools(page, new URL(url).searchParams.get('world'));
         await page.locator('.journey-scene').waitFor();
         assert.equal(await page.locator('h1').innerText(), where);
-        await button('Worlds').click();
+        await button('Places').click();
       }
       assert.equal(new URL(page.url()).searchParams.has('world'), false);
       await button('Keepers').click();
-      await button('Choose a world').waitFor();
+      await button('Choose a place').waitFor();
       assert.equal((await read(page, 'profiles')).length, 1);
       assert.equal((await read(page, 'worlds')).length, 0);
     }
     await page.goto(origin + '?world=constructor');
-    await button('Choose a world').waitFor();
+    await button('Choose a place').waitFor();
     assert.equal(await page.locator('h1').innerText(), 'Proovit');
     assert.equal((await read(page, 'evidence')).length, 0);
     assert.deepEqual(errors, []);
@@ -193,7 +213,7 @@ export async function practice(browser, origin, read) {
     await tap('Start screen');
     await page.locator('input').first().fill('Dove');
     assert.equal(new URL(page.url()).searchParams.has('practice'), false);
-    await tap('Choose a world');
+    await tap('Choose a place');
     await tap('Keepers');
     await tap('Everyday maths');
     await tap('Clear practice');
@@ -238,7 +258,7 @@ export async function school(browser, origin, read) {
     await group.selectOption({ label: 'Oaks' });
     assert.deepEqual((await names.allInnerTexts()).sort(), ['Jay', 'Rook']);
     await page.locator('.la-tag').filter({ hasText: 'Jay' }).tap();
-    await tap('Choose a world');
+    await tap('Choose a place');
     await page.locator('[data-destination="starbase"]').tap();
     await page.locator('[data-mission="array"]').tap();
     await page.locator('.journey-job').waitFor();
@@ -249,7 +269,7 @@ export async function school(browser, origin, read) {
     await tap('Leave this one');
     await page.locator('.journey-scene').waitFor();
     await page.reload();
-    await tap('Choose a world');
+    await tap('Choose a place');
     await page.locator('[data-destination="starbase"]').tap();
     await page.locator('[data-mission="array"]').tap();
     await page.locator('.journey-job').waitFor();
@@ -266,7 +286,7 @@ export async function backup(browser, origin, read) {
   let file, code;
   await offline(browser, origin, '', async (page, tap) => {
     await page.locator('input').first().fill('Maple');
-    await tap('Choose a world');
+    await tap('Choose a place');
     await page.locator('[data-destination="starbase"]').tap();
     await page.locator('[data-mission="launch"]').tap();
     await tap('A clue');
@@ -275,7 +295,7 @@ export async function backup(browser, origin, read) {
     await page.locator('[data-mission="array"]').tap();
     await page.locator('.journey-typed input').fill('123');
     await tap('Save for later');
-    await tap('Worlds');
+    await tap('Places');
     await tap('Grown-ups');
     for (const n of '13791379') await tap(n);
     await tap('Sections');
@@ -356,7 +376,7 @@ export async function backup(browser, origin, read) {
     await tap('Back');
     await tap('Back');
     await page.reload();
-    await tap('Choose a world');
+    await tap('Choose a place');
     await page.locator('[data-destination="starbase"]').tap();
     await page.locator('.journey-invite button').first().tap();
     assert.equal(await page.locator('.journey-typed input').inputValue(), '123');

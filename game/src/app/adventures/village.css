@@ -1,0 +1,100 @@
+/* The village fills the play area. Open a workbench by visiting its actual place. */
+.journey .vs-page{--bench:min(36%,390px)}
+.vs-page .vs-header{z-index:3}
+.vs-board,.vs-land{position:absolute;inset:0;background:#c9e7db;overflow:hidden}
+.vs-land canvas{width:100%;height:100%;display:block;touch-action:manipulation;cursor:pointer}
+.vs-actions{display:flex;gap:8px;flex-wrap:wrap}
+.vs-actions .la-btn{background:#fffdf6;border:2px solid #387466;flex:auto;border-radius:18px}
+.journey .vs-actions .la-btn[aria-pressed=true],.journey .vs-actions .la-btn--primary{background:#205952;color:white}
+.vs-page .la-btn--primary:hover,.vs-page .vs-festival-modes .la-btn[aria-pressed=true]:hover{background:#17493f;color:white}
+.vs-info{position:absolute;right:12px;top:82px;bottom:12px;width:calc(var(--bench) - 24px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;align-content:start;display:grid;gap:12px;background:#fffdf6;padding:16px;border-radius:18px;border:2px solid #a58a64;line-height:1.45;z-index:1;box-shadow:0 5px 18px #21312836}
+.vs-inspecting .vs-land{right:var(--bench)}
+.vs-status{font-size:1.05em;font-weight:700}
+.vs-place-hint{font-size:.88em;line-height:1.25}
+.vs-display{display:grid;gap:10px}
+.vs-ledger summary{cursor:pointer;min-height:48px;padding:10px 0;font-weight:700;overflow-wrap:anywhere}
+.vs-ledger p{padding-block:6px}
+.vs-info [hidden],.vs-actions [hidden]{display:none}
+.vs-square-back{position:absolute;z-index:2;left:clamp(8px,1.6vw,18px);bottom:12px}
+.vs-travel .vs-actions{margin:10px 0}
+.vs-fallback-actions{display:flex;gap:10px}
+.vs-page.vs-simple{overflow:auto;padding:12px;display:grid;align-content:start;gap:12px;background:#e8efdb}
+.vs-page.vs-simple .vs-header{position:static;padding:0}
+.vs-page.vs-simple .vs-header h1{position:static;clip-path:none;order:-1;flex-basis:100%;text-align:left}
+.vs-page.vs-simple .vs-header{flex-wrap:wrap}
+.vs-page.vs-simple .vs-board,.vs-page.vs-simple .vs-info,.vs-page.vs-simple .vs-square-back,.vs-page.vs-simple .vs-intro{position:static;width:auto;max-width:100%;transform:none}
+.vs-page.vs-simple .vs-board{background:transparent}
+.vs-page.vs-simple .vs-info{overflow:visible}
+@media(max-width:750px){
+  .journey .vs-page{--bench:clamp(255px,53%,480px)}
+  .vs-inspecting .vs-land{right:0;bottom:var(--bench)}
+  .vs-info{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:calc(var(--bench) - 16px);gap:8px;padding:10px}
+  .vs-square-back{bottom:calc(var(--bench) + 8px)}
+  .vs-page.vs-simple .vs-info{height:auto}
+  .vs-order-open .vs-status{display:none}
+  .vs-order-open .vs-project{padding-top:0;border-top:0}
+  .vs-actions{gap:5px}
+  .journey .vs-actions .la-btn{padding:8px;font-size:.95em}
+}
+/* Close to each place is a small table of supplies and its real recipients. */
+.vs-project{display:grid;gap:8px;border-top:1px solid #d9c7a5;padding-top:12px;min-width:0}
+.vs-project-body{display:grid;gap:9px}
+.vs-order-toggle{width:100%;justify-content:center;border:2px solid #39756b!important;background:#f4ecdb!important;color:#244a43!important}
+.vs-order-open .vs-info{gap:10px}
+.vs-order-prompt{font-weight:750;margin:0;font-size:1.02em;line-height:1.3}
+.vs-stock{background:#e5d3b0;border:1px solid #b39262;border-radius:10px;padding:7px;min-height:58px}
+.vs-stock strong{font-size:.84em;color:#61462d}
+.vs-stock-pieces,.vs-allocation{display:flex;flex-wrap:wrap;gap:1px;min-height:26px}
+.vs-token{display:inline-flex;flex:none;width:24px;height:24px;filter:drop-shadow(0 1px 1px #513a353b)}
+.vs-stock-space{display:inline-block;flex:none;width:24px;height:24px}
+.vs-token svg{width:100%;height:100%}
+.vs-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px}
+.vs-receptacle{display:grid;gap:3px;align-content:start;min-width:0}
+.vs-page .vs-target{position:relative;display:grid;gap:6px;align-content:start;min-height:86px;padding:8px 6px;border:2px solid #856141;border-radius:10px;background:#f1d6a4;color:#4e3523;font:inherit;cursor:pointer;touch-action:manipulation;text-align:start;overflow-wrap:anywhere}
+.vs-targets-seeds .vs-target{background:#dbe5cb;border-color:#648258;color:#304e36}
+.vs-targets-parts .vs-target{background:#d3dfe2;border-color:#708b8f;color:#324a54}
+.vs-target-label{font-size:.84em;line-height:1.2;padding-right:12px;min-height:14px}
+.vs-allocation{padding:3px;border-radius:5px;background:#fff5e1;box-shadow:inset 0 2px 3px #36241424;min-height:32px}
+.vs-targets-seeds .vs-allocation{background:#9b7652;border:1px solid #72573b}
+.vs-target-plus{position:absolute;top:4px;right:4px;font-weight:900;font-size:1.2em}
+.vs-receptacle .la-btn{min-height:48px;padding:3px 5px;font-size:.78em;gap:3px;background:#fff7e7;border:1px solid #b59263;border-radius:8px}
+.vs-target[aria-disabled=true]{cursor:default}
+.vs-target[aria-disabled=true] .vs-target-plus,.vs-receptacle .la-btn[aria-disabled=true]{opacity:.5}
+.vs-target:focus-visible,.vs-project .la-btn:focus-visible{outline:3px solid #17578a;outline-offset:2px}
+.vs-project-body>.la-btn--primary{background:#205952;color:white;border-radius:11px}
+.vs-project-feedback{margin:0;color:#75442d;font-weight:700;line-height:1.3}
+.vs-project-ready{font-weight:750;color:#225b4b;margin:0}
+.vs-arrange-note{font-size:.88em;line-height:1.35;margin:0}
+@media(max-width:750px){.vs-project{padding-top:7px}.vs-targets{grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}}
+
+/* The same string of hooks can be worked on from the scene or this close-up. */
+.vs-festival-open .vs-info{gap:10px}
+.vs-festival{display:grid;gap:10px;min-width:0;container-type:inline-size}
+.vs-festival-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.vs-festival-modes{display:flex;gap:6px;flex-wrap:wrap}
+.vs-festival-modes .la-btn{flex:1 1 105px;justify-content:center;padding:7px;border-radius:10px;border:2px solid #387466;background:#fff7eb;font-size:.9em}
+.vs-festival-modes .la-btn[aria-pressed=true]{background:#205952;color:white}
+.vs-festival-sample{background:#e5edd9;border-radius:9px;padding:8px;display:grid;gap:4px}
+.vs-festival-sample strong{font-size:.88em}
+.vs-festival-unit{display:flex;gap:6px;align-items:center}
+.vs-pennant{display:inline-block;flex:none;width:29px;height:33px;filter:drop-shadow(0 1px 1px #513a3560)}
+.vs-pennant-red{background:#d65848;clip-path:polygon(0 0,100% 0,50% 100%)}
+.vs-pennant-blue{background:#3984b7;height:28px}
+.vs-pennant-gold{background:#f3b63b;clip-path:polygon(0 0,100% 0,100% 100%,50% 65%,0 100%)}
+.vs-pennant-empty{width:18px;height:18px;border:3px solid #a38d6d;border-radius:50%}
+.vs-festival-hooks{display:grid;grid-template-columns:repeat(6,minmax(48px,1fr));gap:6px 2px}
+.vs-festival-hook{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:66px;padding:12px 3px 2px;border:2px dashed #b3a488;border-radius:6px;background:#fff7e7;color:#5e4934;font:inherit;cursor:pointer}
+.vs-festival-hook:before{content:'';position:absolute;top:7px;left:-3px;right:-3px;height:3px;background:#a78b62;border-radius:3px}
+.vs-festival-hook.vs-hook-example{border-color:#7d9b78;border-style:solid;background:#e9efdc}
+.vs-festival-hook.vs-hook-correct{border:3px solid #b06b25;background:#ffe1a1}
+.vs-festival-hook[aria-pressed=true]{border:3px solid #205952;background:#cde6dc}
+.vs-festival-hook:focus-visible{outline:3px solid #17578a;outline-offset:2px;z-index:1}
+.vs-festival-hook[role=img]{cursor:default}
+.vs-hook-number{font-size:.8em;font-weight:700}
+.vs-festival-colours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.vs-festival-colours .la-btn{display:flex;flex-direction:column;justify-content:center;min-height:70px;padding:5px;border:2px solid #ac9370;background:#fff4da;border-radius:10px;color:#523c2d;font-size:.83em;gap:4px;text-align:center;line-height:1.15}
+.vs-festival-end{display:flex;gap:5px;flex-wrap:wrap}
+.vs-festival-end .la-btn{flex:1 1 122px;font-size:.88em}
+.vs-festival>.la-btn,.vs-festival-end .la-btn{min-height:48px;border-radius:10px}
+.vs-festival>.la-btn--primary,.vs-festival-end .la-btn--primary{background:#205952;color:white}
+@container(max-width:309px){.vs-festival-hooks{grid-template-columns:repeat(4,minmax(48px,1fr))}}

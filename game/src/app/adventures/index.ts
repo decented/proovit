@@ -1,4 +1,14 @@
-import { playableWorld } from '@content/worldAccess';
+import { newPlaces, placeDetails, type Place, type PlaceGame } from '../../worlds/valley/contract';
+import { supplies, villageBunting, villagePattern, villageView } from '@core/session/village';
+import { workOrders } from './workOrders';
+import { trainPlay } from './trainPlay';
+import { drivePlay } from './drivePlay';
+import type { PlayControls } from './scenePlay';
+import { square } from './village';
+import { railway } from './railway';
+import type { Stop } from '@core/session/railway';
+import { WebAudioCues } from '../audio/cues';
+import { countryside, playableWorld } from '@content/worldAccess';
 import { coop } from './coop';
 import { workshop } from './workshop';
 import { t } from '@content/strings/index';
@@ -18,6 +28,9 @@ import './styles.css';
 interface MapOptions extends Omit<JourneyDeps, 'worlds'> {
   audio: AudioPromptService;
   initialWorld?: string;
+  homeFrom?: Stop | Place;
+  prepareKeeper?: () => Promise<void>;
+  pickKeeper?: (destination?: string) => void;
   onBack(): void;
   onFarm(): void;
   onSettings(): void;
@@ -27,6 +40,7 @@ interface MapOptions extends Omit<JourneyDeps, 'worlds'> {
 export async function adventureMap(options: MapOptions) {
   const { profile, audio, clock } = options;
   const prefs = profile.settings;
+  const reduced = prefs.reducedMotion || prefs.lowStressMode || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const session = await createJourneySession({ ...options, worlds: adventures });
   const root = h('section', 'journey');
   let dispose: (() => void) | undefined;
@@ -89,7 +103,118 @@ export async function adventureMap(options: MapOptions) {
     return { tile, art };
   }
 
+  let prepareKeeper = options.prepareKeeper;
+  function start(destination: string | undefined, open: () => void) {
+    if (moving) return;
+    if (options.pickKeeper) return void exit(() => options.pickKeeper!(destination));
+    if (!prepareKeeper) return open();
+    moving = true;
+    void prepareKeeper().then(() => {
+      prepareKeeper = undefined;
+      moving = false;
+      open();
+    }, () => {
+      moving = false;
+      list();
+      const error = h('p', 'journey-problem', t('worlds.failed'));
+      error.setAttribute('role', 'alert');
+      root.prepend(error);
+    });
+  }
+
+  function travel(stop: Stop) {
+    if (moving) return;
+    if (stop === 'farm') return void exit(options.onFarm);
+    if (stop === 'village') return village();
+    overview(adventures.find(world => world.id === (stop === 'factory' ? 'robot-factory' : 'railway-island'))!);
+  }
+
+  function writer<T extends unknown[]>(error:HTMLElement, persist:(...values:T)=>Promise<void>) {
+    let revision = 0;
+    function save(...next:T) {
+      const current = ++revision;
+      void persist(...next).then(() => {
+        if (revision === current) error.replaceChildren();
+      }, () => {
+        if (revision === current) error.replaceChildren(t('worlds.failed'), quiet('worlds.retry', () => save(...next)));
+      });
+    }
+    return save;
+  }
+
+  function village() {
+    if (!playableWorld('village')) return map();
+    const page = h('div','potter vs-page');
+    const header = h('header','valley-bar vs-header');
+    const back = quiet('play.zoomOut', () => zoomOut('village'));
+    header.append(title('village.name'), back);
+    const error = h('div','journey-problem');
+    error.setAttribute('role','alert');
+    page.append(header,error);
+    mount(page);
+    dispose = square(page,session,audio,reduced,travel,writer(error,session.saveVillage), () => {
+      back.replaceWith(quiet('worlds.map', list));
+    });
+  }
+
+  let useList = options.initialWorld === 'catalogue';
+  let homeFrom = options.homeFrom;
+  function zoomOut(stop: Stop | Place) {
+    useList = false;
+    homeFrom = stop;
+    map();
+  }
+  async function openProject(id: Place) {
+    const games: Record<Place, () => Promise<PlaceGame>> = {
+      'builders-yard': async () => (await import('../../worlds/valley/bay')).createBay,
+      wildwood: async () => (await import('../../worlds/valley/wood')).createWood,
+      'power-planet': async () => (await import('../../worlds/valley/power')).createPower,
+      'moon-base': async () => (await import('../../worlds/valley/moon')).createMoon,
+    };
+    const page = h('section');
+    mount(page);
+    let gone = false;
+    dispose = () => { gone = true; };
+    try {
+      const [{playPlace}, game] = await Promise.all([import('../../worlds/valley/player'), games[id]()]);
+      if (!gone) dispose = playPlace(page,id,game,session,profile.keeperLook,reduced,()=>zoomOut(id));
+    } catch (error) {
+      console.error(error);
+      if (!gone) page.replaceChildren(h('p','journey-problem',t('worlds.failed')),quiet('play.zoomOut',map));
+    }
+  }
   function map() {
+    if (useList || !playableWorld('village')) return list();
+    const page=h('section','potter');
+    const land=h('div','potter-land');
+    const header=h('header','valley-bar');
+    header.append(quiet('worlds.keepers',()=>void exit(options.onBack)),title('play.home'),
+      quiet('worlds.choose',()=>{useList=true;list();}));
+    const hint = h('p', 'valley-hint', t('play.visit'));
+    if (!prepareKeeper && !options.pickKeeper) {
+      hint.prepend(h('strong', 'valley-keeper', t('worlds.keeper', { keeper: profile.displayName }) + ' · '));
+    }
+    page.append(land,header,hint);
+    mount(page);
+    const train=session.railway();
+    const delivered=villageView(session.village(),supplies(session.farm,session.workshop(),train.delivered,session.group?.shelf));
+    let gone=false, view:ReturnType<typeof import('../../worlds/countryside/land').openLand>|undefined;
+    dispose=()=>{gone=true;view?.destroy();};
+    void import('../../worlds/countryside/land').then(({openLand})=>{
+      if(gone)return;
+      const gifts=Object.fromEntries(newPlaces.map(id=>[id,session.project(id).gifts]));
+      const home={home:true,gifts,homeFrom,bunting:villageBunting(session.village()),pattern:villagePattern(session.village()),focus:'map' as const,at:train.at,heading:train.heading,delivered,colour:train.colour,green:train.green,cargo:train.cargo?.kind};
+      homeFrom = undefined;
+      const ids: Record<Stop, string> = { farm: 'little-acres', depot: 'railway-island', factory: 'robot-factory', village: 'village' };
+      view=openLand(land,home,reduced,stop => {
+        if (!gone) start(ids[stop], () => travel(stop));
+      },()=>{},undefined,undefined,undefined,countryside ? id => {
+        if(!gone) start(id,()=>void openProject(id));
+      } : undefined);
+    }).catch(()=>{if(!gone){useList=true;list();}});
+  }
+
+  function list() {
     const page = h('div', 'journey-page journey-atlas');
     const head = h('header', 'journey-heading');
     const brand = h('div', 'journey-brand');
@@ -97,19 +222,35 @@ export async function adventureMap(options: MapOptions) {
     const text = h('div');
     text.append(title('worlds.choose'), h('p', '', t('worlds.keeper', { keeper: profile.displayName })));
     brand.append(compass, text);
-    head.append(brand, quiet('worlds.keepers', () => void exit(options.onBack)));
+    if (playableWorld('village')) {
+      const hub = quiet('village.name', () => start('village', village));
+      hub.dataset.hub = 'village';
+      head.append(brand,hub,quiet('play.home',()=>{useList=false;map();}));
+    } else head.append(brand);
+    head.append(quiet('worlds.keepers', () => void exit(options.onBack)));
     const cards = h('div', 'journey-cards' + (prefs.textScale > 1 ? ' is-large' : ''));
     const { farm } = session;
     const local = postcard('little-acres', 'common.game.title', t(farm ? 'worlds.farmDay' : 'worlds.farm',
       { farm: profile.farmName, day: farm ? farmDayForVisit(farm, clock.nowUtcMs()) : 1 }),
-      () => void exit(options.onFarm));
+      () => start('little-acres', () => void exit(options.onFarm)));
     const picture = h('img');
     picture.src = hero;
     picture.alt = '';
     local.art.append(picture);
     cards.append(local.tile);
+    if (countryside) for (const id of newPlaces) {
+      const [symbol,colour,description] = placeDetails[id];
+      const card = postcard(id, 'play.' + id,description,() => start(id, () => void openProject(id)));
+      card.tile.dataset.place = id;
+      card.tile.style.setProperty('--ink',colour);
+      card.art.classList.add('journey-emblem');
+      card.art.append(svgIcon(symbol,62));
+      cards.append(card.tile);
+    }
     for (const world of adventures) {
+      if (world.id === 'monster-hotel') continue;
       if (!playableWorld(world.id)) {
+        if (countryside) continue;
         const tile = h('article', 'journey-postcard journey-soon');
         tile.dataset.upcoming = world.id;
         tile.style.setProperty('--ink', world.colour);
@@ -127,7 +268,7 @@ export async function adventureMap(options: MapOptions) {
       const pending = world.missions.find(m => m.id === progress.active?.missionId);
       const copy = pending ? t('worlds.next', { place: t(pending.nameKey) })
         : t('worlds.card.' + world.id);
-      const card = postcard(world.id, world.nameKey, copy, () => overview(world));
+      const card = postcard(world.id, world.nameKey, copy, () => start(world.id, () => overview(world)));
       card.tile.style.setProperty('--ink', world.colour);
       // Only locally authored landscape markup. Profile strings are inserted
       // above as text nodes, never interpreted as SVG or HTML.
@@ -153,11 +294,12 @@ export async function adventureMap(options: MapOptions) {
     }
     const toolbar = h('nav', 'journey-toolbar');
     toolbar.append(
-      quiet('worlds.book', () => mount(scrapbook(profile, session, audio, map, world => {
-        if (world) overview(world);
+      quiet('worlds.book', () => start(undefined, () => mount(scrapbook(profile, session, audio, map, world => {
+        if (typeof world==='string') void openProject(world);
+        else if (world) overview(world);
         else void exit(options.onFarm);
-      }))),
-      quiet('shell.lobby.settings', () => void exit(options.onSettings)),
+      })))),
+      quiet('shell.lobby.settings', () => start(undefined, () => void exit(options.onSettings))),
       quiet('shell.lobby.parentArea', () => void exit(options.onParent)),
     );
     page.append(head, cards);
@@ -166,7 +308,7 @@ export async function adventureMap(options: MapOptions) {
     mount(page);
   }
 
-  function overview(world: Adventure, success?: Mission) {
+  function overview(world: Adventure, success?: Mission, tools = false) {
     if (!playableWorld(world.id)) return map();
     const page = h('div', 'journey-page journey-overview');
     const progress = session.region(world);
@@ -175,7 +317,10 @@ export async function adventureMap(options: MapOptions) {
     const line = h('p', success ? 'journey-success' : '', t(success?.successKey ?? world.introKey));
     line.setAttribute('role', 'status');
     welcome.append(title(world.nameKey), line);
-    head.append(welcome, quiet('worlds.map', map));
+    head.append(welcome);
+    if (tools) head.append(quiet(world.id === 'robot-factory' ? 'play.drive' : 'play.rail',()=>overview(world)));
+    if (world.id === 'robot-factory' || world.id === 'railway-island') head.append(quiet('village.name',village));
+    head.append(quiet('worlds.map', map));
     const error = h('div', 'journey-problem');
     error.setAttribute('role', 'alert');
     const pending = session.resume(world);
@@ -188,7 +333,7 @@ export async function adventureMap(options: MapOptions) {
         if (!resume) await session.draft(world, question.draft);
         const job = playMission({
           world, question, session, clock, audio, prefs, resumed: resume,
-          onBack: () => overview(world), onDone: () => overview(world, question.mission),
+          onBack: () => overview(world, undefined, tools), onDone: () => overview(world, question.mission, tools),
         });
         mount(job.el, world);
         dispose = job.destroy;
@@ -206,7 +351,31 @@ export async function adventureMap(options: MapOptions) {
       if (pending) { void open(pending, true); return; }
       if (!progress.active) void open(session.create(world, picked));
     };
-    const scene = world.scene({ progress, prefs, audio, open: choose });
+    if (!tools && (world.id === 'robot-factory' || world.id === 'railway-island')) {
+      const stage=h('div','journey-scene potter');
+      stage.setAttribute('aria-label',t(world.nameKey));
+      stage.setAttribute('role','region');
+      stage.tabIndex=-1;
+      stage.append(error);
+      mount(stage,world);
+      stage.focus({preventScroll:true});
+      const orders = workOrders(stage,world,{audio,clock,prefs,session});
+      const opts:PlayControls={audio,reduced,choose,order:orders.open,
+        tools:()=>overview(world,undefined,true),map:countryside ? () => zoomOut(world.id === 'robot-factory' ? 'factory' : 'depot') : map,village,
+        farm:()=>travel('farm'),factory:()=>travel('factory')};
+      if(world.id==='railway-island'){
+        const leave = trainPlay(stage,opts,session.railway(),writer(error,session.saveRailway));
+        dispose=()=>{orders.close();leave();};
+        return;
+      }
+      const cues=new WebAudioCues();
+      cues.setPreferences(prefs);
+      cues.attachUnlock(stage);
+      const leave=drivePlay(stage,opts,session.workshop(),writer(error,session.saveWorkshop),()=>cues.animal('bot.chime'));
+      dispose=()=>{orders.close();leave();cues.dispose();};
+      return;
+    }
+    const scene = world.id === 'railway-island' ? h('section', 'rail-play') : world.scene({ progress, prefs, audio, open: choose });
     const view = h('div', 'journey-scene');
     view.append(scene);
     page.append(head, error);
@@ -232,7 +401,7 @@ export async function adventureMap(options: MapOptions) {
     page.append(view);
     if (progress.active) {
       // Free building never touches the saved maths question.
-      scene.inert = world.id !== 'robot-factory';
+      scene.inert = world.id !== 'robot-factory' && world.id !== 'railway-island';
     } else {
       const choices = h('div', 'journey-missions');
       for (const mission of world.missions) {
@@ -257,14 +426,26 @@ export async function adventureMap(options: MapOptions) {
       page.append(choices);
     }
     mount(page, world);
+    if (world.id === 'railway-island') {
+      const orders = workOrders(page, world, { audio, clock, prefs, session });
+      const leave = railway(scene, session.railway(), writer(error, session.saveRailway), reduced, audio, travel, orders.open);
+      dispose = () => { orders.close(); leave(); };
+    }
     if (world.id === 'robot-factory') {
-      const reduced = prefs.reducedMotion || prefs.lowStressMode || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      dispose = workshop(scene, session, reduced, progress.completed, audio);
+      const cues = new WebAudioCues();
+      cues.setPreferences(prefs);
+      cues.attachUnlock(scene);
+      const leave=workshop(scene,session,reduced,progress.completed,audio,choose,
+        { railwayParts: session.railway().delivered.parts > 0, pending: pending?.mission.nameKey, blocked: !!progress.active && !pending,
+          sound: instrument => cues.animal('bot.' + instrument) });
+      dispose=()=>{leave();cues.dispose();};
     }
   }
 
   const destination = adventures.find(w => w.id === options.initialWorld);
-  if (destination) overview(destination);
+  if (countryside && newPlaces.some(id=>id===options.initialWorld)) void openProject(options.initialWorld as Place);
+  else if (options.initialWorld === 'village') village();
+  else if (destination) overview(destination);
   else map();
   return root;
 }

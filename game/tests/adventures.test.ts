@@ -1,6 +1,10 @@
+import { freightSnapshot } from '@core/session/freight';
+import { packFreight, loadGoods, depart, setSignal, arrive, unloadGoods } from '@core/session/railway';
+import { arrange } from '@core/session/village';
+import {freshYard, swapStations, yardStations,stations} from '@core/session/factoryYard';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultPreferences } from '@app/accessibility/prefs';
 import { pictures, sharedIdeas } from '@app/adventures/scrapbook';
 import { visibleMinutes } from '@app/adventures/visits';
@@ -326,8 +330,57 @@ describe('same-device visits across worlds', () => {
   });
 });
 
+describe('countryside saves', () => {
+  it('resumes a train with a maths draft, delivers once and keeps siblings independent', async () => {
+    const {visit,saveStore}=await setup();
+    const railway=adventures.find(w=>w.id==='railway-island')!;
+    const a=await visit();
+    const job=a.create(railway,railway.missions[0]!)!;
+    await a.draft(railway,{...job.draft,draft:'7'});
+    const enRoute=depart(setSignal(loadGoods(a.railway(),'parts',2),true));
+    await Promise.all([a.saveRailway(enRoute),a.saveVillage(arrange(a.village(),'seeds',2))]);
+    const b=await visit({...profile,profileId:'sibling'});
+    expect(b.railway().to).toBeUndefined();
+    expect(b.village().displays.seeds).toBe(0);
+    expect(b.resume(railway)).toBeNull();
+    const again=await visit();
+    expect(again.railway().to).toBe('factory');
+    expect(again.village().displays.seeds).toBe(2);
+    expect(again.resume(railway)?.draft.draft).toBe('7');
+    await again.saveRailway(unloadGoods(arrive(again.railway())));
+    expect((await saveStore.loadItemStates(id))).toHaveLength(0);
+    const completed=await visit();
+    expect(unloadGoods(completed.railway()).delivered.parts).toBe(2);
+    const pending=completed.resume(railway)!;
+    await completed.finish(railway,pending,missionResult(pending.task,pending.draft,'number',timing,false));
+    const final=await visit();
+    expect(final.railway().delivered.parts).toBe(2);
+    expect(final.village().displays.seeds).toBe(2);
+    expect(final.resume(railway)).toBeNull();
+    expect(final.recent()).toHaveLength(1);
+  });
+});
+
 describe('Robot Factory on a shared computer',()=>{
   const factory=adventures.find(w=>w.id==='robot-factory')!;
+  it('recovers the last saved robot after consecutive write failures and accepts a retry', async () => {
+    const { visit, saveStore } = await setup();
+    const session = await visit();
+    const original = { ...session.workshop(), paint: 1 };
+    await session.saveWorkshop(original);
+    const failure = new Error('Interrupted');
+    vi.spyOn(saveStore, 'saveJourneys').mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    const retry = { ...original, paint: 3, yard: freshYard() };
+    const writes = await Promise.allSettled([
+      session.saveWorkshop({ ...original, paint: 2 }), session.saveWorkshop(retry),
+    ]);
+    expect(writes.map(w => w.status)).toEqual(['rejected', 'rejected']);
+    await session.flush();
+    expect(session.workshop()).toEqual(original);
+    await session.saveWorkshop(retry);
+    expect((await visit()).workshop()).toEqual(retry);
+  });
+
   it('carries a farm division question into the workshop and updates the same learner',async()=>{
     const {visit,saveStore,clock}=await setup();
     const prior=earlier();
@@ -342,6 +395,8 @@ describe('Robot Factory on a shared computer',()=>{
     expect(job.task.equivalenceKey).toBe(prior.task.equivalenceKey);
     await session.draft(factory,job.draft);
     await session.finish(factory,job,missionResult(job.task,job.draft,'number',timing,false));
+    expect((await visit()).workshop().yard?.cargo).toBe(job.mission.id);
+    expect((await visit({...profile,profileId:'other'})).workshop().yard).toBeUndefined();
     expect(await saveStore.loadItemStates(id)).toMatchObject([{cueItemId,reviewCount:2}]);
     expect(await saveStore.loadWorld(id)).toEqual(farm);
     expect((await saveStore.loadLearner(id))?.atoms[atomId!]).toBeDefined();
@@ -352,15 +407,139 @@ describe('Robot Factory on a shared computer',()=>{
     const a=await visit();
     const job=a.create(factory,factory.missions[0]!)!;
     expect(job.task.intent.practiceFocus).toBe(9);
-    await a.saveWorkshop({...a.workshop(),wheels:2,paint:3});
+    await a.saveWorkshop({...a.workshop(),wheels:2,paint:3,yard:swapStations(freshYard(),"train","garden")});
     await a.draft(factory,{...job.draft,hints:[{stage:3,atMs:2,requested:true,kind:'concept'}]});
     const b=await visit({...profile,profileId:'other'});
     expect(b.workshop().wheels).toBe(0);
+    expect(b.workshop().yard).toBeUndefined();
     expect(b.resume(factory)).toBeNull();
     expect(b.create(factory,factory.missions[0]!)!.task.intent.practiceFocus).toBeUndefined();
     const again=await visit();
     expect(again.workshop()).toMatchObject({wheels:2,paint:3});
+    expect(yardStations(again.workshop().yard!)).toEqual(["mill","garden","train",...stations.slice(3)]);
     expect(again.resume(factory)?.draft.hints).toHaveLength(1);
     expect(again.resume(factory)?.task.canonicalAnswer).toBe(job.task.canonicalAnswer);
+  });
+});
+
+import {jobMission} from '@app/adventures/workOrders';
+describe('working in the scene',()=>{
+  for(const [id,job] of [['robot-factory','mill'],['railway-island','tickets']] as const){
+    const base=adventures.find(w=>w.id===id)!;
+    const mission=jobMission(job);
+    const work={...base,missions:[mission],orderId:mission.id,advance:undefined};
+    it(id+' accepts the keeper’s open maths, from counting through division',()=>{
+      const seen = new Set<string>();
+      for (const atom of [...cases,'div.concept.grouping','div.concept.sharing']){
+        const question=buildQuestion(work, mission, intent(atom), 31, []);
+        expect(question,atom).toBeTruthy();
+        const {task,draft}=question!;
+        expect(t(task.promptTextKey,task.promptSlots)).not.toMatch(/[⟦{}]/);
+        expect(restoreQuestion(work,draft)?.task).toEqual(task);
+        seen.add(draft.relation);
+      }
+      expect(seen.size).toBe(7);
+    });
+    it(id+' keeps a paused tools task and commits the job with its learning record once',async()=>{
+      const {visit,saveStore}=await setup();
+      const a=await visit();
+      const original=a.create(base,base.missions[0]!)!;
+      await a.draft(base,original.draft);
+      const order=a.create(work,mission)!;
+      await a.draft(work,{...order.draft,draft:'13'});
+      const b=await visit();
+      const next=b.resume(work)!;
+      expect(next.draft.draft).toBe('13');
+      const result=missionResult(next.task,next.draft,'number',timing,true);
+      const effect=id==='railway-island'?{railway:loadGoods(b.railway(),'parts',2)}:{workshop:{...b.workshop(),yard:{...freshYard(),order:'packed' as const}}};
+      await b.finish(work,next,result,effect);
+      await expect(b.finish(work,next,result,effect)).rejects.toThrow();
+      const c=await visit();
+      expect(c.resume(base)?.draft).toEqual(original.draft);
+      expect(c.resume(work)).toBeNull();
+      expect(c.region(base).visits[mission.id]).toBe(1);
+      if(id==='railway-island')expect(c.railway().cargo?.count).toBe(2);
+      else expect(c.workshop().yard?.order).toBe('packed');
+      expect((await saveStore.loadLearner('keeper-1'))!.atoms[next.task.intent.atomId]).toBeTruthy();
+    });
+  }
+});
+
+describe('the depot loading order', () => {
+  const base = adventures.find(w => w.id === 'railway-island')!;
+  const mission = jobMission('parts');
+  const work = { ...base, missions: [mission], orderId: mission.id, advance: undefined };
+
+  it('offers a physical job for every maths relation', () => {
+    const seen = new Set<string>();
+    for (const atom of [...cases, 'div.concept.grouping', 'div.concept.sharing']) {
+      const { task, draft } = buildQuestion(work, mission, intent(atom), 31, [])!;
+      expect(task.promptTextKey).toBe('freight.' + draft.relation);
+      expect(t(task.promptTextKey, task.promptSlots)).not.toMatch(/[⟦{}]/);
+      expect(restoreQuestion(work, draft)?.task).toEqual(task);
+      seen.add(draft.relation);
+    }
+    expect(seen.size).toBe(7);
+  });
+
+  it('keeps a short load and records assisted correction once with the actual packed crates', async () => {
+    const { visit, saveStore } = await setup();
+    const first = await visit();
+    const order = first.create(work, mission)!;
+    const total = order.task.canonicalAnswer;
+    const partial = freightSnapshot([1, 0, 0, 0]);
+    await first.draft(work, { ...order.draft, pieces: partial, misses: 1, firstResponse: 1,
+      hints: [{ stage: 3, atMs: 1, requested: false, kind: 'concept' }], usedManipulative: true });
+    const next = await visit();
+    const resumed = next.resume(work)!;
+    expect(resumed.draft.pieces).toEqual(partial);
+    const loads = Array.from({ length: 4 }, (_, i) => Math.floor((total + i) / 4));
+    const done = { ...resumed.draft, pieces: freightSnapshot(loads) };
+    const result = missionResult(resumed.task, done, 'physical', timing, true);
+    expect(result).toMatchObject({ firstResponse: 1, finalResponse: total, independentlyCorrect: false,
+      usedManipulative: true, repaired: true, assistLevel: 3 });
+    const effect = { railway: packFreight(next.railway(), 'parts', total, loads.filter(Boolean)) };
+    await next.finish(work, resumed, result, effect);
+    await expect(next.finish(work, resumed, result, effect)).rejects.toThrow();
+    const again = await visit();
+    expect(again.railway().cargo?.loads).toEqual(loads.filter(Boolean));
+    expect(again.resume(work)).toBeNull();
+    expect((await saveStore.loadLearner('keeper-1'))!.atoms[resumed.task.intent.atomId]).toBeTruthy();
+  });
+});
+
+describe('shared practical work',()=>{
+  it('shares grouping and energy only in their own tracks, saving skill changes with the project',async()=>{
+    const {visit,saveStore}=await setup();
+    const a=await visit();
+    const project={data:{complete:true},jobs:1,gifts:1};
+    await a.saveProject('builders-yard',project,'groups','success');
+    await a.saveProject('wildwood',project,'groups','success');
+    await a.saveProject('power-planet',project,'energy','success');
+    await a.saveProject('moon-base',project,'energy','success');
+    const b=await visit();
+    expect(b.challenge('groups').level).toBe(2);
+    expect(b.challenge('energy').level).toBe(2);
+    expect(b.challenge('length').level).toBe(1);
+    await b.saveVillage(b.village(),'groups','miss');
+    expect(b.challenge('groups')).toEqual({level:2,help:true});
+    await b.saveVillage(b.village(),'groups','miss');
+    expect(b.challenge('groups').level).toBe(1);
+    expect(b.challenge('energy').level).toBe(2);
+    const other={...profile,profileId:'keeper-2'};
+    await saveStore.putProfile(other);
+    const c=await visit(other);
+    expect(c.challenge('groups')).toEqual({level:1,help:false});
+    expect(c.project('wildwood').jobs).toBe(0);
+    expect((await visit()).project('wildwood')).toEqual(project);
+  });
+  it('reverts a failed write and accepts a single retry',async()=>{
+    const {visit,saveStore}=await setup();
+    const a=await visit(),project={data:{target:3},jobs:1,gifts:1};
+    vi.spyOn(saveStore,'saveJourneys').mockRejectedValueOnce(new Error('quota'));
+    await expect(a.saveProject('builders-yard',project,'length','success')).rejects.toThrow();
+    expect(a.project('builders-yard').jobs).toBe(0);
+    await a.saveProject('builders-yard',project,'length','success');
+    expect((await visit()).challenge('length').level).toBe(1);
   });
 });

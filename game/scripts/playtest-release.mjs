@@ -8,54 +8,98 @@ const browser = await launchPlaytest(false, false);
 try {
   const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 820 } });
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  const button = name => page.getByRole('button', { name, exact: true });
+  page.on('pageerror', (e) => errors.push(e.message));
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const ids = [
+    'little-acres',
+    'robot-factory',
+    'railway-island',
+    'village',
+    'builders-yard',
+    'wildwood',
+    'power-planet',
+    'moon-base',
+  ];
+  const names = [
+    'Little Acres',
+    'Robot Factory',
+    'The Railway',
+    'The village',
+    'Builder’s Yard',
+    'Wildwood',
+    'Power Planet',
+    'Moon Base',
+  ];
   for (const path of ['/', '/worlds/']) {
     await page.goto(path);
-    assert.equal(await page.locator('article.place-soon .place-badge').count(), 6);
-    assert.equal(await page.locator('.place-soon :is(a,button,[tabindex])').count(), 0);
-    assert.equal(await page.locator('a[href*="?world="]').count(), 1);
-    assert.match(await page.locator('a.place').getAttribute('href'), /world=little-acres$/);
+    const links = await page
+      .locator('a.place[href*="?world="]')
+      .evaluateAll((anchors) => anchors.map((a) => a.href));
+    assert.deepEqual(links.sort(), ids.map((id) => baseURL + '/play/?world=' + id).sort());
+    assert.equal(await page.locator('.place-soon').count(), 0);
+    for (const src of await page.locator('a.place img').evaluateAll((imgs) => imgs.map((img) => img.src))) {
+      const response = await page.request.get(src);
+      assert.match(response.headers()['content-type'], /^image\//);
+    }
   }
-  for (const id of ['starbase','dragon-academy','railway-island','dinosaur-expedition','monster-hotel','robot-factory']) {
+  await page.goto('/play/');
+  await page.locator('[data-land-target="farm"]').waitFor();
+  assert.equal(await page.locator('[data-land-target]:visible').count(), 8);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  for (const [i, id] of ids.entries()) {
     await page.goto('/play/?world=' + id);
-    await button('Choose a world').waitFor();
-    assert.equal(await page.getByRole('button', {name: /^Visit /}).count(), 0);
+    await button('Visit ' + names[i]).waitFor();
+  }
+  for (const id of ['starbase', 'dragon-academy', 'dinosaur-expedition', 'monster-hotel']) {
+    await page.goto('/play/?world=' + id);
+    await button('Choose a place').waitFor();
+    assert.equal(await page.getByRole('button', { name: /^Visit / }).count(), 0);
   }
   await page.locator('input').first().fill('Robin');
-  await button('Choose a world').click();
+  await button('Choose a place').click();
   const farm = page.locator('[data-destination="little-acres"]');
   await farm.waitFor();
-  assert.equal(await page.locator('[data-destination]').count(), 1);
-  const cards = page.locator('article[data-upcoming]');
-  assert.equal(await cards.count(), 6);
-  assert.equal(await cards.locator('button,a,[tabindex]').count(), 0);
-  for (const card of await cards.all()) {
-    assert.equal(await card.locator('small').innerText(), 'Coming soon');
-    await card.click();
-    assert.ok(await farm.isVisible());
-  }
+  assert.deepEqual(
+    (
+      await page
+        .locator('[data-destination],[data-hub]')
+        .evaluateAll((els) => els.map((e) => e.dataset.destination ?? e.dataset.hub))
+    ).sort(),
+    [...ids].sort(),
+  );
+  assert.equal(await page.locator('[data-upcoming]').count(), 0);
   // Simulate an existing keeper with a favourite from the illustrated release.
   await page.evaluate(async () => {
-    const read = req => new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+    const read = (req) =>
+      new Promise((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
     const db = await read(indexedDB.open('little-acres'));
     const [profileId] = await read(db.transaction('profiles').objectStore('profiles').getAllKeys());
-    const current = { profileId, schemaVersion: 1, favourite: 'starbase',
-      worlds: { starbase: { completed: 1, visits: { launch: 1 }, lastMission: 'launch' } } };
-    await read(db.transaction('meta', 'readwrite').objectStore('meta').put({key: 'journey.' + profileId, current}));
+    const current = {
+      profileId,
+      schemaVersion: 1,
+      favourite: 'starbase',
+      worlds: { starbase: { completed: 1, visits: { launch: 1 }, lastMission: 'launch' } },
+    };
+    await read(
+      db
+        .transaction('meta', 'readwrite')
+        .objectStore('meta')
+        .put({ key: 'journey.' + profileId, current }),
+    );
     db.close();
   });
   await page.reload();
-  await button('Choose a world').click();
+  await button('Choose a place').click();
   await button('My scrapbook').click();
   const old = page.locator('[data-picture=starbase]');
   await old.waitFor();
   assert.equal(await old.locator('button,a').count(), 0);
   await page.goto('/play/');
-  await button('Choose a world').click();
+  await button('Choose a place').click();
   await farm.click();
   await button('Show me round').waitFor();
   assert.deepEqual(errors, []);

@@ -27,7 +27,7 @@ function cab(station: Station, relation: Relation, values: Record<string, number
   return { ...view, ...ctx, press, get }
 }
 
-describe('Railway Island', () => {
+describe('The Railway', () => {
   it('makes station choices and earlier deliveries visible without requiring motion', () => {
     expect(lintCatalogue(strings)).toEqual([])
     const open = vi.fn()

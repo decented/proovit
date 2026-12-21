@@ -186,7 +186,7 @@ describe('the island timetable', () => {
     expect(ctx.change).toHaveBeenLastCalledWith([controls.here], 'keyboard')
     alternate.solve()
     expect(alternate.el.querySelector('.ri-orders')!.textContent).toContain('The last carries 1.')
-    expect(alternate.el.querySelector('.ri-orders')!.textContent).toContain('The new coastal line')
+    expect(alternate.el.querySelector('.ri-orders')!.textContent).toContain('The new valley line')
     alternate.destroy()
   })
 })

@@ -1,10 +1,11 @@
+import { factoryRenderer } from './renderer';
 import * as T from 'three';
 import { feel } from '@tuning/index';
 import { block, discard, factoryRobot } from '@world/factoryRobot';
-import { courses, trace, type Workshop } from '@core/session/factory';
+import { currentCourse, trace, type Workshop } from '@core/session/factory';
 
 export function stage(host: HTMLElement, completed: number) {
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  const renderer = factoryRenderer();
   const scene = new T.Scene();
   scene.background = new T.Color('#214955');
   const camera = new T.OrthographicCamera(-3.3, 3.3, 2.65, -2.65, 0.1, 50);
@@ -61,7 +62,7 @@ export function stage(host: HTMLElement, completed: number) {
       moving.clear();
       scene.add(moving);
       const p = trace(w, step);
-      const course = courses[w.course]!;
+      const course = currentCourse(w);
       for (const i of course.crates) {
         const x = (i % 4) - 1.5,
           z = Math.floor(i / 4) - 1.5;
@@ -82,8 +83,8 @@ export function stage(host: HTMLElement, completed: number) {
       bot.position.set((p.cell % 4) - 1.5, 0.08, Math.floor(p.cell / 4) - 1.5);
       bot.rotation.y = Math.PI - (p.direction * Math.PI) / 2;
       moving.add(bot);
-      block(bot, '#153645', 0, 0.69, 0.23, 0.2, 0.04, 0.07);
-      block(bot, '#153645', 0, 0.69, 0.286, 0.09, 0.04, 0.07);
+      block(bot, '#153645', 0, 0.705, 0.23, 0.2, 0.04, 0.07);
+      block(bot, '#153645', 0, 0.705, 0.286, 0.09, 0.04, 0.07);
       if (animate && step > 0 && !p.blocked) {
         const from = trace(w, step - 1);
         const end = bot.position.clone();
@@ -97,7 +98,9 @@ export function stage(host: HTMLElement, completed: number) {
         function frame(now: number) {
           const f = Math.min(1, (now - began) / (feel.factoryStepMs * 0.8));
           const ease = f * f * (3 - 2 * f);
+          const travelled = bot.position.distanceTo(start);
           bot.position.lerpVectors(start, end, ease);
+          bot.roll(bot.position.distanceTo(start) - (f === 0 ? 0 : travelled));
           bot.quaternion.slerpQuaternions(origin, rotation, ease);
           render();
           if (f < 1) animation = requestAnimationFrame(frame);

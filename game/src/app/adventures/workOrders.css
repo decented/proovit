@@ -1,0 +1,214 @@
+.journey .work-order {
+  position: fixed;
+  inset: 0 2vw 0 auto;
+  margin: auto 0;
+  width: min(490px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0;
+  border: 2px solid #b38956;
+  border-radius: 24px;
+  background: #fff8e9;
+  color: #203a34;
+  box-shadow: 0 14px 45px #19373450;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.work-order::backdrop {
+  background: #102c2929;
+}
+.journey .work-order .journey-job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px;
+}
+.work-order .journey-heading {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.work-order .journey-heading h1 {
+  font-size: 1.24em;
+  line-height: 1.2;
+  color: #17473d;
+}
+.work-order .journey-heading button {
+  flex-shrink: 0;
+}
+.work-order .journey-stage {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.work-order .journey-tools,
+.work-order .journey-prompt {
+  padding: 4px;
+  gap: 5px;
+  background: transparent;
+}
+.work-order .journey-prompt p {
+  font-size: 1.1em;
+  flex: 1 1 50%;
+}
+.work-order .journey-tools .journey-typed {
+  gap: 5px;
+}
+.work-order .journey-typed label {
+  gap: 4px;
+  font-size: 0.93em;
+}
+.work-order .journey-typed .la-input {
+  width: 4em;
+  min-height: 48px;
+}
+.work-order .la-btn {
+  font-size: 0.94em;
+  padding: 8px 12px;
+  min-height: 48px;
+}
+.work-order .la-btn--primary {
+  background: #246152;
+  color: white;
+  border-color: #19483e;
+}
+.work-order .journey-options {
+  gap: 6px;
+  border-top: 1px solid #dbcca9;
+  padding-top: 8px;
+}
+.work-order .journey-answer {
+  font-size: 1.34em;
+  color: #205847;
+}
+.work-order .journey-problem {
+  position: static;
+}
+@media (max-width: 700px) {
+  .journey .work-order {
+    inset: auto 0 1vh;
+    margin: 0 auto;
+    max-height: 88dvh;
+  }
+  .journey .work-order .journey-job {
+    padding: 10px;
+    gap: 6px;
+  }
+  .work-order .la-btn {
+    font-size: 0.87em;
+    padding: 6px 9px;
+  }
+}
+.potter .signal-job {
+  position: absolute;
+  top: 78px;
+  right: 12px;
+  background: #fff4bd;
+}
+.potter:has(.work-order[open]) :is(.potter-action, .potter-story, .signal-job) {
+  visibility: hidden;
+}
+.journey .work-order .journey-heading {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.journey .work-order .journey-heading h1 {
+  font-size: 1.18em;
+}
+.work-order .order-pieces .op-board {
+  max-height: none;
+  overflow: visible;
+}
+.work-order .order-pieces .op-trays {
+  grid-template-columns: repeat(auto-fit, minmax(79px, 1fr));
+}
+.work-order .order-pieces button.op-tray {
+  min-height: 54px;
+  padding: 3px;
+}
+.work-order .order-pieces .op-help {
+  font-size: 0.98em;
+}
+.work-order .op-check[aria-disabled='true'],
+.work-order .op-done .op-footer {
+  display: none;
+}
+.work-order .journey-feedback:not(:empty) {
+  font-weight: 700;
+  color: #803121;
+}
+.potter .potter-story {
+  max-width: min(510px, calc(100% - 485px));
+}
+@media (max-width: 800px) and (min-height: 511px) {
+  .potter .potter-story {
+    max-width: 94%;
+    bottom: 100px;
+  }
+}
+@media (max-height: 510px) {
+  .potter .potter-story {
+    max-width: calc(100% - 310px);
+  }
+  .potter .potter-foot button {
+    max-width: 135px;
+  }
+}
+@media (max-width: 570px) {
+  .potter .signal-job {
+    top: 65px;
+    right: 8px;
+  }
+  .journey .work-order .journey-heading h1 {
+    font-size: 1.04em;
+  }
+  .work-order .journey-typed label {
+    font-size: 0.84em;
+  }
+  .work-order .journey-typed .la-input {
+    width: 3em;
+  }
+}
+.work-order .journey-typed > button[type='button'] {
+  width: 48px;
+  padding: 0;
+}
+.work-order .journey-typed .la-input {
+  width: 3.5em;
+}
+.work-order .journey-tools .journey-typed {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.work-context,
+.work-receipt,
+.op-count {
+  text-align: center;
+  padding: 5px;
+  line-height: 1.33;
+  color: #305947;
+  font-weight: 650;
+}
+.work-receipt {
+  width: 100%;
+  background: #eff4dc;
+  border-radius: 12px;
+}
+.work-order .op-done .op-count,
+.work-order:has(.journey-answer) .work-context,
+.work-order .op-done .op-help {
+  display: none;
+}
+.work-order .order-pieces .op-count {
+  min-height: 24px;
+}
+@media (max-width: 445px) {
+  .work-order .journey-typed label > span {
+    position: absolute;
+    clip-path: inset(100%);
+  }
+  .work-order .journey-typed .la-input {
+    width: 3em;
+  }
+  .work-order .journey-typed button[type='submit'] svg {
+    display: none;
+  }
+}

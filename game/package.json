@@ -21,6 +21,7 @@
   "scripts": {
     "dev": "vite",
     "dev:worlds": "vite --mode workshop --host 127.0.0.1 --port 5413 --strictPort",
+    "dev:countryside": "vite --mode countryside --host 127.0.0.1 --port 5429 --strictPort",
     "build": "tsc --noEmit && vite build && node scripts/build-sw-manifest.mjs",
     "build:site": "npm run build && node scripts/build-site.mjs",
     "site:art": "node scripts/world-art.mjs",
@@ -34,6 +35,14 @@
     "test:release": "npm run build:site && node scripts/playtest-release.mjs",
     "test:worlds": "node scripts/test-workshop.mjs worlds",
     "test:boards": "node scripts/test-workshop.mjs boards",
+    "test:yard": "node scripts/test-workshop.mjs yard",
+    "test:yard:access": "node scripts/test-workshop.mjs factory-access",
+    "test:trail": "node scripts/test-workshop.mjs trail",
+    "test:countryside": "node scripts/test-workshop.mjs countryside",
+    "test:immersive": "node scripts/test-workshop.mjs immersive",
+    "test:valley": "node scripts/test-workshop.mjs valley",
+    "test:rail:access": "node scripts/test-workshop.mjs rail-access",
+    "test:yard:offline": "node scripts/test-yard-offline.mjs",
     "test:factory": "node scripts/test-workshop.mjs factory",
     "test:play": "npm run build:site && node scripts/playtest.mjs"
   },

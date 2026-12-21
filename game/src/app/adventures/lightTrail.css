@@ -1,0 +1,156 @@
+.potter.on-trail > :not(.potter-land, .light-trail) {
+  display: none !important;
+}
+.light-trail {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.lt-top,
+.lt-bottom {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  z-index: 1;
+  text-align: center;
+}
+.lt-top {
+  top: 6px;
+  margin: auto;
+  width: fit-content;
+  max-width: 96%;
+  border-radius: 18px;
+  padding: 9px 16px;
+  background: #fff8e7f5;
+  border: 2px solid #ac8059;
+  box-shadow: 0 3px 9px #30220842;
+}
+.lt-hint {
+  width: 100%;
+  font-size: 0.95em;
+}
+.lt-hint:empty {
+  display: none;
+}
+.lt-bottom {
+  bottom: 8px;
+  gap: 6px;
+}
+.potter button.lt-cell {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 5px;
+  border: 0;
+  padding: 0;
+  color: #183c36;
+  font-size: clamp(17px, 3vw, 30px);
+  text-shadow: 0 1px 3px #fff;
+}
+.potter button.lt-cell:hover,
+.potter button.lt-cell:focus-visible {
+  background: #fffa;
+  outline: 3px solid #264b4c;
+}
+.potter button.lt-last {
+  box-shadow: inset 0 0 0 4px #a43517;
+}
+.potter button.lt-target {
+  color: #9d3012;
+  font-size: clamp(26px, 5vw, 46px);
+}
+.potter .lt-bottom [data-key='lights.run'],
+.potter .lt-bottom [data-key='lights.next'] {
+  background: #165949;
+  color: white;
+}
+@media (max-width: 680px), (max-height: 550px) {
+  .potter .lt-bottom button {
+    min-height: 50px;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+  .lt-top {
+    padding: 5px 9px;
+    font-size: 14px;
+    gap: 3px 10px;
+  }
+}
+
+.potter .lt-cell::before {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border-radius: 8%;
+  box-shadow:
+    inset 0 0 0 2px #322e1d30,
+    0 2px 0 #fffb;
+  pointer-events: none;
+}
+.lt-link {
+  position: absolute;
+  top: 46%;
+  height: 8%;
+  left: -10%;
+  width: 38%;
+  transform-origin: 158% 50%;
+  border: 1px solid #785018;
+  border-radius: 6px;
+  background: #fff2af;
+  pointer-events: none;
+}
+.lt-number {
+  position: relative;
+}
+.potter .lt-cell[aria-pressed='true'] .lt-number:not(:empty) {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 8px;
+  background: #fff9deb8;
+}
+@media (max-width: 400px) {
+  .potter .potter-head:has([data-key='lights.open']:not([hidden])) button {
+    font-size: 14px;
+    padding: 6px 9px;
+  }
+}
+.journey dialog.potter.lt-basic {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: min(96vw, 980px);
+  height: min(96dvh, 800px);
+  border-radius: 18px;
+  padding: 0;
+  background: #345a52;
+}
+.lt-basic .lt-cell {
+  background: #fff4d4;
+}
+.lt-basic .lt-cell[aria-pressed='true'] {
+  background: #ffbc62;
+}
+.lt-basic .lt-cell[aria-pressed='true']:nth-of-type(2n) {
+  background: #93e0c6;
+}
+.potter .lt-cell .lt-number {
+  white-space: nowrap;
+  letter-spacing: normal;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+.potter .lt-cell[aria-pressed='true'] .lt-number {
+  font-size: clamp(16px, 4.7vw, 26px);
+}
+.potter.lt-basic .lt-cell {
+  display: grid;
+  place-content: center;
+  padding: 0;
+}

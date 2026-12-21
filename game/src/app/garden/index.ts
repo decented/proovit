@@ -18,6 +18,7 @@ import './garden.css';
 interface GardenDeps extends FarmProjectDeps {
   garden?: Garden;
   seed?: 'beans' | 'flowers';
+  railwaySeed?: boolean;
   audio: AudioPromptService;
   clock: Clock;
   reducedMotion: boolean;
@@ -219,8 +220,14 @@ export function createGarden(deps: GardenDeps) {
       if (seed && slot >= 0 && !busy) change(plant(g, slot, seed));
     });
     if (seed) choices.append(donated);
+    const train = deps.railwaySeed ? action('village.byRail', () => {
+      const slot = g.bed.indexOf(null);
+      if (slot >= 0 && !busy) change(plant(g, slot, 'beans'));
+    }) : undefined;
+    if (train) choices.append(train);
     function refresh() {
       donated.disabled = !g.bed.includes(null);
+      if (train) train.disabled = donated.disabled;
       grid.querySelectorAll('button').forEach((patch, i) => {
         patch.addEventListener('click', () => { if (!busy) change(plant(g, i, selected)); });
       });

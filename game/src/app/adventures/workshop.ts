@@ -1,9 +1,26 @@
+import { factoryYard, type YardOptions } from './factoryYard';
 import type { AudioPromptService } from '@core/ports';
 import { t } from '@content/strings';
-import { courses, paints, trace, runTrip, maxSteps, type Design, type Workshop } from '@core/session/factory';
+import {
+  courses,
+  currentCourse,
+  reachable,
+  switchCourse,
+  paints,
+  trace,
+  routeHint,
+  runTrip,
+  keepBuild,
+  openBuild,
+  removeBuild,
+  maxSteps,
+  type Design,
+  type Workshop,
+} from '@core/session/factory';
 import { feel } from '@tuning/index';
 import { h } from '@ui/overlays/dom';
 import type { JourneySession } from './session';
+import { renderGarage } from './garage';
 import './workshop.css';
 
 export const designName = (d: Design) => ({
@@ -17,6 +34,8 @@ export function workshop(
   reduced: boolean,
   completed: number,
   audio: AudioPromptService,
+  choose: (id: string) => void,
+  yardOptions: YardOptions,
 ) {
   const board = h('div', 'rf-board');
   const fallback = h('div', 'rf-grid');
@@ -29,13 +48,28 @@ export function workshop(
   error.setAttribute('role', 'alert');
   const caption = h('div', 'rf-caption');
   const side = h('div', 'rf-side');
-  side.append(board, caption, status, error);
-  el.append(side, controls);
+  side.append(board, caption, status);
+  const yard = h('div', 'rf-yard');
+  const modes = h('div', 'rf-row rf-tabs');
+  const visit = h('button', '', t('yard.visit'));
+  const build = h('button', '', t('yard.build'));
+  const collection = h('button', '', t('factory.garage'));
+  collection.dataset.key = 'factory.garage';
+  audio.attachHoldToHear(collection, 'factory.garage');
+  modes.append(visit, build, collection);
+  const garage = h('section', 'rf-garage');
+  garage.setAttribute('aria-label', t('factory.garage'));
+  const garageContents = h('div', 'rf-garage-contents');
+  const garageStatus = h('div', 'rf-status');
+  garageStatus.setAttribute('role', 'status');
+  garage.append(garageContents, garageStatus);
+  el.append(modes, error, yard, side, controls, garage);
   let w = session.workshop(),
     step = 0,
     message = '',
     timer = 0,
     disposed = false;
+  let mode: 'yard' | 'build' | 'garage' = 'yard';
   let view: ReturnType<typeof import('../../worlds/robot-factory/stage').stage> | undefined;
   let revision = 0;
   function save(next: Workshop) {
@@ -83,12 +117,41 @@ export function workshop(
       timer = window.setTimeout(() => advance(true), feel.factoryStepMs);
     draw(!reduced);
   }
+  function keepCurrent() {
+    const next = keepBuild(w);
+    const key = next === w ? 'factory.alreadyKept' : 'factory.buildKept';
+    if (next !== w) save(next);
+    if (mode === 'garage') {
+      drawGarage().focus({ preventScroll: true });
+      garageStatus.textContent = t(key);
+    } else {
+      message = t(key);
+      draw();
+    }
+  }
+  function drawGarage() {
+    return renderGarage(garageContents, w, audio, {
+      keep: keepCurrent,
+      open: (index) => {
+        save(openBuild(w, index));
+        step = 0;
+        message = t('factory.buildOpened');
+        switchMode('build');
+        build.focus();
+      },
+      remove: (index) => {
+        save(removeBuild(w, index));
+        drawGarage().focus({ preventScroll: true });
+        garageStatus.textContent = t('factory.buildRemoved');
+      },
+    });
+  }
   function draw(animate = false) {
     const focus = controls.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.key
       : undefined;
     const p = trace(w, step),
-      course = courses[w.course]!;
+      course = currentCourse(w);
     view?.show(w, step, animate);
     fallback.replaceChildren();
     for (let i = 0; i < 16; i++) {
@@ -112,7 +175,10 @@ export function workshop(
     board.setAttribute('role', 'img');
     board.setAttribute(
       'aria-label',
-      t('factory.map', { target: course.target + 1, crates: course.crates.map((i) => i + 1).join(', ') }),
+      t('factory.map', {
+        target: course.target + 1,
+        crates: course.crates.map((i) => i + 1).join(', ') || t('factory.none'),
+      }),
     );
     status.textContent =
       message ||
@@ -175,7 +241,56 @@ export function workshop(
       btn(assembly, 'factory.fit', () => change({ wheels: w.wheels + 2 }));
       btn(assembly, 'factory.ready', () => change({ wheels: 4 }));
     }
-    btn(assembly, 'factory.course', () => change({ course: 1 - w.course, commands: [], litres: 0 }));
+    const tracks = row();
+    const custom = courses.length - 1;
+    const selector = h('select');
+    selector.setAttribute('aria-label', t('factory.course'));
+    selector.dataset.key = 'track';
+    courses.forEach((_, i) =>
+      selector.append(
+        new Option(i === custom ? t('factory.custom') : t('factory.track', { n: i + 1 }), String(i)),
+      ),
+    );
+    selector.value = String(w.course);
+    selector.onchange = () => change(switchCourse(w, Number(selector.value)));
+    tracks.append(selector);
+    if (w.course === custom) {
+      controls.append(h('small', '', t('factory.edit')));
+      const cells = h('div', 'rf-editor');
+      for (let i = 0; i < 16; i++) {
+        const occupied = course.crates.includes(i);
+        const target = i === course.target;
+        const key =
+          i === 12
+            ? 'factory.startTile'
+            : target
+              ? 'factory.endTile'
+              : occupied
+                ? 'factory.crateTile'
+                : 'factory.freeTile';
+        const cell = btn(
+          cells,
+          key,
+          () => {
+            const crates = occupied ? course.crates.filter((n) => n !== i) : [...course.crates, i];
+            const next = { ...course, crates };
+            if (!reachable(next)) {
+              status.textContent = t('factory.noPath');
+              return;
+            }
+            change({ layout: next, litres: 0 });
+            controls.querySelector<HTMLElement>('[data-cell="' + i + '"]')?.focus({ preventScroll: true });
+          },
+          occupied,
+          i === 12 || target,
+          { n: i + 1 },
+        );
+        cell.dataset.cell = String(i);
+        cell.setAttribute('aria-label', cell.textContent!);
+        cell.textContent = i === 12 ? '↑' : target ? '★' : occupied ? '▣' : '·';
+      }
+      controls.append(cells);
+    }
     const list = h('div', 'rf-path');
     list.textContent = w.commands.length ? '' : t('robot.empty');
     w.commands.forEach((c, i) => {
@@ -218,6 +333,19 @@ export function workshop(
       disabled,
     ).className = 'primary';
     btn(play, 'factory.step', () => advance(false), undefined, disabled);
+    btn(play, 'robot.hint', () => {
+      stop();
+      step = w.commands.length;
+      const hint = routeHint(w);
+      message =
+        hint.kind === 'move'
+          ? t('factory.hintNext', { command: t('robot.' + hint.command) })
+          : hint.kind === 'blocked'
+            ? t('factory.hintBlocked', { n: hint.step })
+            : t(hint.kind === 'arrived' ? 'factory.hintArrived' : 'factory.hintBudget');
+      draw();
+    });
+    btn(row(), 'factory.keepBuild', keepCurrent);
     if (w.tested) {
       const tested = row();
       tested.append(h('span', '', t('factory.tested', designName(w.tested))));
@@ -232,22 +360,59 @@ export function workshop(
     if (focus)
       controls.querySelector<HTMLElement>('[data-key="' + focus + '"]')?.focus({ preventScroll: true });
   }
-  draw();
-  const gl = document.createElement('canvas').getContext('webgl2');
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  if (gl)
-    void import('../../worlds/robot-factory/stage')
-      .then(({ stage }) => {
-        if (disposed) return;
-        view = stage(board, completed);
-        fallback.hidden = true;
-        view.show(w, step);
-      })
-      .catch(() => {
-        fallback.hidden = false;
-      });
+  let leaveYard: (() => void) | undefined;
+  function switchMode(next: typeof mode) {
+    mode = next;
+    stop();
+    leaveYard?.();
+    leaveYard = undefined;
+    yard.replaceChildren();
+    yard.hidden = next !== 'yard';
+    garage.hidden = next !== 'garage';
+    side.hidden = controls.hidden = next !== 'build';
+    visit.setAttribute('aria-pressed', String(next === 'yard'));
+    build.setAttribute('aria-pressed', String(next === 'build'));
+    collection.setAttribute('aria-pressed', String(next === 'garage'));
+    if (next !== 'build' && view) {
+      view.destroy();
+      view = undefined;
+      fallback.hidden = false;
+    }
+    if (next === 'build') {
+      draw();
+      if (!view)
+        void import('../../worlds/robot-factory/stage')
+          .then(({ stage }) => {
+            if (disposed || mode !== 'build' || view) return;
+            view = stage(board, completed);
+            fallback.hidden = true;
+            view.show(w, step);
+          })
+          .catch(() => {
+            fallback.hidden = false;
+          });
+    } else if (next === 'garage') {
+      garageStatus.textContent = '';
+      drawGarage();
+    } else
+      leaveYard = factoryYard(
+        yard,
+        w,
+        (next) => save({ ...w, yard: next }),
+        choose,
+        reduced,
+        audio,
+        yardOptions,
+        modes,
+      );
+  }
+  visit.onclick = () => switchMode('yard');
+  build.onclick = () => switchMode('build');
+  collection.onclick = () => switchMode('garage');
+  switchMode('yard');
   return () => {
     disposed = true;
+    leaveYard?.();
     stop();
     view?.destroy();
   };

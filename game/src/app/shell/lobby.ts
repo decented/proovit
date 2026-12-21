@@ -28,6 +28,7 @@ export interface LobbyDeps {
   clock: { nowUtcMs(): number };
   formatMoney: (minor: Minor) => string;
   startAt?: { id: string; name: string };
+  countryside?: boolean;
   onWorlds?: (profile: Profile, destination?: string) => void;
   onEveryday?: () => void;
   onGroup?: () => void;
@@ -88,7 +89,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   // A double-tapped Play must hand over exactly ONE session launch; the flag
   // resets when the lobby re-renders (i.e. on every return to it).
   let launching = false;
-  const startLabel = deps.startAt ? { key: 'worlds.open', slots: { world: deps.startAt.name } } : { key: 'worlds.choose' };
+  const startLabel = deps.startAt ? { key: 'worlds.open', slots: { world: deps.startAt.name } } : { key: deps.countryside ? 'play.straight' : 'worlds.choose' };
   function enterWorlds(profile: Profile, destination?: string) {
     if (launching || selected?.profileId !== profile.profileId) return;
     launching = true;
@@ -214,10 +215,10 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
       }
 
       const play = button({
-        key: deps.startAt ? 'worlds.choose' : 'shell.lobby.play',
+        key: deps.startAt || deps.countryside ? 'worlds.choose' : 'shell.lobby.play',
         kind: deps.onWorlds ? 'secondary' : 'primary',
         audio: deps.audio,
-        onPress: () => deps.startAt ? enterWorlds(profile) : launch(profile),
+        onPress: () => deps.countryside ? enterWorlds(profile,'catalogue') : deps.startAt ? enterWorlds(profile) : launch(profile),
       });
       if (deps.onWorlds) {
         const actions = h('div', 'la-door__destinations');
@@ -406,7 +407,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
     form.appendChild(lookRow);
 
     const begin = button({
-      key: deps.startAt ? 'worlds.choose' : 'shell.create.begin',
+      key: deps.startAt || deps.countryside ? 'worlds.choose' : 'shell.create.begin',
       kind: deps.onWorlds ? 'secondary' : 'primary',
       audio: deps.audio,
       onPress: () => void create(),
@@ -455,7 +456,7 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
         draft = null;
         await deps.saveStore.putProfile(profile);
         if (openPractice) deps.onParentArea(profile.profileId, true);
-        else if ((chooseWorld || deps.startAt) && deps.onWorlds) deps.onWorlds(profile, chooseWorld ? deps.startAt?.id : undefined);
+        else if ((chooseWorld || deps.startAt || deps.countryside) && deps.onWorlds) deps.onWorlds(profile, chooseWorld ? deps.startAt?.id : deps.countryside ? 'catalogue' : undefined);
         else deps.onPlay(profile);
       } catch (err) {
         launching = false;

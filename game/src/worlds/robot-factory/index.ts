@@ -1,3 +1,4 @@
+import { parts } from '@core/session/factoryYard';
 import type { Adventure, BenchContext, Relation } from '../contract';
 import { t } from '@content/strings';
 import { h } from '@ui/overlays/dom';
@@ -59,6 +60,9 @@ export const factory: Adventure = {
 
 function bench(ctx: BenchContext) {
   const el = h('div', 'rf-bench');
+  const surface = h('div', 'rf-parts-surface');
+  let view: ReturnType<typeof import('./partsBench').partsBench> | undefined;
+  let disposed = false;
   const steps: number[] = [];
   let solved = false;
   let keyboard = false;
@@ -80,7 +84,8 @@ function bench(ctx: BenchContext) {
   }
   for (const i of ctx.saved ?? []) record(i);
   function paint(focus = -1) {
-    el.replaceChildren();
+    el.replaceChildren(surface);
+    view?.show(state);
     const d = state;
     const row = h('div', 'rf-row');
     el.append(row);
@@ -170,6 +175,26 @@ function bench(ctx: BenchContext) {
       )?.focus({ preventScroll: true });
   }
   paint();
+  const kind = parts.find((p) => p === ctx.mission.id);
+  if (kind && typeof WebGL2RenderingContext !== 'undefined') {
+    void import('./partsBench')
+      .then(({ partsBench }) => {
+        if (disposed) return;
+        view = partsBench(surface, kind, (i) => {
+          if (solved || disposed || move(state, i) === state) return;
+          record(i);
+          ctx.change([...steps], 'tapToPlace');
+          paint();
+        });
+        view.show(state);
+        el.classList.add('rf-solid');
+      })
+      .catch(() => {
+        view?.destroy();
+        view = undefined;
+        surface.hidden = true;
+      });
+  }
   return {
     el,
     solve() {
@@ -178,6 +203,8 @@ function bench(ctx: BenchContext) {
       paint();
     },
     destroy() {
+      disposed = true;
+      view?.destroy();
       el.replaceChildren();
     },
   };

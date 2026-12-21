@@ -151,7 +151,8 @@ import type { EggStallProject } from '@core/types';
 import { activeFocus } from '@core/scheduler/groupFocus';
 import { currentGroupTurn, learningDayFor, practiceToday } from '@core/scheduler/practiceDay';
 import { pendingGroupFocus } from './adventures/state';
-import { playableWorld } from '@content/worldAccess';
+import { countryside, playableWorld } from '@content/worldAccess';
+import { createKeeperProfile } from './shell/defaults';
 import { placeLabel } from '@content/worldNames';
 import { playtimeKey, readPracticeGroup, readPracticeRegister, writePracticeRegister } from './persistence/practiceRegister';
 import { weekStart } from './shell/parent/weeklyNote';
@@ -2502,7 +2503,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
 
     function openGarden(onBack: () => void) {
       openOverlay(createGarden({
-        garden: save.garden, seed: workshop.seeds, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
+        garden: save.garden, seed: workshop.seeds, railwaySeed: (journeys?.railway?.delivered?.seeds ?? 0) > 0, audio, clock, reducedMotion: prefsStore.get().reducedMotion,
         world: worldSnapshot(), currencies: currencyRegistry, resolveString, generatorBuild: APP_VERSION,
         makeIntent: (id) => adhocIntent(id, 'choreRequired'), onBack,
         // Closing here (not via onBack, which would reopen the menu the garden came from)
@@ -4506,22 +4507,25 @@ export async function startGame(root: HTMLElement): Promise<void> {
       await showLobby(profile.profileId);
     }
 
+    function leaveForMap(destination?: string) {
+      if (outcomesInFlight || sessionDisposed) return;
+      runGuarded('switch-world', async () => {
+        // A different destination neither ends a farm day nor settles it.
+        await persistWorld();
+        if (sessionDisposed) return;
+        disposeSession();
+        const current = (await saveStore.listProfiles()).find(p => p.profileId === profile.profileId);
+        if (current) await chooseWorld(current, destination, { fromFarm: !destination && countryside });
+        else await showLobby();
+      }, () => { if (sessionDisposed) void showLobby(profile.profileId); else closeOverlay(); });
+    }
+
     function openPause(): void {
       const api = createPauseMenu({
         onGarden: () => openGarden(openPause),
         picnic: picnicOffer(openPause),
-        onWorlds: () => {
-          if (outcomesInFlight || sessionDisposed) return;
-          runGuarded('switch-world', async () => {
-            // A different destination neither ends a farm day nor settles it.
-            await persistWorld();
-            if (sessionDisposed) return;
-            disposeSession();
-            const current = (await saveStore.listProfiles()).find(p => p.profileId === profile.profileId);
-            if (current) await chooseWorld(current);
-            else await showLobby();
-          }, () => { if (sessionDisposed) void showLobby(profile.profileId); else closeOverlay(); });
-        },
+        onWorlds: () => leaveForMap(),
+        onVillage: playableWorld('village') ? () => leaveForMap('village') : undefined,
         audio, dayNumber:day.dayNumber,
         onAnimalHomes:() => showAnimalHomes(undefined,openPause),
         onArrange: () => openFarmEditor(),
@@ -4832,6 +4836,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       audio,
       formatMoney,
       onPause: () => openPause(),
+      onZoomOut: countryside ? () => leaveForMap() : undefined,
       onArrange: () => { if (!activeOverlay) openFarmEditor(); },
       sound: soundButtons(),
       // Tapping the money opens the shop, from anywhere and in any phase.
@@ -5233,17 +5238,33 @@ export async function startGame(root: HTMLElement): Promise<void> {
     try { history.replaceState(history.state, '', url); } catch { /* Optional. */ }
   }
 
-  async function chooseWorld(profile: Profile, initialWorld?: string): Promise<void> {
+  async function chooseWorld(profile: Profile, initialWorld?: string, entry: {
+    fromFarm?: boolean;
+    provisional?: boolean;
+    needsKeeper?: boolean;
+  } = {}): Promise<void> {
     if (sessionOpen || saveStore.isReadOnly) return;
     sessionOpen = true;
-    try { sessionStorage.setItem(tabKeeperKey, profile.profileId); }
-    catch { /* Restricted storage still allows the picker. */ }
+    function remember() {
+      try { sessionStorage.setItem(tabKeeperKey, profile.profileId); }
+      catch { /* Restricted storage still allows the picker. */ }
+    }
+    if (!entry.provisional) remember();
     try {
       const settings = new PreferencesStore(profile.settings);
       settings.attachRoot(document.documentElement);
       const { adventureMap } = await import('./adventures');
       const map = await adventureMap({
         initialWorld,
+        homeFrom: entry.fromFarm ? 'farm' : undefined,
+        prepareKeeper: entry.provisional && !entry.needsKeeper ? async () => {
+          await saveStore.putProfile(profile);
+          remember();
+        } : undefined,
+        pickKeeper: entry.needsKeeper ? destination => {
+          sessionOpen = false;
+          void showLobby(undefined, false, destination);
+        } : undefined,
         profile: { ...profile, settings: settings.get() }, saveStore, evidenceStore, clock,
         appVersion: APP_VERSION, contentVersion: CONTENT_VERSION,
         audio: new SpeechAudioPrompt({ prefs: () => settings.get() }),
@@ -5253,6 +5274,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
         onParent: () => { sessionOpen = false; void openParentArea(profile.profileId); },
       });
       show(map);
+      document.getElementById('la-boot')?.remove();
       map.querySelector('h1')?.focus({ preventScroll: true });
     } catch (error) {
       sessionOpen = false;
@@ -5292,18 +5314,19 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
   }
 
-  async function showLobby(initialProfileId?: ProfileId, graphicsUnavailable = false): Promise<void> {
+  async function showLobby(initialProfileId?: ProfileId, graphicsUnavailable = false, chosenPlace?: string): Promise<void> {
     currency = getCurrency((await meta.getDisplayCurrency()) ?? 'GBP');
     let selectedKeeper = initialProfileId;
     if (!selectedKeeper) {
       try { selectedKeeper = sessionStorage.getItem(tabKeeperKey) ?? undefined; }
       catch { /* Tab storage is optional in restricted browser sessions. */ }
     }
-    const target = new URL(location.href).searchParams.get('world') ?? '';
+    const target = chosenPlace ?? new URL(location.href).searchParams.get('world') ?? '';
     const name = playableWorld(target) ? placeLabel(target) : undefined;
     document.title = name ? name + ' · ' + t('common.brand') : t('common.brand');
     const lobby = createLobby({
       startAt: name ? { id: target, name } : undefined,
+      countryside: playableWorld('village'),
       initialProfileId: selectedKeeper,
       graphicsUnavailable,
       saveStore,
@@ -5323,7 +5346,11 @@ export async function startGame(root: HTMLElement): Promise<void> {
           installOfferDeclined = true;
         },
       },
-      onPlay: (profile, dest) => { clearDestination(); playFarm(profile, dest); },
+      onPlay: (profile, dest) => {
+        clearDestination();
+        if (!dest && playableWorld('village')) void chooseWorld(profile);
+        else playFarm(profile, dest);
+      },
       onWorlds: (profile, dest) => {
         clearDestination();
         if (dest === 'little-acres') playFarm(profile);
@@ -5505,5 +5532,14 @@ export async function startGame(root: HTMLElement): Promise<void> {
   });
 
   if (!saveStore.isReadOnly && new URL(location.href).searchParams.get('practice') === 'everyday') await openEveryday();
-  else await showLobby();
+  else if (countryside && !saveStore.isReadOnly && !new URL(location.href).searchParams.has('world')) {
+    // Looking around the countryside must not create a farm, a learner or even
+    // a keeper. Only save the default keeper once they choose to start playing.
+    const profiles = await saveStore.listProfiles();
+    let remembered: string | null = null;
+    try { remembered = sessionStorage.getItem(tabKeeperKey); } catch { /* optional */ }
+    const active = profiles.find(p => p.profileId === remembered) ?? (profiles.length === 1 ? profiles[0] : undefined);
+    const profile = active ?? createKeeperProfile(t('shell.create.nameDefault'), t('shell.create.farmDefault'), clock.nowUtcMs());
+    await chooseWorld(profile, undefined, { provisional: !active, needsKeeper: !active && profiles.length > 0 });
+  } else await showLobby();
 }

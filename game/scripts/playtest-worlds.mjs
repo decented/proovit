@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { launchPlaytest } from './playtest-browser.mjs';
 import { preview } from 'vite';
 import { checkLayout, enlargeText } from './playtest-reading.mjs';
-import { backup, directions, practice, school } from './playtest-workflows.mjs';
+import { backup, directions, openDestinationTools, practice, school } from './playtest-workflows.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const large = process.argv.includes('--large');
@@ -56,14 +56,14 @@ async function run(mode, width, height) {
   };
   try {
     await page.goto(origin);
-    await btn('Choose a world').waitFor();
+    await btn('Choose a place').waitFor();
     if (!dev) {
       await page.waitForFunction(() => !!navigator.serviceWorker.controller);
       await context.setOffline(true);
     }
     await page.locator('input').first().fill('Robin');
     if (mode === 'first') {
-      await click('Choose a world');
+      await click('Choose a place');
       await card('starbase').waitFor();
       if (large) await enlargeText(page);
       await checkLayout(page, 'World map');
@@ -73,6 +73,7 @@ async function run(mode, width, height) {
       const destinations = ids.filter(id => id !== 'little-acres');
       for (const world of destinations) {
         await press(card(world));
+        await openDestinationTools(page, world, press);
         await scene.waitFor();
         await checkLayout(page, world);
         const places = await page.locator('[data-mission]').evaluateAll(buttons => buttons.map(el => el.dataset.mission));
@@ -87,10 +88,11 @@ async function run(mode, width, height) {
             await click('Check');
             await click('A clue');
             await click('Save for later');
-            await click('Worlds');
+            await click('Places');
             await page.reload();
-            await click('Choose a world');
+            await click('Choose a place');
             await press(card(world));
+            await openDestinationTools(page, world, press);
             await press(page.locator('.journey-invite button').first());
             await job.waitFor();
             assert.equal(await typed.inputValue(), '999');
@@ -121,7 +123,7 @@ async function run(mode, width, height) {
           assert.ok(record.task.atomIds.length, 'Credited atom in ' + place);
           assert.notEqual(record.task.transferDistance, 'cross-context');
         }
-        await click('Worlds');
+        await click('Places');
         console.log('Played ' + places.length + ' places in ' + world + ', including saved help and reload');
       }
       assert.equal((await read(page, 'worlds')).length, 0);
@@ -132,10 +134,10 @@ async function run(mode, width, height) {
       await click('My scrapbook');
       await checkLayout(page, 'Scrapbook');
       assert.equal(await page.locator('.journey-print').count(), destinations.length);
-      const heart = btn('Favourite world · Starbase');
+      const heart = btn('Favourite place · Starbase');
       await press(heart);
       await page.waitForSelector('.journey-book-actions [aria-pressed=true]');
-      await click('Worlds');
+      await click('Places');
       await card('starbase').locator('.journey-favourite').waitFor();
       const cdp = useFirefox ? null : await context.newCDPSession(page);
       const listeners = async () => (await cdp?.send('Runtime.evaluate', {
@@ -155,12 +157,12 @@ async function run(mode, width, height) {
       await click('Keepers');
       await click('New keeper');
       await page.locator('input').first().fill('Rae');
-      await click('Choose a world');
+      await click('Choose a place');
       await card('starbase').waitFor();
       assert.equal(await page.locator('.journey-favourite').count(), 0);
       await click('My scrapbook');
       await page.locator('.journey-empty').waitFor();
-      await click('Worlds');
+      await click('Places');
       await press(card('starbase'));
       assert.equal(await page.locator('.journey-invite').count(), 0);
       assert.equal(await page.locator('.is-visited').count(), 0);
@@ -185,7 +187,7 @@ async function run(mode, width, height) {
       await btn('Save and finish for now').waitFor();
       await click('Not now');
       await click('Farm menu');
-      await click('Choose a world');
+      await click('Choose a place');
       await card('starbase').waitFor();
       const before = await farm(page);
       const first = (await read(page,'evidence')).at(-1);
@@ -202,9 +204,9 @@ async function run(mode, width, height) {
       assert.equal(await banks.count(), solar.variables.groups);
       await banks.first().press('Enter');
       await click('Save for later');
-      await click('Worlds');
+      await click('Places');
       await page.reload();
-      await click('Choose a world');
+      await click('Choose a place');
       await press(card('starbase'));
       await press(page.locator('.journey-invite button').first());
       await job.waitFor();
@@ -212,7 +214,7 @@ async function run(mode, width, height) {
       for (let i = 1; i < await banks.count(); i++) await banks.nth(i).press('Space');
       await click('Send power');
       await finish();
-      await click('Worlds');
+      await click('Places');
       const second = (await read(page,'evidence')).at(-1);
       assert.equal(second.task.probeSource.seq, first.seq);
       assert.equal(second.task.cueItemId, first.task.cueItemId);
@@ -229,7 +231,7 @@ async function run(mode, width, height) {
       assert.match(pair, /Little Acres/);
       assert.match(pair, /Starbase/);
       assert.match(pair, /= 90/);
-      await click('Worlds');
+      await click('Places');
       await press(card('little-acres'));
       await jobs.waitFor();
       assert.deepEqual((await farm(page)).dayState.chores, before.dayState.chores);

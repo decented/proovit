@@ -79,7 +79,7 @@ async function visit(mode) {
     assert.ok(response.ok());
     if (offline) assert.ok(response.fromServiceWorker(), 'Relaunch must come from the installed copy');
     const button = name => page.getByRole('button', { name, exact: true });
-    await button('Choose a world').waitFor();
+    await button('Choose a place').waitFor();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const version = document.querySelector('meta[name=little-acres-build]').content;
@@ -95,7 +95,7 @@ async function visit(mode) {
     });
     assert.ok(cached, 'Worker is missing files for the running build');
     if (mode === 'install') await page.locator('input').first().fill('Piper');
-    await button('Choose a world').click();
+    await button('Choose a place').click();
     await page.getByText('Playing as Piper', {exact: true}).waitFor();
     assert.equal(await page.locator('[data-upcoming]').count(), 6);
     assert.equal(await page.locator('[data-destination]').count(), 1);

@@ -35,11 +35,12 @@ function makeSound(over: Partial<{ musicMuted: boolean; effectsMuted: boolean }>
   }
 }
 
-function makeHud(sound?: ReturnType<typeof makeSound>) {
+function makeHud(sound?: ReturnType<typeof makeSound>, onZoomOut?: () => void) {
   return createHud({
     audio: fakeAudio(),
     formatMoney: (minor) => `£${(minor / 100).toFixed(2)}`,
     onPause: () => undefined,
+    onZoomOut,
     ...(sound ? { sound } : {}),
   })
 }
@@ -47,6 +48,23 @@ function makeHud(sound?: ReturnType<typeof makeSound>) {
 const music = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.la-hud__sound--music')
 const sounds = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.la-hud__sound--sounds')
 const iconPath = (btn: HTMLElement) => btn.querySelector('path')!.getAttribute('d')
+
+describe('HUD countryside navigation', () => {
+  it('appears only when wired, beside the Farm menu, and activates the supplied callback', () => {
+    const onZoomOut = vi.fn()
+    const standalone = makeHud(makeSound())
+    expect(standalone.el.querySelector('.la-hud__zoom-out')).toBeNull()
+
+    const hud = makeHud(makeSound(), onZoomOut)
+    const zoomOut = hud.el.querySelector<HTMLButtonElement>('.la-hud__zoom-out')!
+    expect(zoomOut.type).toBe('button')
+    expect(zoomOut.textContent).toBe('Zoom out')
+    expect(zoomOut.getAttribute('data-hold-to-hear')).toBe('hud.zoomOut')
+    expect(zoomOut.nextElementSibling).toBe(hud.el.querySelector('.la-hud__pause'))
+    zoomOut.click()
+    expect(onZoomOut).toHaveBeenCalledOnce()
+  })
+})
 
 describe('HUD music and sounds buttons', () => {
   beforeEach(() => {

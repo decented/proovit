@@ -1,3 +1,5 @@
+import type { Railway } from '@core/session/railway';
+import type { Village } from '@core/session/village';
 import type { Workshop } from '@core/session/factory';
 import type { PlayDays } from './visits';
 import type { ActivityResult, HintEvent, ProbeSource, ProfileId, TaskIntent } from '@core/types';
@@ -17,6 +19,7 @@ export interface MissionDraft {
   offeredOn?: string;
   pieces?: readonly number[];
   draft?: string;
+  demonstrated?: boolean;
   firstResponse?: number | null;
   misses: number;
   hints: readonly HintEvent[];
@@ -28,17 +31,22 @@ export interface MissionDraft {
 
 export interface Region extends AdventureProgress {
   active?: MissionDraft;
+  orders?: Record<string, MissionDraft>;
   playDays?: PlayDays;
   /** Prevent an already accepted or dismissed invitation from nagging. */
   lastProbeSeq?: number;
 }
 
 export interface JourneyLog {
+  practical?: import('@core/session/practicalSkills').SkillRecord;
+  valley?: import('../../worlds/valley/contract').ValleySave;
   workshop?: Workshop;
+  railway?: Railway;
+  village?: Village;
   schemaVersion: 1;
   profileId: ProfileId;
   worlds: Partial<Record<WorldId, Region>>;
-  favourite?: WorldId | 'little-acres';
+  favourite?: WorldId | 'little-acres' | import('../../worlds/valley/contract').Place;
 }
 
 export function emptyJourney(profileId: ProfileId): JourneyLog {
@@ -50,9 +58,9 @@ export function regionOf(log: JourneyLog, id: WorldId): Region {
 }
 
 export function pendingGroupFocus(log: JourneyLog | null, date: string, focus: TaskIntent['practiceFocus']) {
-  return !!log && Object.values(log.worlds).some(({ active }) =>
-    active?.offeredOn === date && active.intent.practiceFocus === focus &&
-    active.intent.selectionReasonCodes.includes('GROUP_FOCUS'));
+  return !!log && Object.values(log.worlds).some(({ active, orders }) =>
+    [active, ...Object.values(orders ?? {})].some(job => job?.offeredOn === date &&
+      job.intent.practiceFocus === focus && job.intent.selectionReasonCodes.includes('GROUP_FOCUS')));
 }
 
 export function withRegion(log: JourneyLog, id: WorldId, region: Region): JourneyLog {
@@ -104,6 +112,8 @@ export function isJourneyLog(value: unknown): value is JourneyLog {
       && (world.network === undefined || (object(world.network) && Object.values(world.network).every(Number.isFinite)))
       && (world.playDays === undefined || (object(world.playDays)
         && Object.entries(world.playDays).every(([day, ms]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && count(ms))))
+      && (world.orders === undefined || (object(world.orders) &&
+        Object.entries(world.orders).every(([id, job]) => validDraft(job) && (job as MissionDraft).missionId === id)))
       && (world.active === undefined || validDraft(world.active));
   });
 }

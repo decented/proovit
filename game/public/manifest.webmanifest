@@ -1,7 +1,7 @@
 {
-  "name": "Proovit · Six maths worlds",
+  "name": "Proovit · Maths adventures",
   "short_name": "Proovit",
-  "description": "Choose a world to practise maths or open Everyday maths for adults. Free, open source and playable offline.",
+  "description": "Explore Little Acres to practise maths or open Everyday maths for adults. Free, open source and playable offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

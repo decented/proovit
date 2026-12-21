@@ -1,3 +1,6 @@
+import { newWorkshop, keepBuild } from '@core/session/factory';
+import { freshYard, swapStations } from '@core/session/factoryYard';
+import { projectsState } from '@core/session/factoryProjects';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +66,31 @@ beforeEach(async () => {
 afterEach(() => { target.close(); store.close(); vi.restoreAllMocks(); });
 
 describe('one-keeper encrypted files', () => {
+  it('restores a garage, a rearranged yard, a parade and a half-finished repair trip together', async () => {
+    const projects = projectsState();
+    projects.parade.installed = { ...projects.parade.draft, motion: 'pairs' };
+    const session = await visit(store);
+    await session.saveWorkshop({
+      ...keepBuild({ ...newWorkshop(), paint: 3, wheels: 4, commands: ['left'] }),
+      yard: {
+        ...swapStations(freshYard(), 'garden', 'train'), order: 'packed', dusk: true, projects,
+        trail: { trip: 2, x: 6, z: -5, helped: ['orchard'] },
+      },
+    });
+    await session.saveVillage({site:'parts', displays:{seeds:2,parts:1,produce:3}});
+    await session.saveRailway({...session.railway(), at:'village', route:'farm', to:'farm', green:true,
+      cargo:{kind:'seeds',count:3}});
+    const file = await seal(JSON.stringify(await snapshot(store, id, at)));
+    const decoded = parseSnapshot(await unseal(file.data, file.code));
+    const copy = await restoreCopy(target, decoded, 'Oak');
+    const restored = await visit(target, copy);
+    expect(restored.workshop()).toEqual(session.workshop());
+    expect(restored.village()).toEqual(session.village());
+    expect(restored.railway()).toEqual(session.railway());
+    await restored.saveWorkshop(newWorkshop());
+    expect((await visit(store)).workshop().garage).toHaveLength(1);
+  });
+
   it('carries a moved pen, path and turned decoration into the restored farm', async () => {
     const farm = newWorldSave(id);
     farm.dayState = createSessionDirector({ lastDayNumber: () => 0 }).startDay(id, clock.localDate());

@@ -15,6 +15,7 @@ export interface PauseMenuDeps {
   picnic?: { key: string; open: () => void };
   onArrange?: () => void;
   onWorlds?: () => void;
+  onVillage?: () => void;
   onResume: () => void;
   onSettings: () => void;
   /** Orchestrator performs the silent save, then returns to the lobby. */
@@ -74,6 +75,7 @@ export function createPauseMenu(deps: PauseMenuDeps): PauseMenuApi {
   });
   stack.appendChild(fullscreenBtn);
 
+  if (deps.onVillage) stack.append(button({ key: 'village.name', audio: deps.audio, onPress: deps.onVillage }));
   if (deps.onWorlds) stack.append(button({ key: 'worlds.choose', audio: deps.audio, onPress: deps.onWorlds }));
   // Save and return in one action.
   stack.appendChild(

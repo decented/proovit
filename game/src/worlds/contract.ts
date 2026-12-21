@@ -59,6 +59,8 @@ export interface Workbench {
 
 export interface Adventure {
   id: WorldId;
+  /** A contextual job has its own checkpoint alongside the ordinary mission. */
+  orderId?: string;
   nameKey: StringKey;
   introKey: StringKey;
   colour: string;

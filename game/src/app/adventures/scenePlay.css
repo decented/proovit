@@ -1,0 +1,285 @@
+.journey[data-world] .journey-scene.potter,
+.journey .potter {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  overflow: hidden;
+  background: #c7e6cf;
+  color: #293d30;
+  max-width: none;
+  margin: 0;
+}
+.potter-land,
+.potter-land canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+.potter-head,
+.potter-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(8px, 1.6vw, 20px);
+  pointer-events: none;
+}
+.potter-head {
+  top: env(safe-area-inset-top);
+  z-index: 3;
+}
+.potter-foot {
+  bottom: env(safe-area-inset-bottom);
+  align-items: flex-end;
+  z-index: 2;
+}
+.potter button,
+:where(.journey-page) .freight button,
+.journey .potter-back {
+  pointer-events: auto;
+  cursor: pointer;
+  background: #fff9eb;
+  color: #253f38;
+  min-height: 50px;
+  min-width: 50px;
+  border-radius: 26px;
+  border: 2px solid #c7ab83;
+  box-shadow:
+    0 3px 0 #59402545,
+    0 4px 14px #192c1824;
+  padding: 9px 18px;
+  font: inherit;
+  font-weight: 750;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+.potter button:hover {
+  background: #ffedbf;
+}
+.potter button:active {
+  box-shadow: 0 1px 0 #59402545;
+}
+.potter [hidden] {
+  display: none !important;
+}
+.potter button.potter-action {
+  position: absolute;
+  transform: translateX(-50%);
+  border: 2px solid #902e20;
+  color: white;
+  background: #b9472e;
+  max-width: min(275px, 75%);
+  z-index: 1;
+}
+.potter button.potter-action:hover {
+  background: #92351e;
+}
+.potter-action::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 8px);
+  bottom: -9px;
+  border-top: 10px solid #a63c24;
+  border-inline: 9px solid transparent;
+}
+.potter-action[data-direction='left']::before {
+  content: '← ';
+}
+.potter-action[data-direction='right']::before {
+  content: '→ ';
+}
+.potter-action[data-direction='up']::before {
+  content: '↑ ';
+}
+.potter-action[data-direction='down']::before {
+  content: '↓ ';
+}
+.potter-story {
+  position: absolute;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(510px, calc(100% - 265px));
+  width: max-content;
+  padding: 12px 20px;
+  line-height: 1.4;
+  border-radius: 24px;
+  background: #fffaecf7;
+  box-shadow: 0 3px 12px #24391830;
+  text-align: center;
+}
+.potter-story:empty {
+  display: none;
+}
+.potter-dialog {
+  color: #213f3a;
+  max-width: min(480px, 94%);
+  max-height: 90%;
+  padding: 18px;
+  border: 2px solid #90724e;
+  background: #fff8e7;
+  border-radius: 20px;
+  overflow: auto;
+}
+.potter-dialog h2 {
+  font-size: 1.24em;
+  margin: 0 0 0.5em;
+}
+.potter-dialog::backdrop {
+  background: #15302570;
+}
+.potter-list {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.potter-list button {
+  flex: 1 1 42%;
+}
+.potter .potter-stick {
+  pointer-events: auto;
+  position: relative;
+  width: 94px;
+  height: 94px;
+  flex: none;
+  border-radius: 50%;
+  background: #16372948;
+  border: 3px solid #fff8de9c;
+  touch-action: none;
+  cursor: grab;
+  box-shadow: inset 0 2px 8px #233a3159;
+}
+.potter-stick span {
+  background: #fff9e7d9;
+  border: 2px solid #947f58;
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 2px 6px #162b244d;
+}
+.potter [role='alert']:not(:empty) {
+  position: absolute;
+  z-index: 5;
+  top: 65px;
+  background: white;
+  color: #842d26;
+  padding: 12px;
+}
+@media (max-width: 680px), (max-height: 510px) {
+  .potter button {
+    font-size: 0.94em;
+    padding: 8px 12px;
+  }
+  .potter .potter-stick {
+    width: 78px;
+    height: 78px;
+  }
+  .potter-story {
+    max-width: calc(100% - 24px);
+    bottom: calc(98px + env(safe-area-inset-bottom));
+    padding: 9px 15px;
+    font-size: 0.94em;
+  }
+}
+@media (max-height: 510px) {
+  .potter-story {
+    max-width: calc(100% - 270px);
+    bottom: 15px;
+  }
+}
+.high-contrast .potter button {
+  border-color: currentColor;
+}
+.high-contrast .potter-story {
+  background: white;
+  color: black;
+}
+.potter button.potter-action {
+  width: max-content;
+}
+.potter .potter-foot button {
+  max-width: min(42%, 215px);
+}
+.potter .potter-foot button:only-child {
+  max-width: none;
+}
+.potter .valley-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: clamp(8px, 1.6vw, 18px);
+  pointer-events: none;
+}
+.potter .valley-bar button {
+  pointer-events: auto;
+}
+.potter .valley-bar h1 {
+  color: #234f42;
+  text-align: center;
+  background: #fff9ebed;
+  border-radius: 32px;
+  font-size: clamp(1rem, 2vw, 1.6rem);
+  padding: 10px 19px;
+  box-shadow: 0 2px 6px #30492a45;
+}
+.potter .valley-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  text-align: center;
+  pointer-events: none;
+  color: #293732;
+  background: #fffaecf0;
+  border-radius: 24px;
+  padding: 10px 18px;
+  box-shadow: 0 3px 12px #24391830;
+}
+@media (max-width: 660px), (max-height: 460px) {
+  .valley-bar h1 {
+    position: absolute;
+    clip-path: inset(100%);
+  }
+  .potter .valley-hint {
+    font-size: 0.9em;
+  }
+}
+/* A spare seed packet and a nearby parts bin can each offer an action.
+   Keep the instruction clear of both as the robot crosses the yard. */
+.potter-foot:has(button:not([hidden]) ~ button:not([hidden])) + .potter-story {
+  bottom: calc(98px + env(safe-area-inset-bottom));
+  max-width: min(510px, calc(100% - 32px));
+}
+@media (max-height: 510px) {
+  .potter-foot:has(button:not([hidden]) ~ button:not([hidden])) + .potter-story {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    padding: 6px 14px;
+  }
+}
+
+@media(max-width: 400px) {
+  .potter .valley-bar button {
+    padding-inline: 9px;
+    overflow-wrap: normal;
+    font-size: .91em;
+  }
+}

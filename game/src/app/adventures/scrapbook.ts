@@ -1,3 +1,4 @@
+import { newPlaces, placeNames, placeDetails, type Place as ProjectId } from '../../worlds/valley/contract';
 import { playableWorld } from '@content/worldAccess';
 import { catalogue, t } from '@content/strings';
 import { linkedExample } from '@core/evidence/transfer';
@@ -10,13 +11,14 @@ import hero from '../shell/art/hero-wide.webp';
 import { avatarChip } from '../shell/avatar';
 import type { JourneySession } from './session';
 
-type Place = WorldId | 'little-acres';
+type Place = WorldId | 'little-acres' | ProjectId;
 interface Picture {
   id: Place;
   name: string;
   colour: string;
   notes: string[];
   world?: Adventure;
+  project?: ProjectId;
 }
 
 /** Memories are a view over what happened. No counter, attendance target
@@ -31,7 +33,7 @@ function farmNotes(farm: WorldSave): string[] {
   return notes;
 }
 
-export function pictures(session: Pick<JourneySession, 'farm' | 'region'>) {
+export function pictures(session: Pick<JourneySession, 'farm' | 'region'> & Partial<Pick<JourneySession, 'workshop' | 'railway' | 'project'>>) {
   const entries: Picture[] = [];
   const farm = session.farm;
   if (farm?.dayState) entries.push({
@@ -39,9 +41,31 @@ export function pictures(session: Pick<JourneySession, 'farm' | 'region'>) {
   });
   for (const world of adventures) {
     const region = session.region(world);
-    if (!region.completed && !region.active && !region.playDays) continue;
     const notes = world.missions.filter(m => region.visits[m.id]).map(m => m.nameKey);
+    for(const key of Object.keys(region.visits)){
+      if(key.startsWith('order-') && catalogue['work.'+key.slice(6)]) notes.push('work.'+key.slice(6));
+    }
+    if (world.id === 'robot-factory') {
+      const robot = session.workshop?.();
+      const yard = robot?.yard;
+      if (robot?.garage?.length) notes.push('trail.memory.garage');
+      if (yard?.border && Object.keys(yard.border).length) notes.push('trail.memory.beds');
+      if (yard?.projects?.band.installed) notes.push('trail.memory.band');
+      if (yard?.projects?.parade.installed) notes.push('trail.memory.parade');
+      if (yard?.trail?.trip || yard?.trail?.helped?.length) notes.push('trail.memory.trail');
+    }
+    if (world.id === 'railway-island' && session.railway) {
+      const rail = session.railway();
+      if (Object.values(rail.delivered).some(n => n > 0)) notes.push('village.railMemory');
+      else if (rail.trips) notes.push('village.rideMemory');
+    }
+    if (!notes.length && !region.completed && !region.active && !region.playDays) continue;
     entries.push({ id: world.id, name: t(world.nameKey), colour: world.colour, notes, world });
+  }
+  for(const id of newPlaces){
+    const work=session.project?.(id);
+    if(!work?.gifts)continue;
+    entries.push({id,project:id,name:placeNames[id],colour:placeDetails[id][1],notes:['play.memory.'+id]});
   }
   return entries;
 }
@@ -75,7 +99,7 @@ export function sharedIdeas(records: readonly EvidenceRecord[], keeper: string) 
 }
 
 export function scrapbook(
-  profile: Profile, session: JourneySession, audio: AudioPromptService, back: () => void, visit: (world?: Adventure) => void,
+  profile: Profile, session: JourneySession, audio: AudioPromptService, back: () => void, visit: (world?: Adventure | ProjectId) => void,
 ) {
   const page = h('div', 'journey-page journey-book');
   const head = h('header', 'journey-heading');
@@ -111,13 +135,16 @@ export function scrapbook(
       button({ key: 'worlds.choose', audio, kind: 'primary', onPress: back }));
     page.append(start);
   }
-  for (const { id, name, colour, notes, world } of entries) {
+  for (const { id, name, colour, notes, world, project } of entries) {
     const sheet = h('article', 'journey-print');
     sheet.dataset.picture = id;
     sheet.style.setProperty('--ink', colour);
     const art = h('div', 'journey-landscape');
     art.setAttribute('aria-hidden', 'true');
-    if (world) {
+    if(project){
+      art.classList.add('journey-emblem');
+      art.append(svgIcon(placeDetails[project][0],62));
+    } else if (world) {
       const region = session.region(world);
       art.innerHTML = world.postcard(region.completed, false, region.visits);
       art.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid slice');
@@ -138,7 +165,7 @@ export function scrapbook(
     const heart = button({ key: 'worlds.favourite', audio, kind: 'quiet', onPress: () => void choose(id) });
     heart.setAttribute('aria-label', t('worlds.heart', { world: name }));
     toggles.set(id, heart);
-    const go = button({ key: 'worlds.view', audio, kind: 'secondary', onPress: () => visit(world) });
+    const go = button({ key: 'worlds.view', audio, kind: 'secondary', onPress: () => visit(project ?? world) });
     go.setAttribute('aria-label', t('worlds.open', { world: name }));
     if (playableWorld(id)) actions.append(heart, go);
     else actions.append(h('small', 'journey-badge', t('worlds.soon')));

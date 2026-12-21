@@ -129,6 +129,7 @@ export const shell: StringCatalogue = {
 
   // ——— HUD ———
   'hud.pause': { text: 'Farm menu', iconId: 'menu' },
+  'hud.zoomOut': { text: 'Zoom out', iconId: 'plan' },
   'hud.music.turnOff': { text: 'Turn the music off', iconId: 'music' },
   'hud.music.turnOn': { text: 'Turn the music on', iconId: 'music-off' },
   'hud.sounds.turnOff': { text: 'Turn the sounds off', iconId: 'sound' },

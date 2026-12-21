@@ -401,6 +401,7 @@ button.la-fitrow { cursor: pointer; }
    corner (the row is anchored there and the pair grows to its left). */
 .la-hud__corner { position: absolute; bottom: 12px; right: 12px; display: flex; align-items: center; gap: 4px; }
 .la-hud__corner .la-hud__pause { position: static; }
+.la-hud__navigation { display: flex; gap: 4px; }
 .la-hud__sounds { display: flex; align-items: center; gap: 4px; }
 .la-hud__sound {
   justify-content: center; width: ${target}px; height: ${target}px;
@@ -414,6 +415,11 @@ button.la-fitrow { cursor: pointer; }
 @media (min-width: 681px) and (max-width: 1180px) {
   .la-hud__hint { bottom: calc(24px + ${target}px); width: max-content; max-width: calc(100% - 24px); }
 }
+/* The extra overview control makes the corner wider even on desktop. */
+.la-hud:has(.la-hud__navigation) .la-hud__hint { bottom: calc(32px + ${target}px); width: max-content; max-width: calc(100% - 24px); }
+@media (min-width: 841px) {
+  .la-hud:has(.la-hud__navigation):has(.la-hud__joystick:not([hidden])) .la-hud__hint { bottom: ${target * 2 + 32}px; }
+}
 @media (max-width: 680px) {
   .la-hud__centre { top: calc(24px + ${target}px); }
   .la-hud__offer { top: calc(36px + ${target * 2}px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
@@ -425,6 +431,30 @@ button.la-fitrow { cursor: pointer; }
   .la-hud__corner .la-hud__pause { position: absolute; bottom: 12px; right: 12px; }
   .la-hud__sounds { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 8px; }
   .la-hud__sound { width: ${minTarget}px; height: ${minTarget}px; min-width: ${minTarget}px; min-height: ${minTarget}px; }
+}
+/* Countryside navigation needs a little more space at tablet widths too. */
+@media (max-width: 840px) {
+  .la-hud:has(.la-hud__navigation) .la-hud__corner { display: contents; }
+  .la-hud:has(.la-hud__navigation) .la-hud__sounds { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 8px; }
+  .la-hud:has(.la-hud__navigation) .la-hud__sound { width: ${minTarget}px; height: ${minTarget}px; min-width: ${minTarget}px; min-height: ${minTarget}px; }
+  .la-hud__navigation { position: absolute; bottom: 12px; right: 12px; }
+  .la-hud__navigation .la-hud__pause { position: static; }
+  .la-hud__navigation .la-btn { padding: 6px 8px; margin: 0; justify-content: center; text-align: center; line-height: 1.15; }
+  .la-hud__navigation .la-icon { display: none; }
+  .la-hud:has(.la-hud__joystick:not([hidden])) .la-hud__navigation { max-width: calc(100% - ${target * 2 + 48}px); }
+  .la-hud:has(.la-hud__navigation):has(.la-hud__sounds) .la-hud__hint { left: 12px; transform: none; max-width: calc(100% - ${minTarget + 40}px); }
+}
+@media (max-width: 840px) and (orientation: portrait) {
+  .la-hud:has(.la-hud__navigation):has(.la-hud__joystick:not([hidden])) .la-hud__hint { bottom: ${target * 2 + 32}px; }
+}
+@media (max-width: 840px) and (orientation: landscape) {
+  .la-hud:has(.la-hud__navigation):has(.la-hud__joystick:not([hidden])) .la-hud__hint { left: ${target * 2 + 32}px; transform: none; max-width: calc(100% - ${target * 2 + 32 + minTarget + 40}px); }
+}
+@media (max-width: 370px) {
+  .la-hud:has(.la-hud__navigation) .la-hud__joystick { width: ${minTarget * 2}px; height: ${minTarget * 2}px; }
+  .la-hud:has(.la-hud__navigation) .la-hud__joystick-knob { width: ${minTarget}px; height: ${minTarget}px; }
+  .la-hud:has(.la-hud__joystick:not([hidden])) .la-hud__navigation { max-width: calc(100% - ${minTarget * 2 + 48}px); }
+  .la-hud:has(.la-hud__navigation):has(.la-hud__joystick:not([hidden])) .la-hud__hint { bottom: ${minTarget * 2 + 32}px; }
 }
 .la-hud__fullscreen { top: 68px; right: 12px; }
 .la-hud__interact {
@@ -469,6 +499,7 @@ button.la-fitrow { cursor: pointer; }
 .la-hud--chore .la-hud__hint,
 .la-hud--chore .la-hud__offer,
 .la-hud--chore .la-hud__pause,
+.la-hud--chore .la-hud__navigation,
 .la-hud--chore .la-hud__sounds,
 .la-hud--chore .la-hud__fullscreen,
 .la-hud--chore .la-hud__interact,
@@ -485,6 +516,7 @@ button.la-fitrow { cursor: pointer; }
 .la-hud--farm .la-hud__hint,
 .la-hud--farm .la-hud__offer,
 .la-hud--farm .la-hud__pause,
+.la-hud--farm .la-hud__navigation,
 .la-hud--farm .la-hud__sounds,
 .la-hud--farm .la-hud__fullscreen { display: none; }
 

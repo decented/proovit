@@ -237,7 +237,8 @@ export const minigames: StringCatalogue = {
   // The level names the task's own pieces (N-10) — "6 bundles of straw",
   // never "6 scoops" over a barrow of bedding. Direction-free on purpose:
   // the pen fiction counts what has been carried OUT.
-  'minigame.water.notThere': { text: 'The water is not at the line yet.' },
+  'minigame.water.notThere': { text: 'You have {current}. Count on to {target}, one at a time.' },
+  'minigame.water.tooMuch': { text: 'You have {current}. Take one out at a time until you reach {target}.' },
 
   // --- array-builder (Build the Feed Grid) --------------------------------
   'minigame.array.prompt.build': {

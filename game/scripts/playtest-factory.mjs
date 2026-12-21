@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { preview } from 'vite';
 import { launchPlaytest } from './playtest-browser.mjs';
 import { checkLayout } from './playtest-reading.mjs';
+import { openDestinationTools } from './playtest-workflows.mjs';
 const firefox = process.argv.includes('--firefox');
 const dev = process.argv.includes('--dev');
 const server = dev ? null : await preview({ build: { outDir: 'dist-site' }, preview: { host: '127.0.0.1', port: 0 } });
@@ -22,9 +23,11 @@ try {
     const press = (el) => (phone ? el.tap() : el.click());
     const click = (name) => press(page.getByRole('button', { name, exact: true }));
     const enter = async () => {
-      await click('Choose a world');
+      await click('Choose a place');
       await page.evaluate(()=>document.fonts.ready);
       await press(page.locator('[data-destination="robot-factory"]'));
+      await openDestinationTools(page, 'robot-factory', press);
+      await click('Robot workshop');
     };
     try {
       await page.goto(origin);
@@ -44,6 +47,18 @@ try {
         await press(page.locator('.la-tag').filter({ hasText: 'Finch' }));
       } else await page.locator('input').first().fill('Robin');
       await enter();
+      const track=page.getByLabel('Change course');
+      await track.selectOption({label:'My course'});
+      await click('Add crate to square 9');
+      await click('Add crate to square 14');
+      await page.getByText(/blocks every route/).waitFor();
+      await click('Turn right');
+      await track.selectOption('0');
+      await track.selectOption({label:'My course'});
+      await page.getByRole('button',{name:'Remove crate from square 9'}).waitFor();
+      assert.equal(await page.locator('.rf-path span').count(),1);
+      await track.selectOption('0');
+      assert.equal(await page.locator('.rf-path span').count(),0);
       await click('Teal');
       await click('Fit two wheels');
       await click('Fit two wheels');
@@ -61,20 +76,29 @@ try {
       await click('Run route');
       await page.getByText(/Path swept/).waitFor();
       await click('Use on my farm');
-      await click('Worlds');
+      await click('Places');
       if (phone) {
         await click('Share a copy');
         await page.getByText('On the shelf', {exact:true}).waitFor();
         await click('Keepers');
         await press(page.locator('.la-tag').filter({ hasText: 'Wren' }));
-        await click('Choose a world');
+        await click('Choose a place');
         await click('Use on my farm');
         await page.getByText('Send back to the factory').waitFor();
+        await click('The village');
+        await press(page.locator('[data-key="village.parts"]'));
+        await press(page.locator('.vs-ledger summary'));
+        await page.getByText('From the group shelf · 1').waitFor();
+        await page.getByText('From your farm and factory · 0').waitFor();
+        await page.getByText('One helper is ready for work.').waitFor();
+        await click('Places');
         await press(page.locator('[data-destination="robot-factory"]'));
+        await openDestinationTools(page, 'robot-factory', press);
+        await click('Robot workshop');
         await page.getByText(/Wheels fitted · 0/).waitFor();
         await page.getByText(/On your farm · Teal/).waitFor();
         if (!firefox) {
-          await click('Worlds');
+          await click('Places');
           await press(page.locator('[data-destination="little-acres"]'));
           await click("I'll look round myself");
           await click('Go on');
@@ -88,7 +112,7 @@ try {
         await click('Water carrier');
         await click('Run route');
         await page.getByText(/3 of 6 litres delivered/).waitFor();
-        await click('Worlds');
+        await click('Places');
         await page.reload();
         await enter();
         await page.getByText(/Delivered · 3 of 6/).waitFor();

@@ -166,3 +166,63 @@
     gap: 8px;
   }
 }
+
+.rf-scene [hidden] { display: none; }
+.rf-tabs, .rf-yard, .rf-scene > [role=alert] { grid-column: 1 / -1; }
+.rf-scene > [role=alert]:empty { display:none; }
+.rf-yard { display:grid; gap:9px; }
+.rf-yard-view { border-radius:18px; overflow:hidden; background:#a7ddd7; aspect-ratio:17.8/11.2; }
+.rf-yard-view canvas { display:block; width:100%; height:100%; cursor:pointer; touch-action:manipulation; }
+.rf-docks { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:5px; }
+.journey .rf-docks button[aria-pressed=true] { color:white; background:#185956; }
+.rf-yard .rf-status { padding: 4px 0; }
+.rf-yard-details { display:grid; gap:12px; align-content:start; min-width:0; }
+.rf-yard-details select { font:inherit; max-width:100%; min-height:46px; padding:6px; border-radius:10px; background:white; color:#173f47; }
+.journey .rf-docks button { padding:5px 2px; font-size:clamp(.81rem,3.6vw,1rem); }
+@media(min-width: 860px) {
+  .rf-yard { grid-template-columns:minmax(0,3fr) minmax(220px,1fr); column-gap:18px; }
+  .rf-yard-details { grid-column:2; grid-row:1 / 4; }
+}
+.rf-panel select { min-height:48px; min-width:0; max-width:100%; background:white; color:#183340; border-radius:10px; font:inherit; padding:6px; }
+.rf-editor { display:grid; grid-template-columns:repeat(4,minmax(48px,1fr)); gap:4px; max-width:300px; }
+.journey .rf-editor button { padding:2px; font-size:1.45em; }
+.journey .rf-editor button[aria-pressed=true] { background:#ac5c2c; color:white; }
+.rf-parts-surface:empty,.rf-solid .rf-pieces { display:none; }
+.rf-parts-surface { width:100%; min-width:0; border-radius:16px; overflow:hidden; }
+.rf-parts-surface canvas { display:block; width:100%; height:auto; cursor:pointer; touch-action:manipulation; }
+.journey .rf-arranging .rf-docks button { border-style:dashed; }
+.journey .rf-arranging .rf-docks button[aria-pressed=true] { border-style:solid; background:#ffdc79; color:#14343a; }
+
+.rf-yard-guide:not(:empty) { padding:12px; background:#fff0bf; border-radius:14px; }
+.rf-yard-details > :empty { display:none; }
+.rf-yard-dialog { width:min(720px,94vw); max-height:92dvh; color:#193a40; background:#fffcf0; border:3px solid #37645e; border-radius:22px; padding:clamp(10px,2vw,22px); }
+.rf-yard-dialog::backdrop { background:#142e31a8; }
+.rf-yard-dialog > .rf-row { justify-content:space-between; margin-bottom:1em; }
+.rf-yard-dialog h2 { margin:0; font-size:1.35em; overflow-wrap:anywhere; }
+.rf-job-line { justify-content:space-between; margin:12px 0; padding:12px 0; border-top:1px solid #c8d8c9; }
+.rf-job-line p { font-size:.94em; }
+.journey .rf-links button { background:#185956; color:#fff; border-color:#174e50; }
+.journey .rf-yard-details .rf-row:not([hidden]) { gap:8px; }
+.journey .rf-docks button[aria-pressed=true] { box-shadow:inset 0 -4px #ffbc55; }
+.journey[data-world='robot-factory'] .journey-overview:has(.rf-yard:not([hidden])) { width:100%; max-width:1580px; padding:clamp(8px,1.4vw,22px); gap:10px; }
+.journey[data-world='robot-factory'] .journey-overview:has(.rf-yard:not([hidden])) .journey-scene { max-width:none; }
+.journey[data-world='robot-factory'] .journey-overview:has(.rf-yard:not([hidden])) .journey-heading h1 { font-size:1.6em; }
+.rf-scene:has(.rf-yard:not([hidden])) { padding:10px; gap:10px; border:0; background:#164949; }
+.journey .rf-tabs button { border-radius:24px; }
+.journey .rf-scene:has(.rf-yard:not([hidden])) .rf-tabs button[aria-pressed=true] { color:#163c40; background:#ffdb89; }
+.rf-yard-details { background:#fffaf0; padding:12px; border-radius:17px; }
+.rf-yard-view[hidden] ~ .rf-yard-details { grid-row:auto; }
+.rf-scene > [role=alert]:not(:empty) { padding:10px; color:#772515; background:#fffaf0; }
+.journey[data-world='robot-factory'] .journey-overview:has(.rf-yard:not([hidden])) .journey-missions { margin:0 auto; width:100%; }
+@media(min-width:860px) {
+  .rf-yard { grid-template-columns:minmax(0,1fr) clamp(252px,23vw,340px); gap:8px 12px; }
+  .rf-yard-view { width:100%; align-self:center; }
+  .rf-yard-details { overflow-y:auto; max-height:max(480px,calc(100dvh - 172px)); }
+  .rf-docks { align-self:center; }
+}
+@media(max-width:859px){
+  .rf-yard-details { gap:7px; padding:10px; }
+  .journey[data-world='robot-factory'] .journey-overview:has(.rf-yard:not([hidden])) .journey-heading p:not(.journey-success) { display:none; }
+  .rf-yard-guide:not(:empty) { padding:8px; }
+  .journey .rf-tabs button { font-size:.88em; padding-inline:8px; }
+}

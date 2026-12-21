@@ -339,6 +339,17 @@ describe('water scene vessels', () => {
     ).toBe(true);
   });
 
+  it('counts on from the current feed and clears the hint as soon as the child adds a scoop', () => {
+    const host = makeHost();
+    waterSceneMinigame.mount(fillTask('scoop', 'bowl'), host, cb);
+    const buttons = host.root.querySelectorAll<HTMLButtonElement>('.water-btn');
+    buttons[1]!.click();
+    buttons[2]!.click();
+    expect(host.root.querySelector('[data-mg-caption]')?.textContent).toContain('You have 7. Count on to 10');
+    buttons[1]!.click();
+    expect(host.root.querySelector('[data-mg-caption]')).toBeNull();
+  });
+
   it('draws the bowl for a feeding fill, filled with feed', () => {
     const host = makeHost();
     waterSceneMinigame.mount(fillTask('scoop', 'bowl'), host, cb);

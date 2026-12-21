@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core';
 import { chromeOptions } from './playtest-browser.mjs';
 import { preview } from 'vite';
 import { checkLayout, enlargeText } from './playtest-reading.mjs';
+import { openDestinationTools } from './playtest-workflows.mjs';
 
 const large = process.argv.includes('--large');
 const no3d = process.argv.includes('--no-3d');
@@ -157,9 +158,9 @@ async function resumeAndUndo() {
   const slot = board.locator('.sb-slot[aria-disabled=false]').first();
   await activate(slot);
   await activate(button('Save for later'));
-  await activate(button('Worlds'));
+  await activate(button('Places'));
   await page.reload();
-  await activate(button('Choose a world'));
+  await activate(button('Choose a place'));
   await activate(card('starbase'));
   await activate(page.locator('.journey-invite button').first());
   await board.locator('.sb-slot[aria-pressed=true]').waitFor();
@@ -203,13 +204,13 @@ function checkEvidence(record, draft, world, seq) {
 let where = 'welcome';
 try {
   await page.goto(origin);
-  await button('Choose a world').waitFor();
+  await button('Choose a place').waitFor();
   if (no3d) assert.equal(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), false);
   if (!dev) {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await context.setOffline(true);
   }
-  await activate(button('Choose a world'));
+  await activate(button('Choose a place'));
   await card('starbase').waitFor();
   if (large) await enlargeText(page, activate);
   const ids = (selector, key) => page.locator(selector).evaluateAll((nodes, prop) => nodes.map(node => node.dataset[prop]), key);
@@ -217,6 +218,7 @@ try {
   let count = 0;
   for (const world of destinations) {
     await activate(card(world));
+    await openDestinationTools(page, world, activate);
     await page.locator('.journey-mission').first().waitFor();
     const projects = await ids('[data-mission]', 'mission');
     for (const [i, id] of projects.entries()) {
@@ -245,13 +247,14 @@ try {
       await page.locator('.journey-success').waitFor();
       assert.match(await mission(id).getAttribute('class'), /is-visited/);
     }
-    await activate(button('Worlds'));
+    await activate(button('Places'));
     console.log(world, projects.join(', '));
   }
-  assert.equal(count, 25);
+  assert.ok(!destinations.includes('monster-hotel'));
+  assert.equal(count, 21);
   const before = await saved();
   await page.reload();
-  await activate(button('Choose a world'));
+  await activate(button('Choose a place'));
   await card('starbase').waitFor();
   const after = await saved();
   assert.deepEqual(after.evidence, before.evidence);

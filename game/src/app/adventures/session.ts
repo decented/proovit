@@ -1,3 +1,9 @@
+import { isIndependentSuccess } from '@core/evidence/independence';
+import { challenge, observe, skillBaseline, skillState, type Skill, type PracticeResult } from '@core/session/practicalSkills';
+import { projectOf, type Place, type ProjectSave } from '../../worlds/valley/contract';
+import { railwayState, type Railway } from '@core/session/railway';
+import { villageState, type Village } from '@core/session/village';
+import { collect, parts, yardState } from '@core/session/factoryYard';
 import { workshopState, type Workshop } from '@core/session/factory';
 import { atoms, clusterOrder, probeAnchorAtomIds, tableSteps } from '@content/atoms';
 import { misconceptionRules } from '@content/misconceptions';
@@ -6,6 +12,7 @@ import { factOpen, tableStatus } from '@core/curriculum/tableLadder';
 import { independentSource, referenceTo } from '@core/evidence/transfer';
 import { createDiagnosisEngine } from '@core/feedback/diagnosis';
 import { createFeedbackPlanner } from '@core/feedback/planner';
+import { constructForAtom } from '@core/generator/constructs';
 import { sanitiseRecentAnswers } from '@core/generator/answerVariety';
 import { createEmptyLearnerState, createLearnerModel } from '@core/learner/learnerModel';
 import type { EvidenceStore } from '@core/ports';
@@ -133,6 +140,7 @@ export async function createJourneySession({
   }
 
   const region = (world: Adventure) => regionOf(log, world.id);
+  const current = (world: Adventure) => world.orderId ? region(world).orders?.[world.orderId] : region(world).active;
   const seedFor = (world: Adventure, action: string) => hash32(`${id}:${world.id}:${action}:${seq}`);
 
   function invitation(world: Adventure): Question | null {
@@ -175,6 +183,16 @@ export async function createJourneySession({
         if (selected) return selected;
       }
     }
+    // Vary consecutive orders using the keeper's existing plan. Do not replace
+    // focused practice or skip a follow-up after an error.
+    const previous = history.at(-1);
+    if (world.orderId && previous?.task.constructId && independentSource(previous)) {
+      const varied = scheduler.nextTaskIntentWhere(plan, day, atom => matches(atom) &&
+        learner.atoms[atom]?.declines?.lastDay !== day.dayNumber &&
+        constructForAtom(atom, seed)?.constructId !== previous.task.constructId);
+      const candidate = varied && build(varied);
+      if (candidate) return candidate;
+    }
     const intent = scheduler.nextTaskIntent(plan, day, matches);
     const planned = intent && build(intent);
     if (planned) return planned;
@@ -206,7 +224,7 @@ export async function createJourneySession({
    * an invalid draft is recoverable without writing an outcome for it. */
   function resume(world: Adventure): Question | null {
     checkDate();
-    const saved = region(world).active;
+    const saved = current(world);
     if (!saved) return null;
     const active = currentFocus(saved);
     const source = active.source;
@@ -226,6 +244,7 @@ export async function createJourneySession({
 
   // All drafts are snapshots. A late autosave must never resurrect a
   // completed question. A failed write must not poison the next retry.
+  let persisted = log;
   let tail = Promise.resolve();
   let committing = false;
   function update(world: Adventure, next: Region): Promise<void> {
@@ -235,12 +254,17 @@ export async function createJourneySession({
     return queueSave(snapshot);
   }
   function queueSave(snapshot: JourneyLog): Promise<void> {
-    const previous = log;
     log = snapshot;
-    const write = tail.then(() => saveStore.saveJourneys(snapshot));
+    const write = tail.then(async () => {
+      await saveStore.saveJourneys(snapshot);
+      persisted = snapshot;
+    });
     tail = write.catch(() => {
       // Back out a failed preference change without erasing newer work.
-      if (log === snapshot && (log.favourite !== previous.favourite || log.workshop !== previous.workshop)) log = previous;
+      if (log === snapshot) log = {
+        ...log, favourite: persisted.favourite, workshop: persisted.workshop,
+        railway: persisted.railway, village: persisted.village, valley: persisted.valley, practical: persisted.practical,
+      };
     });
     return write;
   }
@@ -255,6 +279,8 @@ export async function createJourneySession({
     timer.start(world);
   }
   function draft(world: Adventure, active: MissionDraft): Promise<void> {
+    if (world.orderId) return update(world, { ...region(world),
+      orders: { ...region(world).orders, [world.orderId]: active } });
     return update(world, { ...region(world), active,
       ...(active.source ? { lastProbeSeq: active.source.seq } : {}) });
   }
@@ -264,9 +290,10 @@ export async function createJourneySession({
   function clear(world: Adventure) {
     return update(world, { ...region(world), active: undefined });
   }
-  async function finish(world: Adventure, question: Question, result: ActivityResult): Promise<EvidenceRecord> {
+  async function finish(world: Adventure, question: Question, result: ActivityResult,
+    orderEffect?: Pick<JourneyLog, 'workshop' | 'railway'>): Promise<EvidenceRecord> {
     const { task, mission } = question;
-    const active = region(world).active;
+    const active = current(world);
     if (saveStore.isReadOnly || committing || active?.missionId !== mission.id ||
       task.worldId !== world.id || task.seed !== active.seed || task.equivalenceKey !== active.equivalenceKey ||
       result.taskInstanceId !== task.instanceId) throw new Error('Inactive mission');
@@ -276,12 +303,27 @@ export async function createJourneySession({
       checkDate();
       const resolved = result.completionState === 'completed' && result.mathematicallyCorrect;
       const next = resolved ? completedRegion(region(world), mission.id) : { ...region(world), active: undefined };
+      if (world.orderId) {
+        const orders = { ...next.orders };
+        delete orders[world.orderId];
+        next.orders = orders;
+        next.active = region(world).active;
+      }
       if (resolved && world.advance) {
         next.network = world.advance({ progress: region(world), mission, relation: active.relation,
           values: active.variables, saved: active.pieces, physical: result.usedManipulative && !result.workedSolutionShown });
       }
       const playDays = timer.collect(world, next.playDays);
       const journeys = withRegion(log, world.id, playDays ? { ...next, playDays } : next);
+      if (resolved && world.orderId && orderEffect) {
+        if (world.id === 'robot-factory' && orderEffect.workshop) journeys.workshop = orderEffect.workshop;
+        if (world.id === 'railway-island' && orderEffect.railway) journeys.railway = orderEffect.railway;
+      }
+      if (resolved && !world.orderId && world.id === 'robot-factory') {
+        const part = parts.find(id => id === mission.id);
+        const workshop = workshopState(log.workshop);
+        if (part) journeys.workshop = { ...workshop, yard: collect(yardState(workshop.yard), part) };
+      }
       const prefs = chooseAccessRoute(task.demands, profile.settings, {}, {
         nowUtcMs: clock.nowUtcMs(), declinedUntilUtc: {},
       });
@@ -293,8 +335,18 @@ export async function createJourneySession({
         adaptationReasonsActive: prefs.adaptationReasonsActive, adhocIntent: intentFor,
       });
       const { record, nextItem, intent, dx } = assessed;
+      // Keep the original scheduler evidence authoritative for arithmetic.
+      // A completed physical order can also inform its matching practical skill.
+      const skill = active.relation === 'equal-groups' ? 'groups'
+        : active.relation === 'equal-sharing' ? 'sharing'
+        : active.relation === 'addition' || active.relation === 'subtraction' ? 'sums' : undefined;
+      if (resolved && skill && world.orderId) {
+        let state = currentSkill(skill);
+        if (!isIndependentSuccess(record)) state = observe(state, result.repaired ? 'miss' : 'hint');
+        journeys.practical = { ...log.practical, [skill]: observe(state, 'success') };
+      }
       await saveStore.commitOutcome(record, nextItem, { learner: assessed.learner, journeys });
-      log = journeys;
+      persisted = log = journeys;
       seq += 1;
       history.push(record);
       if (history.length > cfg.recentRecords) history.shift();
@@ -323,7 +375,27 @@ export async function createJourneySession({
     if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
     return queueSave({ ...log, workshop });
   }
-  return { group, saveWorkshop, workshop: () => workshopState(log.workshop), favourite, cover: () => log.favourite, recent: (): readonly EvidenceRecord[] => history, region, visible, create, resume, invitation, draft, dismiss, clear, finish, farm, flush: () => tail };
+  function saveRailway(railway: Railway) {
+    if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
+    return queueSave({ ...log, railway });
+  }
+  function saveVillage(village: Village, skill?: Skill, result?: PracticeResult) {
+    if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
+    return queueSave({ ...log, village, practical: practice(skill, result) });
+  }
+  function currentSkill(skill: Skill) {
+    return skillState(log.practical, skill, skillBaseline(skill, [...itemStates.values()]));
+  }
+  function practice(skill?: Skill, result?: PracticeResult) {
+    return skill && result ? { ...log.practical, [skill]: observe(currentSkill(skill), result) } : log.practical;
+  }
+  function saveProject(place: Place, project: ProjectSave, skill?: Skill, result?: PracticeResult) {
+    if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
+    return queueSave({ ...log, practical: practice(skill, result), valley: { ...log.valley, [place]: project } });
+  }
+  return { project: (place: Place) => projectOf(log.valley, place), challenge: (skill: Skill) => challenge(currentSkill(skill)), saveProject,
+    railway: () => railwayState(log.railway), saveRailway, village: () => villageState(log.village), saveVillage,
+    group, saveWorkshop, workshop: () => workshopState(log.workshop), favourite, cover: () => log.favourite, recent: (): readonly EvidenceRecord[] => history, region, visible, create, resume, invitation, draft, dismiss, clear, finish, farm, flush: () => tail };
 }
 
 export type JourneySession = Awaited<ReturnType<typeof createJourneySession>>;

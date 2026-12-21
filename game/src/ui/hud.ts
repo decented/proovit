@@ -29,6 +29,8 @@ export interface HudDeps {
   audio: AudioPromptService;
   formatMoney: (minor: Minor) => string;
   onPause: () => void;
+  /** Return to the countryside overview through the shell's save-and-leave path. */
+  onZoomOut?: () => void;
   onArrange?: () => void;
   /**
    * The wallet is the way to the shop. Money you cannot spend is a score, and
@@ -122,7 +124,7 @@ export interface HudApi {
 }
 
 /** Fixed controls the contextual button must never cover. */
-const AVOID_SELECTOR = '.la-hud__chip, .la-hud__sound, .la-hud__pause, .la-hud__arrange, .la-hud__joystick';
+const AVOID_SELECTOR = '.la-hud__chip, .la-hud__sound, .la-hud__pause, .la-hud__zoom-out, .la-hud__arrange, .la-hud__joystick';
 
 function readInsets(probe: HTMLElement): Insets {
   const c = getComputedStyle(probe);
@@ -251,12 +253,23 @@ export function createHud(deps: HudDeps): HudApi {
     onPress: deps.onPause,
     className: 'la-hud__pause',
   });
-  // With the sound buttons present, they and the Farm menu button share one
-  // bottom-right row (the Farm menu button keeps its corner; the pair sits to
-  // its left). Without them the HUD is exactly as it was.
-  if (deps.sound) {
+  // The countryside overview is another way to leave the farm, beside its
+  // menu. Group the two navigation buttons so they stay together on phones.
+  const navigation = deps.onZoomOut ? h('div', 'la-hud__navigation') : null;
+  if (navigation && deps.onZoomOut) {
+    const zoomOut = button({
+      key: 'hud.zoomOut',
+      kind: 'secondary',
+      audio: deps.audio,
+      onPress: deps.onZoomOut,
+      className: 'la-hud__zoom-out',
+    });
+    navigation.append(zoomOut, pauseBtn);
+  }
+  if (deps.sound || navigation) {
     const corner = h('div', 'la-hud__corner');
-    corner.append(soundCluster, pauseBtn);
+    if (deps.sound) corner.append(soundCluster);
+    corner.append(navigation ?? pauseBtn);
     el.appendChild(corner);
   } else {
     el.appendChild(pauseBtn);

@@ -1,0 +1,309 @@
+.journey .place-game {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #cce1bf;
+}
+.place-scene,
+.place-scene canvas,
+.place-pins {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+.place-game header,
+.place-game footer,
+.place-tools,
+.place-options,
+.place-fallback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.place-game header,
+.place-game footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: clamp(8px, 1.4vw, 16px);
+  pointer-events: none;
+}
+.place-game header {
+  top: 0;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.place-game footer {
+  bottom: 0;
+  flex-direction: column;
+  max-height: 45%;
+  flex-wrap: nowrap;
+}
+.place-game button,
+.journey .place-game h1,
+.place-game .place-message {
+  color: #203e37;
+  background: #fffbed;
+  border: 2px solid #96664360;
+  box-shadow:
+    0 3px 0 #633e2433,
+    0 5px 12px #19322833;
+  font: inherit;
+  font-weight: 750;
+  line-height: 1.22;
+  text-align: center;
+  border-radius: 26px;
+  padding: 9px 16px;
+}
+.place-game button {
+  min-width: 48px;
+  min-height: 48px;
+  cursor: pointer;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.place-game button:hover,
+.place-game button[aria-pressed='true'] {
+  color: white;
+  background: #256351;
+}
+.place-game button:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+.place-game button:focus-visible {
+  outline: 4px solid #144b96;
+  outline-offset: 1px;
+}
+.place-game .place-message {
+  max-width: min(820px, 100%);
+  background: #fffaf0f5;
+  font-weight: 650;
+  pointer-events: auto;
+  overflow: auto;
+  min-height: 2.8em;
+}
+.place-game .place-error:empty,
+.place-tools:empty {
+  display: none;
+}
+.place-tools {
+  overflow: auto;
+  pointer-events: auto;
+  padding: 3px;
+  min-height: 58px;
+  max-width: 100%;
+}
+.place-tools button {
+  font-size: 0.95em;
+}
+.place-pins {
+  pointer-events: none;
+}
+.place-pins button {
+  position: absolute;
+  max-width: min(38vw, 175px);
+  pointer-events: auto;
+  border-radius: 14px;
+  border: 2px solid #355344;
+  font-size: 0.95em;
+  padding: 5px 9px;
+}
+.place-list {
+  border: 3px solid #3b6555;
+  background: #fff7de;
+  width: min(460px, 94vw);
+  max-height: 85dvh;
+  border-radius: 24px;
+}
+.place-list::backdrop {
+  background: #0c202874;
+}
+.place-options {
+  align-items: stretch;
+  flex-direction: column;
+  margin-top: 12px;
+}
+.no-scene .place-scene {
+  inset: 18% 0 45%;
+  height: auto;
+  overflow: auto;
+}
+.place-fallback {
+  padding: 8px;
+}
+.high-contrast .place-game button {
+  border-color: currentColor;
+}
+@media (max-width: 590px), (max-height: 480px) {
+  .journey .place-game h1 {
+    font-size: 0.91em;
+    padding: 6px 9px;
+    max-height: 4.8em;
+    overflow: auto;
+  }
+  .place-game button {
+    padding: 6px 9px;
+  }
+  .place-game .place-message {
+    padding: 8px 12px;
+    font-size: 0.96em;
+  }
+  .place-tools {
+    gap: 5px;
+  }
+  .place-pins button {
+    font-size: 0.86em;
+  }
+}
+@media (max-width: 400px) {
+  .place-game header {
+    gap: 4px;
+  }
+  .place-game header button {
+    font-size: 0.87em;
+    padding: 5px 8px;
+  }
+  .journey .place-game h1 {
+    font-size: 0.8em;
+    padding: 6px;
+    overflow-wrap: anywhere;
+  }
+}
+.place-pins button {
+  width: max-content;
+  overflow-wrap: normal;
+}
+
+.place-camera {
+  position: absolute;
+  right: 10px;
+  font-size: 0.86em !important;
+}
+.place-pins span {
+  position: absolute;
+  pointer-events: none;
+  height: 2px;
+  transform-origin: left;
+  background: #fff8cc;
+  box-shadow: 0 0 2px #24352b;
+}
+.place-pins button:first-of-type {
+  border-color: #cb792b;
+  background: #fff1bd;
+  color: #3e361b;
+}
+.place-pins button:first-of-type:hover {
+  background: #256351;
+  color: white;
+}
+.place-game header button {
+  flex: none;
+  white-space: nowrap;
+}
+.place-game header h1 {
+  min-width: 0;
+}
+.place-game .place-tools {
+  flex: 0 1 auto;
+  max-height: 25dvh;
+  align-content: flex-start;
+  justify-content: center;
+}
+.place-game .place-message {
+  flex: 0 1 auto;
+}
+@media (max-width: 420px) {
+  .place-tools button {
+    font-size: 0.87em;
+    padding: 6px 8px;
+  }
+  .place-game footer {
+    gap: 4px;
+    max-height: 48%;
+  }
+}
+@media (max-height: 480px) {
+  .place-game footer {
+    gap: 2px;
+    padding: 4px;
+  }
+  .place-tools {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+  }
+  .place-tools button {
+    flex: none;
+    max-width: 46vw;
+  }
+}
+/* A single reading order and one scroll container for the keyboard-only scene. */
+.journey .place-game.no-scene {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  padding: 10px;
+  gap: 12px;
+}
+.place-game.no-scene :is(header, footer, .place-scene, .place-message, .place-tools) {
+  position: static;
+  overflow: visible;
+  max-height: none;
+  min-height: auto;
+  height: auto;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+.place-game.no-scene header {
+  order: -2;
+}
+.place-game.no-scene footer {
+  display: contents;
+}
+.place-game.no-scene .place-message {
+  order: -1;
+  align-self: center;
+}
+.place-game.no-scene .place-fallback {
+  padding: 0;
+}
+.place-game.no-scene button {
+  max-width: 100%;
+  white-space: normal;
+}
+.place-stick {
+  position: absolute;
+  width: clamp(76px, 12vw, 118px);
+  aspect-ratio: 1;
+  left: 14px;
+  border-radius: 50%;
+  background: #fff8e69c;
+  border: 2px solid #fff9ed;
+  box-shadow: 0 2px 8px #40311755;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.place-stick span {
+  position: absolute;
+  inset: 23%;
+  background: #fffaef;
+  border-radius: 50%;
+  border: 2px solid #93633b;
+  box-shadow: 0 2px 6px #40311722;
+}
+.place-stick:active { cursor: grabbing; }
+.place-scene:has(.place-stick:not([hidden])) .place-pins button {
+  background: #fff4d6;
+  border-color: #a05c2e;
+  color: #4d2e13;
+  max-width: min(205px, 56vw);
+}

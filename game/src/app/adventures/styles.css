@@ -204,3 +204,9 @@
 .journey .journey-postcard.journey-soon:hover { cursor: default; transform: none; outline: none; }
 .journey-soon .journey-caption { flex-wrap: wrap; align-items: center; }
 .journey-badge { background: #fff1ca; color: #573b08; padding: .25em .65em; border-radius: 1em; font-weight: 700; }
+
+.journey .journey-emblem {
+  display:grid;place-items:center;color:var(--ink);
+  background:radial-gradient(circle at 50% 50%, #fffbeb 29%, transparent 30%), color-mix(in srgb,var(--ink) 20%,#fffcf4);
+}
+.journey .journey-emblem > svg {width:32%;height:44%}

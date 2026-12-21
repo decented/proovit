@@ -135,7 +135,7 @@ describe('time panel', () => {
     });
     expect(panel.el.textContent).toContain('Little Acres · about 40 minutes');
     expect(panel.el.textContent).toContain('Starbase · a short visit');
-    expect(panel.el.textContent).toContain('Railway Island · about 5 minutes');
+    expect(panel.el.textContent).toContain('The Railway · about 5 minutes');
     expect(panel.el.textContent).not.toContain('Dragon Academy');
   });
 

@@ -1,3 +1,12 @@
+import { freightStrings } from './en-GB/freight';
+import { railwayJourneysStrings } from './en-GB/railwayJourneys';
+import { lightStrings } from './en-GB/lightTrail';
+import { signalStrings } from "./en-GB/signalBox";
+import { orderPiecesStrings } from './en-GB/orderPieces';
+import { workStrings } from './en-GB/workOrders';
+import { playWorld } from './en-GB/playWorld';
+import { railwayPlayStrings } from './en-GB/railwayPlay';
+import { villageStrings } from './en-GB/village';
 import { factory } from './en-GB/factory';
 /**
  * String catalogue — every player-facing string lives here as a keyed entry.
@@ -71,6 +80,8 @@ export const catalogue: StringCatalogue = {
   ...chores,
   ...robotProgram,
   ...factory,
+  ...villageStrings,
+  ...freightStrings, ...railwayJourneysStrings, ...lightStrings, ...playWorld, ...signalStrings, ...workStrings, ...orderPiecesStrings,
   ...minigames,
   ...feedbackStrings,
   ...economy,
@@ -104,6 +115,7 @@ export const catalogue: StringCatalogue = {
   ...monsterHotel,
   ...dinosaurExpedition,
   ...railwayIsland,
+  ...railwayPlayStrings,
   ...dragonAcademy,
   ...worlds,
 };
@@ -122,9 +134,9 @@ function entryFor(key: string, slots?: Record<string, string | number>): StringC
  * never touched.
  */
 const COUNT_NOUNS = [
-  'bolt', 'cog', 'part',
+  'bolt', 'cog', 'part', 'ticket', 'neighbour', 'seed packet', 'bean seed',
   'fossil', 'bone', 'track', 'print', 'slab', 'cast', 'dinosaur', 'spike', 'mark', 'tile', 'display', 'case', 'peg', 'step',
-  'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train',
+  'job', 'strip', 'light', 'parcel', 'van', 'passenger', 'carriage', 'girder', 'wagon', 'lamp', 'train', 'stop', 'space', 'item',
   'guest', 'pancake', 'towel', 'balloon', 'room', 'table',
   'set', 'apple', 'dome', 'flower', 'bean', 'lettuce', 'litre', 'bouquet', 'plate', 'roll',
   'cell', 'pod', 'valve', 'panel', 'bank', 'tank', 'ember', 'drop', 'plum', 'petal', 'pack', 'rock',
