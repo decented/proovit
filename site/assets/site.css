@@ -407,8 +407,7 @@ figure figcaption {
 .guide-section figure { margin: 1.5rem 0; }
 
 /* These illustrations come from the actual world picker. */
-.adult-entry,.explore-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: .9rem; font-weight: 760; }
-.hero .adult-entry { color: #214735; text-decoration: underline; text-underline-offset: 4px; }
+.explore-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: .9rem; font-weight: 760; }
 .place-grid { display: grid; gap: clamp(15px,2.2vw,30px); grid-template-columns: repeat(3,minmax(0,1fr)); }
 .place, .place:visited {
   min-width: 0; color: var(--ink-soft); border-radius: 20px; display: flex; flex-direction: column;
@@ -425,11 +424,6 @@ figure figcaption {
 .place-title > span { font: 700 1.35rem/1 var(--font-body); }
 .place-ideas { border-top: 1px dashed var(--line); margin-top: auto; padding-top: .82rem; font-weight: 700; font-size: .92em; color: var(--place); }
 #worlds { scroll-margin-top: 5rem; padding-bottom: 1rem; }
-.everyday-band { background: #143b42; color: #f6fffb; }
-.everyday-band .eyebrow { color: #b1eadc; }
-.everyday-band h2,.everyday-band .lede,.everyday-band .actions a:not(.btn) { color: #f6fffb; }
-.everyday-band .btn { display: inline-flex; }
-.everyday-band .actions { flex-wrap: wrap; }
 @media (max-width: 930px) { .place-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) {
   .place-grid:not(.place-grid-short) { grid-template-columns: minmax(0,1fr); }

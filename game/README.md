@@ -4,8 +4,6 @@
 
 The countryside map and **Choose a place** offer Little Acres, Robot Factory, The Railway, Village Centre, Builder’s Yard, Wildwood, Power Planet and Moon Base. Select **Zoom out** to return to the map. Use the same browser profile on the same device to keep playing a saved farm. Earlier illustrated activities remain in the local workshop.
 
-**Everyday maths** uses fictional bills and payslips for adults. Open it at `?practice=everyday`. The browser has one shared adult practice space, with its own storage and clear button. The farm bookmark remains `?world=little-acres`.
-
 The [roadmap](../research/vision-and-roadmap.md) separates the local software checks from open questions about learning, voluntary return and physical devices. The [verification record](docs/roadmap-verification.md) explains how to reproduce the checks.
 
 ## Robot Factory
@@ -102,7 +100,7 @@ Separate sheets cover voluntary return, off-screen learning and group use.
 The build output in `dist/` is a fully static, hostable bundle — no
 server-side component. Use HTTPS or localhost for installation and offline
 play. The 3D farm needs WebGL 2. Keep site data in the same browser profile
-to retain progress between visits. An encrypted `.proovit` file backs up one keeper. Its separate code is needed to read or restore it. The household PIN, AI configuration, school register, household money preferences and Everyday maths are excluded. Restoring creates a new keeper with a new local ID.
+to retain progress between visits. An encrypted `.proovit` file backs up one keeper. Its separate code is needed to read or restore it. The household PIN, AI configuration, school register and household money preferences are excluded. Restoring creates a new keeper with a new local ID.
 
 ## Architecture
 

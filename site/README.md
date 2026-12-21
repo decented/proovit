@@ -1,8 +1,8 @@
 # Proovit website and family guides
 
 The public-facing site for the game in `game/`: landing page, complete user
-guide, audience pages (parents, home education, schools), the seven playable
-worlds and Everyday maths, and safety & privacy. Static HTML with local styles, illustrations and fonts. A small script handles the mobile menu and the farm tour. All links work without JavaScript.
+guide, audience pages (parents, home education, schools), the eight playable
+worlds, and safety & privacy. Static HTML with local styles, illustrations and fonts. A small script handles the mobile menu and the farm tour. All links work without JavaScript.
 
 ## Structure
 
@@ -34,7 +34,7 @@ For distribution, `npm run build:release` in `game/` creates three ZIPs in the r
 ## Editing
 
 - When a scene changes, run `npm run site:art` from `game/`. It exports the static postcards from the five world modules and copies the farm gate image. Rebuild the site afterwards.
-- Each illustrated link uses `play/?world=<id>`. The adult desk uses `play/?practice=everyday`. The game recognises a fixed set of world IDs and ignores unknown ones.
+- Each illustrated link uses `play/?world=<id>`. The game recognises a fixed set of world IDs and ignores unknown ones.
 
 
 - Every page embeds the same nav/footer markup — a change to either must be

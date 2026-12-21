@@ -32,6 +32,7 @@ try {
   ];
   for (const path of ['/', '/worlds/']) {
     await page.goto(path);
+    assert.equal(await page.locator('a[href*="practice=everyday"]').count(), 0);
     const links = await page
       .locator('a.place[href*="?world="]')
       .evaluateAll((anchors) => anchors.map((a) => a.href));
@@ -47,6 +48,10 @@ try {
   assert.equal(await page.locator('[data-land-target]:visible').count(), 8);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.context().setOffline(true);
+  await page.goto('/play/?practice=everyday');
+  await page.locator('[data-land-target="farm"]').waitFor();
+  assert.equal(await page.locator('[data-land-target]:visible').count(), 8);
+  assert.equal(new URL(page.url()).searchParams.has('practice'), false);
   for (const [i, id] of ids.entries()) {
     await page.goto('/play/?world=' + id);
     await button('Visit ' + names[i]).waitFor();

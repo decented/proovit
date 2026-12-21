@@ -35,9 +35,9 @@ export async function directions(browser, origin, read) {
     const routes = await page.locator('a.place').evaluateAll(links => links.map(a => ({
       label: a.getAttribute('aria-label'), url: a.href,
     })));
-    assert.equal(new Set(routes.map(r => r.url)).size, 1);
+    assert.equal(new Set(routes.map(r => r.url)).size, 8);
     assert.ok(routes.every(r => r.url.startsWith(origin + '?world=')));
-    assert.ok(await page.locator('a[href$="?practice=everyday"]').count());
+    assert.equal(await page.locator('a[href$="?practice=everyday"]').count(), 0);
     return routes;
   };
   try {
@@ -111,122 +111,6 @@ async function offline(browser, origin, route, exercise) {
     console.error((await page.locator('body').innerText()).slice(0, 1100));
     throw e;
   } finally { await context.close(); }
-}
-
-// Compute the answer from the *printed* lines, independently of the generator.
-function readFigure(topic, lines) {
-  const nums = lines.map(v => Number(v.replace(/[^\d.]/g, '')) * (v.includes('−') ? -1 : 1));
-  const [a, b, c] = nums;
-  switch (topic) {
-    case 'everyday.payslip':
-    case 'everyday.bill': return nums.reduce((sum, n) => sum + n).toFixed(2);
-    case 'everyday.discount': return (a * (1 - b / 100)).toFixed(2);
-    case 'everyday.proportion': return String(b / a * c);
-    case 'everyday.rate': return (b / a).toFixed(2);
-    case 'everyday.pay-hours': {
-      const [, hours, minutes] = lines[0].match(/(\d+) h (\d+) min/);
-      return ((Number(hours) + minutes / 60) * b).toFixed(2);
-    }
-    default: throw new Error('Unknown document');
-  }
-}
-
-async function layout(page) {
-  assert.deepEqual(await page.locator('.desk').evaluate(el => {
-    const issues = [];
-    if (el.scrollWidth > el.clientWidth + 1) issues.push('Horizontal overflow');
-    for (const btn of el.querySelectorAll('button:not([hidden]),input')) {
-      const box = btn.getBoundingClientRect();
-      if (box.height < 47.9 || box.width < 47.9) issues.push(btn.textContent);
-    }
-    return issues;
-  }), []);
-  assert.doesNotMatch(await page.locator('.desk').innerText(), /⟦|\{\w+\}|\bNaN\b|\bundefined\b/);
-}
-
-export async function practice(browser, origin, read) {
-  await offline(browser, origin, '?practice=everyday', async (page, tap) => {
-    const menu = page.locator('.desk-topic');
-    const entry = page.locator('.desk-entry');
-    const rows = page.locator('.desk-rows dd');
-    const card = id => page.locator('[data-topic="' + id + '"]');
-    const open = async id => { await card(id).tap(); await entry.waitFor(); };
-    await menu.first().waitFor();
-    await layout(page);
-    const topics = await menu.evaluateAll(els => els.map(el => el.dataset.topic));
-    assert.equal(new Set(topics).size, 6);
-    assert.equal((await read(page, 'profiles')).length, 0);
-    for (const [i, topic] of topics.entries()) {
-      await open(topic);
-      const lines = await rows.allInnerTexts();
-      const answer = readFigure(topic, lines);
-      if (i === 0) {
-        await entry.fill('a real name');
-        await tap('Check figure');
-        assert.match(await page.locator('#desk-feedback').innerText(), /pounds/);
-        await entry.fill('0.01');
-        await tap('Check figure');
-        await tap('Give me a hint');
-        await page.locator('.desk-hint').waitFor();
-        await tap('All topics');
-        await menu.first().waitFor();
-        await page.reload();
-        await open(topic);
-        assert.deepEqual(await rows.allInnerTexts(), lines);
-        assert.equal(await entry.inputValue(), '0.01');
-        assert.equal(await page.locator('.desk-hint').isVisible(), true);
-        assert.match(await page.locator('#desk-feedback').innerText(), /balance/);
-      }
-      if (i === 1) {
-        await page.setViewportSize({ width: 320, height: 588 });
-        await tap('Larger text');
-        await tap('Contrast');
-      }
-      if (i === 3) {
-        await page.setViewportSize({ width: 1024, height: 768 });
-        await tap('Larger text');
-        await tap('Contrast');
-      }
-      await layout(page);
-      await entry.fill(answer);
-      if (i % 2) await entry.press('Enter');
-      else await tap('Check figure');
-      await page.locator('.desk-working').waitFor();
-      assert.equal(await page.locator('h1').innerText(), 'That adds up');
-      await layout(page);
-      if (i === 5) {
-        await tap('Another example');
-        await tap('Show the working');
-        await page.locator('.desk-working').waitFor();
-        assert.equal(await page.locator('h1').innerText(), 'Worked example');
-      }
-      await tap('All topics');
-      await menu.first().waitFor();
-    }
-    const records = await read(page, 'evidence');
-    assert.equal(records.length, 7);
-    assert.equal(records[0].response.firstResponse, 1);
-    assert.ok(records[0].interaction.latency.interrupted && records[0].support.assistLevel);
-    assert.equal(records[6].response.scored, false);
-    assert.ok(records.every(r => r.task.worldId === 'everyday' && r.profileId === 'local-everyday-v1'));
-    assert.doesNotMatch(JSON.stringify(await read(page, 'meta')), /a real name/);
-    await tap('Start screen');
-    await page.locator('input').first().fill('Dove');
-    assert.equal(new URL(page.url()).searchParams.has('practice'), false);
-    await tap('Choose a place');
-    await tap('Keepers');
-    await tap('Everyday maths');
-    await tap('Clear practice');
-    await tap('Keep practice');
-    assert.equal((await read(page, 'evidence')).length, 7);
-    await tap('Clear practice');
-    await tap('Clear Everyday maths');
-    await page.locator('.desk-notice').waitFor();
-    assert.equal((await read(page, 'evidence')).length, 0);
-    assert.deepEqual((await read(page, 'profiles')).map(p => p.displayName), ['Dove']);
-    assert.ok(!(await read(page, 'meta')).some(v => v.key === 'everyday:desk'));
-    console.log('Everyday maths, six documents, independent totals, reload, larger text, worked example and isolated clearing');
-  });
 }
 
 export async function school(browser, origin, read) {

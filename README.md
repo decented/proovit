@@ -8,8 +8,6 @@ Proovit is an open-source maths platform by decented. A child explores eight con
 
 [Open the countryside](https://decented.github.io/proovit/play/). Visit Little Acres, Robot Factory, The Railway, Village Centre, Builder’s Yard, Wildwood, Power Planet and Moon Base. Use **Zoom out** to return to the map.
 
-**Everyday maths** gives adults a separate place to practise bills, discounts, recipes, unit rates, paid hours and payslips. The fictional examples share one local history in this browser. They never add to a keeper’s records.
-
 ## Run it
 
 You need Node 22 or newer.
@@ -20,7 +18,7 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints. Choose a place on the map or use **Choose a place**. The farm bookmark remains `?world=little-acres` and adult practice uses `?practice=everyday`. Use `npm run dev:worlds` for the archived illustrated activities.
+Open the address Vite prints. Choose a place on the map or use **Choose a place**. The farm bookmark remains `?world=little-acres`. Use `npm run dev:worlds` for the archived illustrated activities.
 
 - Run `npm test` and `npm run typecheck` from `game/` to check the code.
 - `npm run build:site` packages the website with the game at `play/` under `game/dist-site/`. Serve it through localhost or HTTPS to install for offline use.

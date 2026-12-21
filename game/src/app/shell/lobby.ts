@@ -30,7 +30,6 @@ export interface LobbyDeps {
   startAt?: { id: string; name: string };
   countryside?: boolean;
   onWorlds?: (profile: Profile, destination?: string) => void;
-  onEveryday?: () => void;
   onGroup?: () => void;
   onRestore?: () => void;
   groups?: () => Promise<readonly { id: string; name: string; keeperIds: readonly string[] }[]>;
@@ -78,14 +77,6 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
   const door = doorFrame(deps.audio, '', deps.startAt?.id);
   el.appendChild(door.el);
   let selected: Profile | null = null;
-  function everydayLink(row: HTMLElement) {
-    if (!deps.onEveryday) return;
-    row.append(button({ key: 'desk.title', kind: 'quiet', audio: deps.audio, onPress: () => {
-      if (launching) return;
-      launching = true;
-      deps.onEveryday?.();
-    } }));
-  }
   // A double-tapped Play must hand over exactly ONE session launch; the flag
   // resets when the lobby re-renders (i.e. on every return to it).
   let launching = false;
@@ -256,7 +247,6 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
           onPress: () => deps.onParentArea(profile.profileId),
         }),
       );
-      everydayLink(secondary);
       sign.appendChild(secondary);
 
       if (deps.settleNotice?.due()) {
@@ -437,7 +427,6 @@ export function createLobby(deps: LobbyDeps): LobbyApi {
         deps.onRestore?.();
       } }));
     }
-    everydayLink(quiet);
     if (!firstLaunch) {
       quiet.appendChild(
         button({ key: 'common.action.back', kind: 'quiet', audio: deps.audio, onPress: () => void refresh() }),

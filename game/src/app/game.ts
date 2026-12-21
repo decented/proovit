@@ -5283,37 +5283,6 @@ export async function startGame(root: HTMLElement): Promise<void> {
     }
   }
 
-  function deskRoute(open: boolean) {
-    document.title = open ? t('desk.title') + ' · ' + t('common.brand') : t('common.brand');
-    const url = new URL(location.href);
-    if (open) url.searchParams.set('practice', 'everyday');
-    else url.searchParams.delete('practice');
-    try { history.replaceState(history.state, '', url); }
-    catch { /* The start screen also works without a mutable address. */ }
-  }
-
-  async function openEveryday(): Promise<void> {
-    if (sessionOpen || saveStore.isReadOnly) return;
-    sessionOpen = true;
-    lobbyAudio.cancel();
-    try {
-      const { everydayDesk } = await import('./everyday');
-      const desk = await everydayDesk({
-        saveStore, clock, appVersion: APP_VERSION, contentVersion: CONTENT_VERSION, audio: lobbyAudio,
-        onBack: () => { deskRoute(false); sessionOpen = false; void showLobby(); },
-      });
-      show(desk);
-      document.getElementById('la-boot')?.remove();
-      deskRoute(true);
-      desk.querySelector('h1')?.focus({ preventScroll: true });
-    } catch (error) {
-      sessionOpen = false;
-      console.error('[proovit] opening everyday maths', error);
-      deskRoute(false);
-      await showLobby();
-    }
-  }
-
   async function showLobby(initialProfileId?: ProfileId, graphicsUnavailable = false, chosenPlace?: string): Promise<void> {
     currency = getCurrency((await meta.getDisplayCurrency()) ?? 'GBP');
     let selectedKeeper = initialProfileId;
@@ -5356,7 +5325,6 @@ export async function startGame(root: HTMLElement): Promise<void> {
         if (dest === 'little-acres') playFarm(profile);
         else void chooseWorld(profile, dest);
       },
-      onEveryday: () => { clearDestination(); void openEveryday(); },
       onGroup: () => void openParentArea(undefined, false, 'group'),
       onRestore: () => void openParentArea(undefined, false, 'files'),
       groups: async () => (await readPracticeRegister(saveStore.database)).groups,
@@ -5531,8 +5499,13 @@ export async function startGame(root: HTMLElement): Promise<void> {
     if (!isReadOnly && !sessionOpen) void showLobby();
   });
 
-  if (!saveStore.isReadOnly && new URL(location.href).searchParams.get('practice') === 'everyday') await openEveryday();
-  else if (countryside && !saveStore.isReadOnly && !new URL(location.href).searchParams.has('world')) {
+  // Open retired bookmarks in the countryside.
+  const entryUrl = new URL(location.href);
+  if (entryUrl.searchParams.get('practice') === 'everyday') {
+    entryUrl.searchParams.delete('practice');
+    try { history.replaceState(history.state, '', entryUrl); } catch { /* restricted browser */ }
+  }
+  if (countryside && !saveStore.isReadOnly && !new URL(location.href).searchParams.has('world')) {
     // Looking around the countryside must not create a farm, a learner or even
     // a keeper. Only save the default keeper once they choose to start playing.
     const profiles = await saveStore.listProfiles();

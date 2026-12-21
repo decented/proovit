@@ -61,8 +61,6 @@ import { monsterHotel } from './en-GB/monster-hotel';
 import { curriculum } from './en-GB/curriculum';
 import { practiceGroups } from './en-GB/practiceGroups';
 import { derivation } from './en-GB/derivation';
-import { everyday } from './en-GB/everyday';
-import { everydayDesk } from './en-GB/everydayDesk';
 import { backup } from './en-GB/backup';
 import { starbase } from './en-GB/starbase';
 import { picnic } from './en-GB/picnic';
@@ -106,8 +104,6 @@ export const catalogue: StringCatalogue = {
   ...garden,
   ...lunch,
   ...starbase,
-  ...everyday,
-  ...everydayDesk,
   ...backup,
   ...curriculum,
   ...practiceGroups,

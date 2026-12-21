@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { launchPlaytest } from './playtest-browser.mjs';
 import { preview } from 'vite';
 import { checkLayout, enlargeText } from './playtest-reading.mjs';
-import { backup, directions, openDestinationTools, practice, school } from './playtest-workflows.mjs';
+import { backup, directions, openDestinationTools, school } from './playtest-workflows.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const large = process.argv.includes('--large');
@@ -264,7 +264,6 @@ try {
   if (runMode('links')) await directions(browser, origin, read);
   if (runMode('farm')) await run('farm', 1024, 768);
   if (runMode('map')) await run('first', large ? 320 : 360, 820);
-  if (runMode('practice')) await practice(browser, origin, read);
   if (runMode('school')) await school(browser, origin, read);
   if (runMode('backup')) await backup(browser, origin, read);
 } finally {

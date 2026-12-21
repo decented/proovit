@@ -9,7 +9,7 @@ export const backup: StringCatalogue = {
   'parent.files.readOnly': { text: 'Return to the first open window to use keeper files.' },
   'parent.files.name': { text: 'Back up {keeper}' },
   'parent.files.includes': { text: 'Includes the keeper’s name, farm and wallet, other worlds, saved activities, learning history and individual settings.' },
-  'parent.files.excludes': { text: 'The household PIN, payment preferences, AI settings, group register and Everyday maths stay here.' },
+  'parent.files.excludes': { text: 'The household PIN, payment preferences, AI settings and group register stay here.' },
   'parent.files.make': { text: 'Prepare encrypted backup', iconId: 'parent-lock' },
   'parent.files.fileReady': { text: 'Backup for {keeper}' },
   'parent.files.key': { text: 'Recovery code for this file' },
