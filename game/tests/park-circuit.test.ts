@@ -1,3 +1,4 @@
+import { Box3, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Level } from '../src/core/session/practicalSkills';
 import type { Outcome } from '../src/worlds/valley/contract';
@@ -66,7 +67,7 @@ describe('Fairground cables', () => {
     p.press('circuit-tile-5');
     expect(p.read().message).toContain('4 of 4 cables glowing');
     p.press('circuit-lamp');
-    expect(p.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'success', jobs: 1, gifts: 1 });
+    expect(p.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'supported', jobs: 1, gifts: 1 });
     expect(p.read().message).toContain('The park is lit');
     expect(parkLights(p.data())).toHaveLength(4);
     expect(p.read().labels.map(([id]) => id)).not.toContain('circuit-lamp');
@@ -107,10 +108,32 @@ describe('Fairground cables', () => {
           expect(++turns).toBeLessThan(20);
         }
         p.press('circuit-test');
-        expect(p.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'success', jobs: 1, gifts: 1 });
+        expect(p.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'supported', jobs: 1, gifts: 1 });
         p.press('circuit-next');
       }
       expect(layouts.size).toBe(3);
     }
   });
+});
+
+it('mates both fixed terminals with the cable ends on the solved bench', () => {
+  const frame = circuit({ turns: [0, 0, 0, 0] },
+    { challenge: () => ({ level: 1, help: false }), reduced: true }, () => {}, () => {});
+  frame.scene.updateMatrixWorld(true);
+  function parts(id: string) {
+    const result: Box3[] = [];
+    frame.actions.find(a => a.id === 'circuit-' + id)!.object!.traverse(o => {
+      if (o instanceof Mesh) result.push(new Box3().setFromObject(o));
+    });
+    return result;
+  }
+  for (const [terminal, end] of [['generator', 'tile-0'], ['lamp', 'tile-5']] as const) {
+    const cable = parts(end).filter(b => b.min.y > .7);
+    const joined = parts(terminal).some(b => cable.some(tip => {
+      const size = b.clone().intersect(tip).getSize(new Vector3());
+      return size.x >= .02 && size.y >= .02 && size.z >= .1;
+    }));
+    expect(joined, terminal).toBe(true);
+  }
+  disposeScene(frame.scene);
 });

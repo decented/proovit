@@ -1,3 +1,4 @@
+import { activityCardStrings } from './en-GB/activityCards';
 import { freightStrings } from './en-GB/freight';
 import { railwayJourneysStrings } from './en-GB/railwayJourneys';
 import { lightStrings } from './en-GB/lightTrail';
@@ -114,6 +115,7 @@ export const catalogue: StringCatalogue = {
   ...railwayPlayStrings,
   ...dragonAcademy,
   ...worlds,
+  ...activityCardStrings,
 };
 
 /**

@@ -1,6 +1,7 @@
+import { projectChallenge, commitPractical, type PracticalCheck } from '@core/session/practicalEvidence';
 import { isIndependentSuccess } from '@core/evidence/independence';
-import { challenge, observe, skillBaseline, skillState, type Skill, type PracticeResult } from '@core/session/practicalSkills';
-import { projectOf, type Place, type ProjectSave } from '../../worlds/valley/contract';
+import { observe, skillBaseline, skillState, type Skill, type PracticeResult } from '@core/session/practicalSkills';
+import { projectOf, type ProjectPlace, type ProjectSave } from '../../worlds/valley/contract';
 import { railwayState, type Railway } from '@core/session/railway';
 import { villageState, type Village } from '@core/session/village';
 import { collect, parts, yardState } from '@core/session/factoryYard';
@@ -35,6 +36,7 @@ import { getMeta, tablePracticeKey } from '../persistence/db';
 import type { IdbSaveStore } from '../persistence/saveStore';
 import { buildQuestion, canPose, probeFor, restoreQuestion, type Question } from './questions';
 import { visibleClock } from './visits';
+import { activityMilestones, cleanActivityCards, type ActivityCardId } from './activityCards';
 import { completedRegion, emptyJourney, pendingGroupFocus, regionOf, withRegion, type JourneyLog, type MissionDraft, type Region } from './state';
 
 export interface JourneyDeps {
@@ -263,7 +265,8 @@ export async function createJourneySession({
       // Back out a failed preference change without erasing newer work.
       if (log === snapshot) log = {
         ...log, favourite: persisted.favourite, workshop: persisted.workshop,
-        railway: persisted.railway, village: persisted.village, valley: persisted.valley, practical: persisted.practical,
+        railway: persisted.railway, village: persisted.village, valley: persisted.valley, practical: persisted.practical, attempts: persisted.attempts,
+        activityCards: persisted.activityCards,
       };
     });
     return write;
@@ -379,21 +382,33 @@ export async function createJourneySession({
     if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
     return queueSave({ ...log, railway });
   }
-  function saveVillage(village: Village, skill?: Skill, result?: PracticeResult) {
+  function saveVillage(village: Village, skill?: Skill, result?: PracticeResult, check?: PracticalCheck) {
     if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
-    return queueSave({ ...log, village, practical: practice(skill, result) });
+    return queueSave({ ...log, village, ...practice(skill, result, check && {...check,place:'village'}) });
   }
   function currentSkill(skill: Skill) {
     return skillState(log.practical, skill, skillBaseline(skill, [...itemStates.values()]));
   }
-  function practice(skill?: Skill, result?: PracticeResult) {
-    return skill && result ? { ...log.practical, [skill]: observe(currentSkill(skill), result) } : log.practical;
+  function practice(skill?: Skill, result?: PracticeResult, check?: PracticalCheck) {
+    if (check) return commitPractical(log.attempts, log.practical, currentSkill, check, sessionId, clock.localDate());
+    return { practical: skill && result ? { ...log.practical, [skill]: observe(currentSkill(skill), result) } : log.practical };
   }
-  function saveProject(place: Place, project: ProjectSave, skill?: Skill, result?: PracticeResult) {
+  function saveProject(place: ProjectPlace, project: ProjectSave, skill?: Skill, result?: PracticeResult, check?: PracticalCheck) {
     if (committing || saveStore.isReadOnly) return Promise.reject(new Error('Cannot save now'));
-    return queueSave({ ...log, practical: practice(skill, result), valley: { ...log.valley, [place]: project } });
+    return queueSave({ ...log, ...practice(skill, result, check && {...check,place}), valley: { ...log.valley, [place]: project } });
   }
-  return { project: (place: Place) => projectOf(log.valley, place), challenge: (skill: Skill) => challenge(currentSkill(skill)), saveProject,
+  function collectedActivities() {
+    return cleanActivityCards(log.activityCards);
+  }
+  async function collectActivities(ids: readonly ActivityCardId[]) {
+    const previous = collectedActivities();
+    const cards = cleanActivityCards([...previous, ...ids]);
+    if (cards.length === previous.length) return;
+    if (committing || saveStore.isReadOnly) throw new Error('Cannot save now');
+    await queueSave({ ...log, activityCards: cards });
+  }
+  return { collectedActivities, collectActivities, activityMilestones: () => activityMilestones(persisted, farm),
+    project: (place: ProjectPlace) => projectOf(log.valley, place), challenge: (skill: Skill,context?:string) => projectChallenge(currentSkill(skill),context), saveProject,
     railway: () => railwayState(log.railway), saveRailway, village: () => villageState(log.village), saveVillage,
     group, saveWorkshop, workshop: () => workshopState(log.workshop), favourite, cover: () => log.favourite, recent: (): readonly EvidenceRecord[] => history, region, visible, create, resume, invitation, draft, dismiss, clear, finish, farm, flush: () => tail };
 }

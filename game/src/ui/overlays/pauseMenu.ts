@@ -14,6 +14,7 @@ export interface PauseMenuDeps {
   onGarden?: () => void;
   picnic?: { key: string; open: () => void };
   onArrange?: () => void;
+  onProjects?: () => void;
   onWorlds?: () => void;
   onVillage?: () => void;
   onResume: () => void;
@@ -76,6 +77,7 @@ export function createPauseMenu(deps: PauseMenuDeps): PauseMenuApi {
   stack.appendChild(fullscreenBtn);
 
   if (deps.onVillage) stack.append(button({ key: 'village.name', audio: deps.audio, onPress: deps.onVillage }));
+  if (deps.onProjects) stack.append(button({ key: 'station.farm', audio: deps.audio, onPress: deps.onProjects }));
   if (deps.onWorlds) stack.append(button({ key: 'worlds.choose', audio: deps.audio, onPress: deps.onWorlds }));
   // Save and return in one action.
   stack.appendChild(

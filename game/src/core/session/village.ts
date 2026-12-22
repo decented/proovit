@@ -1,6 +1,7 @@
 import type { Gift } from '../scheduler/groupFocus';
 import type { Workshop } from './factory';
 import type { WorldSave } from '../types';
+import type { Level } from './practicalSkills';
 
 export const sites = ['seeds', 'parts', 'produce'] as const;
 export type Site = (typeof sites)[number];
@@ -83,7 +84,12 @@ function cleanFestival(f?: Festival): Festival | undefined {
 }
 
 export interface VillageProject {
+  serial?: number;
   round: number;
+  /** Range selected when this order was made. Later practice may change the recommendation. */
+  level?: Level;
+  /** A strategy cue has been displayed for this order. Retain it across visits. */
+  cueShown?: boolean;
   allocation: number[];
   done: boolean;
   /** Prepared groups are reusable, even while working on the next order. */
@@ -133,8 +139,8 @@ export function villagePattern(v: Village) {
   return { seeds: count('seeds'), produce: count('produce') };
 }
 
-function emptyProject(site: Site, round = 0): VillageProject {
-  const p = { round, allocation: [], done: false, prepared: 0 };
+function emptyProject(site: Site, round = 0, level?: Level): VillageProject {
+  const p = { round, ...(level ? { level } : {}), allocation: [], done: false, prepared: 0 };
   return { ...p, allocation: Array(villageOrder(site, p).targets).fill(0) };
 }
 
@@ -169,6 +175,12 @@ function withProject(v: Village, site: Site, project: VillageProject): Village {
   return { ...v, site, projects: { ...v.projects, [site]: project } };
 }
 
+export function showVillageOrderCue(v: Village, site: Site): Village {
+  const p = villageProject(v, site);
+  if (p.done || p.cueShown) return v;
+  return withProject(v, site, { ...p, cueShown: true });
+}
+
 export function allocateVillage(v: Village, site: Site, target: number, step: 1 | -1): Village {
   const p = villageProject(v, site);
   if (
@@ -196,21 +208,22 @@ function ordersBySize(site: Site) {
   return orders[site].map(([n, size], round) => ({ total: n * size, round })).sort((a,b) => a.total - b.total);
 }
 
-export function startVillageOrder(v: Village, site: Site, level = 1): Village {
+export function startVillageOrder(v: Village, site: Site, level: Level = 1): Village {
   if (v.projects?.[site]) return v;
   const ranked = ordersBySize(site);
   const round = level === 3 ? ranked.at(-1)!.round : level === 2 ? ranked[2]!.round : 0;
-  return withProject(v, site, emptyProject(site, round));
+  return withProject(v, site, emptyProject(site, round, level));
 }
 
-export function nextVillageOrder(v: Village, site: Site, level?: number): Village {
+export function nextVillageOrder(v: Village, site: Site, level?: Level): Village {
   const p = villageProject(v, site);
   if (!p.done) return v;
   const bySize = ordersBySize(site);
   const choices = level === 1 ? bySize.slice(0,2) : level === 3 ? bySize.slice(-2).reverse() : [];
   const round = choices.find(entry=>entry.round!==p.round)?.round ?? (p.round + 1) % orders[site].length;
   return withProject(v, site, {
-    ...emptyProject(site, round),
+    ...emptyProject(site, round, level),
+    serial: (p.serial ?? 0) + 1,
     lastEach: villageOrder(site,p).each,
     prepared: p.prepared,
     ...(p.display !== undefined ? { display: p.display } : {}),
@@ -242,6 +255,9 @@ function cleanProject(site: Site, p?: VillageProject): VillageProject | undefine
   const display = p.display;
   return {
     round: p.round,
+    ...(Number.isSafeInteger(p.serial) && p.serial! > 0 ? {serial:p.serial} : {}),
+    ...(p.level === 1 || p.level === 2 || p.level === 3 ? { level: p.level } : {}),
+    ...(p.cueShown === true ? { cueShown: true } : {}),
     ...(orders[site].some(([,each])=>each===p.lastEach) ? {lastEach:p.lastEach} : {}),
     allocation: [...p.allocation],
     done,

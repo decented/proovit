@@ -206,8 +206,8 @@ function passengerCoach(scene: T.Scene) {
   }
   const cream = '#f2d9a2';
   for (const z of [-1.52, 1.52]) {
-    box(root, '#487768', 0, 1.16, z, 1.18, 0.94, 0.13);
-    box(root, cream, 0, 1.7, z, 1.16, 0.31, 0.13);
+    box(root, '#487768', 0, 1.44, z, 1.18, 1.50, 0.13);
+    box(root, cream, 0, 2.24, z, 1.16, 0.26, 0.13);
     box(root, '#45625e', 0, 1.36, z * 1.045, 0.54, 0.51, 0.08);
   }
   const doors: T.Group[] = [];
@@ -217,7 +217,9 @@ function passengerCoach(scene: T.Scene) {
     for (const z of [-0.92, 0.92]) {
       box(root, '#487768', x, 0.99, z, 0.12, 0.46, 1.21);
       box(root, '#d9b66f', x * 1.07, 1.22, z, 0.055, 0.08, 1.19);
-      box(root, cream, x, 1.77, z, 0.13, 0.19, 1.21);
+      box(root, cream, x, 2.24, z, 0.13, 0.26, 1.21);
+      box(root, '#487768', x, 1.96, z, 0.12, 0.31, 1.21);
+      box(root, '#d9b66f', x, 1.81, z, 0.135, 0.05, 1.21);
       for (const dz of [-0.59, 0, 0.59]) box(root, cream, x, 1.49, z + dz, 0.135, 0.59, 0.075);
       // Seats and heads are visible through the actual window openings.
       for (const dz of [-0.29, 0.29]) {
@@ -239,16 +241,16 @@ function passengerCoach(scene: T.Scene) {
     door.position.x = side * 0.6;
     root.add(door);
     door.name = side === -1 ? 'Left door' : 'Right door';
-    box(door, '#3b7164', 0, 1.22, 0, 0.12, 1.03, 0.62);
-    box(door, cream, side * 0.07, 1.53, 0, 0.05, 0.37, 0.43);
-    box(door, '#6c9ba0', side * 0.095, 1.53, 0, 0.05, 0.29, 0.35);
+    box(door, '#3b7164', 0, 1.53, 0, 0.12, 1.64, 0.62);
+    box(door, cream, side * 0.07, 1.79, 0, 0.05, 0.62, 0.43);
+    box(door, '#6c9ba0', side * 0.095, 1.79, 0, 0.05, 0.54, 0.35);
     box(door, '#dfbe75', side * 0.084, 1.28, 0.2, 0.045, 0.065, 0.07);
     doors.push(door);
   }
-  box(root, '#3a5755', 0, 1.89, 0, 1.33, 0.14, 3.34);
-  box(root, '#50736c', 0, 1.99, 0, 1.09, 0.13, 3.29);
-  box(root, '#648377', 0, 2.07, 0, 0.74, 0.1, 3.25);
-  for (const z of [-0.92, 0, 0.92]) cylinder(root, '#c2ad83', 0, 2.15, z, 0.095, 0.16, 0.12, 12);
+  box(root, '#3a5755', 0, 2.45, 0, 1.33, 0.14, 3.34).name = 'Coach ceiling';
+  box(root, '#50736c', 0, 2.55, 0, 1.09, 0.13, 3.29);
+  box(root, '#648377', 0, 2.63, 0, 0.74, 0.1, 3.25);
+  for (const z of [-0.92, 0, 0.92]) cylinder(root, '#c2ad83', 0, 2.71, z, 0.095, 0.16, 0.12, 12);
   return {
     root,
     pose(distance: number) {

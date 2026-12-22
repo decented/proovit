@@ -9,7 +9,7 @@ import bluebells from '@world/sculpt/data/bluebells.json';
 import buttercups from '@world/sculpt/data/buttercups.json';
 import daisies from '@world/sculpt/data/daisies.json';
 import type { Place } from '../valley/contract';
-import { fox, bird, frog, nestStand } from '../valley/wood/scenery';
+import { animatedFox, potterFox, bird, frog, nestStand } from '../valley/wood/scenery';
 
 export const landmarks: Record<Place, [number, number]> = {
   'builders-yard': [-22, 16],
@@ -298,7 +298,8 @@ function woods(scene: T.Scene, motion: Motion[]) {
     ]);
   }
   plant(plants, woodland);
-  const animal = fox(plants, -2.2, 1.18);
+  const mapFox = animatedFox(plants, -2.2, 1.18, false, 'lite');
+  const animal = mapFox.root;
   animal.scale.setScalar(0.86);
   const wren = bird(plants, 1.4, 1.25, -1.48);
   wren.scale.setScalar(0.83);
@@ -306,9 +307,7 @@ function woods(scene: T.Scene, motion: Motion[]) {
   const baseX = animal.position.x,
     baseZ = animal.position.z;
   motion.push((t) => {
-    animal.position.x = baseX + 0.45 * Math.cos(t * 0.49);
-    animal.position.z = baseZ + 0.25 * Math.sin(t * 0.49);
-    animal.rotation.y = -t * 0.49 + Math.PI / 2;
+    potterFox(mapFox, t, baseX, baseZ, 0.23, 0.65);
     wren.position.y = 1.25 + 0.15 * Math.max(0, Math.sin(t * 1.9));
   });
 }

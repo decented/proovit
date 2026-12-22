@@ -102,7 +102,7 @@ describe('Builder’s Yard hands-on play', () => {
     const game = harness();
     game.view((frame) => {
       expect(frame.focus).toBeUndefined();
-      expect(frame.actions.map((a) => a.id)).toEqual(['bay-bridge', 'bay-crane', 'bay-boat', 'bay-bell', 'bay-round']);
+      expect(frame.actions.map((a) => a.id)).toEqual(['bay-bridge', 'bay-crane', 'bay-boat', 'bay-bell', 'bay-round', 'BU01','BU04','BU09']);
       expect(frame.actions.every((a) => a.object)).toBe(true);
       expect(frame.actions.filter((a) => a.pin)).toHaveLength(4);
       const meshCount = frame.scene.children.filter((obj) => obj instanceof Mesh).length;
@@ -234,7 +234,7 @@ describe('Builder’s Yard hands-on play', () => {
       ['length', 'miss'],
       ['length', 'hint'],
       ['length', 'miss'],
-      ['length', 'success'],
+      ['length', 'supported'],
     ]);
     game.take('bay-bridge-paint-teal');
     game.take('bay-cart');
@@ -336,7 +336,7 @@ describe('Builder’s Yard hands-on play', () => {
     expect(game.history.filter((o) => o.skill === 'groups').map((o) => o.result)).toEqual([
       'miss',
       'miss',
-      'success',
+      'supported',
     ]);
   });
 

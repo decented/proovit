@@ -1,3 +1,4 @@
+import {cameraKeeper} from '../../worlds/playCamera';
 import { newPlaces, placeDetails, type Place, type PlaceGame } from '../../worlds/valley/contract';
 import { supplies, villageBunting, villagePattern, villageView } from '@core/session/village';
 import { workOrders } from './workOrders';
@@ -23,6 +24,8 @@ import { scrapbook } from './scrapbook';
 import { playMission } from './play';
 import type { Question } from './questions';
 import { createJourneySession, type JourneyDeps } from './session';
+import { activityCollection } from './activityCollection';
+import type { ActivityCardId } from './activityCards';
 import './styles.css';
 
 interface MapOptions extends Omit<JourneyDeps, 'worlds'> {
@@ -43,6 +46,7 @@ export async function adventureMap(options: MapOptions) {
   const reduced = prefs.reducedMotion || prefs.lowStressMode || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const session = await createJourneySession({ ...options, worlds: adventures });
   const root = h('section', 'journey');
+  cameraKeeper(root,profile.profileId);
   let dispose: (() => void) | undefined;
   let moving = false;
   let showing: Adventure | undefined;
@@ -104,6 +108,52 @@ export async function adventureMap(options: MapOptions) {
   }
 
   let prepareKeeper = options.prepareKeeper;
+  const guestCards = new Set<ActivityCardId>();
+  const newCards = new Set<ActivityCardId>();
+  const hasKeeper = () => !prepareKeeper && !options.pickKeeper;
+
+  async function awardActivities() {
+    if (!hasKeeper()) return;
+    await session.flush();
+    const collected = session.collectedActivities();
+    const earned = session.activityMilestones().filter(id => !collected.includes(id));
+    if (!earned.length) return;
+    try {
+      await session.collectActivities(earned);
+      for (const id of earned) newCards.add(id);
+    } catch { /* The next visit can recover an unsaved discovery. */ }
+  }
+
+  function activitiesButton() {
+    const awards = awardActivities();
+    const trigger = button({ key: 'activities.open', audio, kind: 'quiet', className: 'activity-trigger', onPress: () => {
+      if (moving) return;
+      moving = true;
+      void awards.then(() => {
+        const keeper = hasKeeper();
+        const page = activityCollection({
+          audio, keeper: keeper ? profile.displayName : undefined,
+          collected: () => keeper ? session.collectedActivities() : [...guestCards],
+          newCards: new Set(newCards),
+          discover: async id => {
+            if (keeper) await session.collectActivities([id]);
+            else guestCards.add(id);
+          },
+          back: map,
+        });
+        newCards.clear();
+        mount(page);
+      });
+    }});
+    void awards.then(() => {
+      if (newCards.size && root.contains(trigger)) {
+        trigger.classList.add('is-new');
+        trigger.querySelector('.la-btn__label')!.textContent = t('activities.new');
+      }
+    });
+    return trigger;
+  }
+
   function start(destination: string | undefined, open: () => void) {
     if (moving) return;
     if (options.pickKeeper) return void exit(() => options.pickKeeper!(destination));
@@ -147,7 +197,7 @@ export async function adventureMap(options: MapOptions) {
     const page = h('div','potter vs-page');
     const header = h('header','valley-bar vs-header');
     const back = quiet('play.zoomOut', () => zoomOut('village'));
-    header.append(title('village.name'), back);
+    header.append(title('village.name'), back,quiet('station.village',()=>void openStation('village')));
     const error = h('div','journey-problem');
     error.setAttribute('role','alert');
     page.append(header,error);
@@ -160,9 +210,36 @@ export async function adventureMap(options: MapOptions) {
   let useList = options.initialWorld === 'catalogue';
   let homeFrom = options.homeFrom;
   function zoomOut(stop: Stop | Place) {
-    useList = false;
-    homeFrom = stop;
-    map();
+    if (moving) return;
+    moving = true;
+    // A project can return through the original railway or village before
+    // the last queued change is durable. Finish it before showing the map.
+    root.inert = true;
+    void session.flush().finally(() => {
+      root.inert = false;
+      moving = false;
+      useList = false;
+      homeFrom = stop;
+      map();
+    });
+  }
+  async function openStation(place:Stop, station?:string) {
+    const page = h('section');
+    mount(page);
+    let gone = false;
+    dispose=()=>{gone=true};
+    const back=()=>travel(place);
+    try {
+      const [{playPlace},{visitStation},{stationBriefs}] = await Promise.all([
+        import('../../worlds/valley/player'),import('../../worlds/valley/visiting'),import('./stationBriefs')
+      ]);
+      const briefs=await stationBriefs(place);
+      if(gone)return;
+      dispose=playPlace(page,place,visitStation(place,briefs,back,station),session,profile.keeperLook,reduced,()=>zoomOut(place));
+    } catch(e) {
+      console.error(e);
+      if(!gone)page.replaceChildren(h('p','journey-problem',t('worlds.failed')),quiet('common.action.back',back));
+    }
   }
   async function openProject(id: Place) {
     const games: Record<Place, () => Promise<PlaceGame>> = {
@@ -189,7 +266,7 @@ export async function adventureMap(options: MapOptions) {
     const land=h('div','potter-land');
     const header=h('header','valley-bar');
     header.append(quiet('worlds.keepers',()=>void exit(options.onBack)),title('play.home'),
-      quiet('worlds.choose',()=>{useList=true;list();}));
+      activitiesButton(), quiet('worlds.choose',()=>{useList=true;list();}));
     const hint = h('p', 'valley-hint', t('play.visit'));
     if (!prepareKeeper && !options.pickKeeper) {
       hint.prepend(h('strong', 'valley-keeper', t('worlds.keeper', { keeper: profile.displayName }) + ' · '));
@@ -227,7 +304,7 @@ export async function adventureMap(options: MapOptions) {
       hub.dataset.hub = 'village';
       head.append(brand,hub,quiet('play.home',()=>{useList=false;map();}));
     } else head.append(brand);
-    head.append(quiet('worlds.keepers', () => void exit(options.onBack)));
+    head.append(quiet('worlds.keepers', () => void exit(options.onBack)), activitiesButton());
     const cards = h('div', 'journey-cards' + (prefs.textScale > 1 ? ' is-large' : ''));
     const { farm } = session;
     const local = postcard('little-acres', 'common.game.title', t(farm ? 'worlds.farmDay' : 'worlds.farm',
@@ -361,6 +438,7 @@ export async function adventureMap(options: MapOptions) {
       stage.focus({preventScroll:true});
       const orders = workOrders(stage,world,{audio,clock,prefs,session});
       const opts:PlayControls={audio,reduced,choose,order:orders.open,
+        projects:station=>void openStation(world.id==='robot-factory'?'factory':'depot',station),
         tools:()=>overview(world,undefined,true),map:countryside ? () => zoomOut(world.id === 'robot-factory' ? 'factory' : 'depot') : map,village,
         farm:()=>travel('farm'),factory:()=>travel('factory')};
       if(world.id==='railway-island'){
@@ -443,7 +521,8 @@ export async function adventureMap(options: MapOptions) {
   }
 
   const destination = adventures.find(w => w.id === options.initialWorld);
-  if (countryside && newPlaces.some(id=>id===options.initialWorld)) void openProject(options.initialWorld as Place);
+  if (countryside && options.initialWorld==='farm-projects') void openStation('farm');
+  else if (countryside && newPlaces.some(id=>id===options.initialWorld)) void openProject(options.initialWorld as Place);
   else if (options.initialWorld === 'village') village();
   else if (destination) overview(destination);
   else map();

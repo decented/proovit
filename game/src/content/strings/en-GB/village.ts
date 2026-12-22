@@ -4,7 +4,7 @@ export const villageStrings: StringCatalogue = {
   'village.intro': {
     text: 'Visit a place in the square to help the neighbours.',
   },
-  'village.call.seeds': { text: 'The gardener in red needs seeds. Tap her or the garden, or explore the square.' },
+  'village.call.seeds': { text: 'The gardener needs seeds. Tap Community garden, then a bed, to help her share them.' },
   'village.call.produce': { text: 'The market needs fruit. Tap the neighbour in green or visit the stalls.' },
   'village.call.parts': { text: 'The mechanic in yellow needs parts. Tap him or visit the repair shed.' },
   'village.call.festival': { text: 'The neighbours are ready for a festival. Can you finish the flags?' },
@@ -17,7 +17,7 @@ export const villageStrings: StringCatalogue = {
   'village.seeds.add': { text: 'Plant a bed' },
   'village.parts.add': { text: 'Build a helper' },
   'village.produce.add': { text: 'Fill a stall' },
-  'village.seeds.0': { text: 'The beds are ready for planting.' },
+  'village.seeds.0': { text: 'Tap a bed to share seeds, or plant a bed of your own.' },
   'village.seeds.1': { text: 'The first bed is growing.' },
   'village.seeds.2': { text: 'Two beds are growing side by side.' },
   'village.seeds.3': { text: 'All three beds are in bloom.' },
@@ -93,7 +93,7 @@ Object.assign(villageStrings, {
   'village.order.view': { text: 'See what you made', iconId: 'home' },
   'village.order.next': { text: 'Make another order', iconId: 'replay' },
   'village.order.reopen': { text: 'Finish the order', iconId: 'basket' },
-  'village.order.arrange': { text: 'Arrange the display whenever you like. Other supplies stay in the store.' },
+  'village.order.arrange': { text: 'Use the buttons or tap the next empty space to add one. The last filled space puts one back.' },
   'village.order.automatic': { text: 'Show all supplies', iconId: 'box' },
   'village.order.prepared': { text: 'Prepared by you · {n}' },
 } satisfies StringCatalogue);

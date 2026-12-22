@@ -559,3 +559,11 @@ body:has(#activity) .wrap, body:has(button[onclick]) .wrap { max-width: 54rem; }
 
 .place.place-soon:hover { outline: none; }
 .place-badge { display: inline-block; margin-top: .5rem; padding: .25em .7em; border-radius: 1em; background: #fff1ca; color: #573b08; font-weight: 700; }
+
+.sheet-grid { display:grid; gap:1.4rem; grid-template-columns:repeat(auto-fit,minmax(min(100%, 245px),1fr)); margin-block:1.8rem; }
+.sheet-pair { border-radius:1.3rem; overflow:hidden; border:1px solid var(--line); background:var(--card); }
+.sheet-pair img { display:block; width:100%; height:auto; }
+.sheet-pair div { padding:1.25rem; }
+.sheet-pair h2 { font-size:1.45rem; color:var(--place); margin-bottom:.65rem; }
+.sheet-pair a { border-top:1px dashed var(--line); min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-weight:700; }
+.sheet-pair a span { color:var(--place); font-size:1.3rem; }

@@ -1,4 +1,5 @@
-import { apiary, meadow, planting } from './meadow';
+import { parkProjects, type Projects } from './parkProjects';
+import { apiary, meadow, planting, type Departure } from './meadow';
 import { circuit, parkLights } from './circuit';
 import type { Action, Outcome, PlaceGame } from '../contract';
 import {
@@ -18,7 +19,7 @@ import {
 import { plant } from './plant';
 import { customers, needs, openVisit, updateVisit, visits, type Visits } from './visits';
 
-interface Save {
+interface Save extends Projects {
   meadow: ReturnType<typeof meadow>;
   wiring?: unknown;
   town: Grid;
@@ -30,6 +31,7 @@ interface Save {
 export const createPower: PlaceGame = (ctx) => {
   const saved = (ctx.saved ?? {}) as Partial<Save>;
   const state: Save = {
+    works:saved.works,shared:saved.shared,
     meadow: meadow(saved.meadow),
     wiring: saved.wiring,
     town: { ...gridState(saved.town), free: false, need: undefined },
@@ -38,12 +40,19 @@ export const createPower: PlaceGame = (ctx) => {
     complete: saved.complete === true,
     visits: visits(saved.visits),
   };
-  let tending = false,
-    flight: number | null = null;
+  let showDelivery = false;
+  let tending = false;
+  let meadowView: number | null = null;
+  // Stage time restarts on every redraw. Keep the live pose out of saved progress.
+  let pose: Departure | null = null;
+  let flight: Departure | null = null;
+  let elapsed = 0;
+  let beeTarget = '';
   let message = '',
     choosingLoads = false,
     editingBank = false,
     wiring = false;
+  const projects=parkProjects(ctx,state,save);
   const activeVisit = () => (state.visits.active ? state.visits.jobs[state.visits.active] : undefined);
   const current = () => activeVisit()?.grid ?? (state.free ? state.park : state.town);
   function save(feedback = '', outcome?: Outcome) {
@@ -51,12 +60,19 @@ export const createPower: PlaceGame = (ctx) => {
     ctx.change({ ...state }, outcome);
   }
   function commit(g: Grid, feedback = '', outcome?: Outcome) {
+    const skill = offer(g).delta ? 'storage' : 'energy';
+    const correcting = outcome?.skill === skill && (outcome.result === 'hint' || outcome.result === 'miss');
+    const opening = !wiring && !tending && !feedback && ctx.challenge(skill).help;
+    if (!g.free && (correcting || (opening && !(activeVisit()?.complete ?? state.complete))))
+      g = { ...g, guided: true };
     if (state.visits.active) state.visits = updateVisit(state.visits, g);
     else if (state.free) state.park = g;
     else state.town = g;
     save(feedback, outcome);
   }
   return () => {
+    const work=projects.work();
+    if(work)return work;
     const g = current(),
       w = weather[g.weather]!,
       o = offer(g),
@@ -89,14 +105,27 @@ export const createPower: PlaceGame = (ctx) => {
       bank,
       cells,
       loads,
-    } = plant(g, parkLights(state.wiring));
+    } = plant(g, parkLights(state.wiring), state.town.deliveries);
     const waiting = customers(scene, state.visits, state.town.deliveries > 0 && !visit);
     const ready = state.park.flowers > 0 || state.town.flowers > 0;
-    const site = apiary(scene, state.meadow, ready, tending, ctx.reduced ? null : flight);
-    flight = null;
+    const m = state.meadow;
+    const nearBeds = tending || m.beds.some(b => b.length);
+    const target = nearBeds ? 'bed-' + m.side + '-' + m.beds[m.side]!.length : 'approach';
+    if (target !== beeTarget) {
+      flight = nearBeds && beeTarget.startsWith('bed-') ? pose : null;
+      elapsed = 0;
+      beeTarget = target;
+    }
+    const site = apiary(scene, m, ready, tending, ctx.reduced ? null : flight);
+    const offset = elapsed;
+    site.move(offset);
+    pose = { position: site.bee.position, yaw: site.bee.rotation.y };
+    const currentPose = pose;
     function animate(t: number) {
       runPark(t);
-      site.move(t);
+      elapsed = offset + t;
+      site.move(elapsed);
+      currentPose.yaw = site.bee.rotation.y;
       waiting.animate(t);
     }
     if (tending) {
@@ -105,16 +134,51 @@ export const createPower: PlaceGame = (ctx) => {
         site,
         ctx.challenge,
         (m, feedback, outcome) => {
-          if (m.side !== state.meadow.side) flight = state.meadow.side ? 7 : -7;
+          if (meadowView !== null && m.side !== state.meadow.side) meadowView = m.side;
           state.meadow = m;
           commit(g, feedback, outcome);
         },
       );
+      if (meadowView === null) {
+        tools.push({
+          id: 'watch-bee',
+          label: 'Watch Bumble',
+          run: () => {
+            meadowView = state.meadow.side;
+            ctx.redraw();
+          },
+        });
+      } else {
+        const other = 1 - meadowView;
+        for (const action of actions) {
+          if (action.id === 'bed-' + other) action.pin = false;
+        }
+        tools.push(
+          {
+            id: 'watch-other-bed',
+            label: other ? 'Watch fair bed' : 'Watch glasshouse bed',
+            run: () => {
+              meadowView = other;
+              state.meadow = { ...state.meadow, side: other };
+              save(message);
+            },
+          },
+          {
+            id: 'both-beds',
+            label: 'Both beds',
+            run: () => {
+              meadowView = null;
+              ctx.redraw();
+            },
+          },
+        );
+      }
       tools.push({
         id: 'back-grid',
         label: 'Back to power',
         run: () => {
           tending = false;
+          meadowView = null;
           message = '';
           ctx.redraw();
         },
@@ -124,7 +188,8 @@ export const createPower: PlaceGame = (ctx) => {
         actions,
         tools,
         animate,
-        focus: [0, 5.5, 21, 10],
+        focus: meadowView === null ? [0, 5.5, 21, 10] : [(meadowView ? 7 : -7) - 0.5, 7.2, 7.6, 5.2],
+        workCamera: meadowView !== null,
         keeperAt: [-2, 3],
         job: 'Bumble’s meadow',
         message: message + ' ' + prompt,
@@ -135,18 +200,12 @@ export const createPower: PlaceGame = (ctx) => {
     function tool(id: string, label: string, run: () => void) {
       tools.push({ id, label, run });
     }
-    const meter =
-      'Making ' +
-      f.generated +
-      ' · need ' +
-      f.demand +
-      ' · stored ' +
-      g.stored +
-      '/' +
-      capacity +
-      ' (' +
-      (capacity - g.stored) +
-      ' free).';
+    const battery = visit ? (g.need === 'fair' ? 'Fair' : 'Path') : g.free ? 'Park' : 'Village';
+    const other = g.free ? state.town : state.park;
+    const otherCharge = visit || (!g.free && !other.stored && !done)
+      ? ''
+      : ` ${g.free ? 'Village' : 'Park'} keeps ${other.stored}/${capacity}.`;
+    const meter = `Making ${f.generated} · need ${f.demand}. ${battery} stored ${g.stored}/${capacity} (${capacity - g.stored} free).${otherCharge}`;
     const goal =
       o.label +
       '. ' +
@@ -159,8 +218,11 @@ export const createPower: PlaceGame = (ctx) => {
       g.free && g.reserve
         ? 'Keeping ' + g.reserve + ' for later.'
         : g.round === 0 && !g.free
-          ? 'Bumble needs flowers. Tap the blue panels for 2 each.'
+          ? 'Tap any panel. One switch cycles 0–1–2–3–off.'
           : 'Tap a source to add one. Tap again after three to switch it off.';
+    const firstClue = !visit && !g.free && g.round === 0
+      ? 'How much for the greenhouse and storage together? Count in twos.'
+      : '';
     const hint = () => {
       const n = o.target + o.delta;
       if (visit)
@@ -211,7 +273,10 @@ export const createPower: PlaceGame = (ctx) => {
             : p.change < 0
               ? 'Will draw ' + -p.change + '.'
               : 'Balanced.';
-      commit(change, count + ' × ' + rate + ' = ' + count * rate + '. ' + note);
+      const bankCue =
+        source !== 'solar' ? '' : count === 3 ? 'Next tap turns all off.'
+        : count === 0 ? 'All panels off.' : 'Tap any panel to add one.';
+      commit(change, count + ' × ' + rate + ' = ' + count * rate + '. ' + note + (bankCue ? ' ' + bankCue : ''));
     };
     if (editingBank) {
       const available = Math.max(0, g.stored - g.reserve);
@@ -255,7 +320,7 @@ export const createPower: PlaceGame = (ctx) => {
     }
     if (!done) {
       for (const [source, name, rate, obj] of [
-        ['solar', 'Solar', w.sun, solar],
+        ['solar', 'Solar bank', w.sun, solar],
         ['wind', 'Wind', w.wind, wind],
         ['fusion', 'Fusion', 2, fusion],
       ] as const) {
@@ -298,7 +363,14 @@ export const createPower: PlaceGame = (ctx) => {
           editingBank = true;
           ctx.redraw();
         });
-        tool('weather', 'Change weather', () => commit({ ...g, weather: (g.weather + 1) % weather.length }));
+        tool('weather', 'Change weather', () => {
+          const nextWeather = (g.weather + 1) % weather.length;
+          const conditions = weather[nextWeather]!;
+          const note = g.solar && !conditions.sun ? 'No sun. Panels make 0.'
+            : g.wind && !conditions.wind ? 'Still air. Turbines make 0.'
+            : 'Check the new output before running.';
+          commit({ ...g, weather: nextWeather }, note);
+        });
         tool('use', choosingLoads ? 'Generators' : 'Choose loads', () => {
           choosingLoads = !choosingLoads;
           message = choosingLoads
@@ -310,7 +382,7 @@ export const createPower: PlaceGame = (ctx) => {
       tool('send', g.free ? 'Run the park' : 'Send power', () => {
         const issue = check(g);
         if (issue) {
-          const explain = !g.free && ctx.challenge(skill).help ? ' ' + hint() : '';
+          const explain = !g.free && ctx.challenge(skill).help ? ' ' + (firstClue || hint()) : '';
           commit(
             { ...g, lit: g.free ? 0 : g.lit },
             issue + explain,
@@ -332,11 +404,14 @@ export const createPower: PlaceGame = (ctx) => {
               (g.need === 'fair'
                 ? ' The party hung another celebration flag.'
                 : ' The walkers added a solar path lantern.'),
-            { jobs: 1, gifts: 1, skill, result: 'success' },
+            { jobs: 1, gifts: 1, skill, result: g.guided ? 'supported' : 'success' },
           );
           return;
         }
-        if (!g.free) state.complete = true;
+        if (!g.free) {
+          state.complete = true;
+          showDelivery = changed.deliveries <= 3;
+        }
         commit(
           changed,
           report +
@@ -347,10 +422,14 @@ export const createPower: PlaceGame = (ctx) => {
                 ? ' A village lamp lights up.'
                 : ' The village lamps stay lit.'
               : ''),
-          g.free ? undefined : { jobs: 1, gifts: 1, skill, result: 'success' },
+          g.free ? undefined : { jobs: 1, gifts: 1, skill, result: g.guided ? 'supported' : 'success' },
         );
       });
-      if (!g.free) tool('hint', 'A clue', () => commit(g, hint(), { skill, result: 'hint' }));
+      if (!g.free) {
+        const worked = !!firstClue && message === firstClue;
+        tool('hint', worked ? 'Show me' : 'A clue', () =>
+          commit(g, worked || !firstClue ? hint() : firstClue, { skill, result: 'hint' }));
+      }
     } else if (!visit) {
       tool('next', 'Next shift', () => {
         state.complete = false;
@@ -361,7 +440,7 @@ export const createPower: PlaceGame = (ctx) => {
     if (visit) {
       tool('visit-back', done ? 'Back to the park' : 'Leave this job for later', () => {
         state.visits = { ...state.visits, active: null };
-        save('');
+        commit(current());
       });
       const found = g.need === 'fair' ? state.visits.served.fair : state.visits.served.path;
       const guide =
@@ -383,7 +462,7 @@ export const createPower: PlaceGame = (ctx) => {
           (message ||
             (done
               ? found + ' visits completed. Your improvements stay in the park.'
-              : ctx.challenge(skill).help
+              : g.guided && ctx.challenge(skill).help
                 ? hint()
                 : guide)),
       };
@@ -398,12 +477,17 @@ export const createPower: PlaceGame = (ctx) => {
     tool('mode', g.free ? 'Village orders' : 'Free play', () => {
       state.free = !g.free;
       choosingLoads = false;
-      commit(current(), state.free ? 'Run your own park. Tap the buildings to change demand.' : '');
+      commit(current(), state.free ? 'Park weather is separate. Tap buildings to change demand.' : '');
     });
     function visitBee() {
       if (ready) {
         tending = true;
         message = '';
+        if (!state.meadow.free && !state.meadow.guided && ctx.challenge('sharing').help) {
+          state.meadow = { ...state.meadow, guided: true };
+          commit(g);
+          return;
+        }
       } else message = 'Bumble needs flowers. Power the greenhouse to grow the first blooms.';
       ctx.redraw();
     }
@@ -450,17 +534,21 @@ export const createPower: PlaceGame = (ctx) => {
               need,
               ctx.challenge(need === 'fair' ? 'energy' : 'storage').level,
             );
-            save('');
+            commit(current());
           },
         });
       }
     }
-    const intro = g.free ? 'Choose what to power.' : done ? 'Power delivered.' : goal;
+    const wave=projects.decorate(scene,actions,tools);
+    const intro = g.free ? '' : done ? 'Power delivered. ' : goal + ' ';
+    const walkTo: [number, number] | undefined = showDelivery ? [-3.9, 2.45] : undefined;
+    showDelivery = false;
     return {
       scene,
       actions,
       tools,
-      animate,
+      walkTo,
+      animate(t){animate(t);wave(t)},
       invitation: done
         ? state.meadow.free
           ? state.visits.served.fair <= state.visits.served.path
@@ -474,11 +562,13 @@ export const createPower: PlaceGame = (ctx) => {
             : w.wind
               ? 'wind'
               : 'fusion',
-      job: w.name,
-      message:
-        intro +
-        ' ' +
-        meter +
+      job: (g.free ? 'Park · ' : 'Village · ') + w.name,
+      message: tools.some(a => a.id === 'swap')
+        ? `Jobs ${(state.works?.page ?? 0) + 1} of 4. Choose a job or see the next three.`
+        : intro +
+        (!message && !g.free && g.round === 0 && !done && !g.stored && !state.park.stored
+          ? `Making ${f.generated} · need ${f.demand}.`
+          : meter) +
         ' ' +
         (message ||
           (done
@@ -487,7 +577,7 @@ export const createPower: PlaceGame = (ctx) => {
               '. ' +
               offer(next(g, 1)).label +
               '.'
-            : !g.free && ctx.challenge(skill).help
+            : !g.free && g.guided && ctx.challenge(skill).help
               ? 'Count the lights on each machine. A clue shows how to combine them.'
               : guide)),
     };

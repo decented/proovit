@@ -1,3 +1,6 @@
+import { goodsCrane, craneTravel, hoistMs } from './hoist';
+import { passengerPath, passengerSeconds } from './boarding';
+import {playCamera} from '../playCamera';
 import * as T from 'three';
 import {
   type Railway,
@@ -135,7 +138,7 @@ function station(root: T.Scene, stop: Stop) {
   );
   building.position.set(x, y, z);
   group.add(building);
-  return { board, building, bench, signals, texture };
+  return { board, building, bench, signals, texture, crane: goodsCrane(group, stop) };
 }
 
 function freightSets(parent: T.Object3D) {
@@ -182,11 +185,11 @@ function freightLabels(...sets: ReturnType<typeof freightSets>[]) {
     let previous: number | undefined;
     return {
       texture,
-      show(heading: number, count?: number) {
+      show(cameraYaw: number, count?: number) {
         const visible = count !== undefined && Number.isSafeInteger(count) && count > 0;
         for (const sign of signs) {
           sign.visible = visible;
-          sign.rotation.y = -heading * Math.PI / 2;
+          sign.rotation.y = cameraYaw;
         }
         if (!visible || previous === count) return;
         previous = count;
@@ -206,8 +209,8 @@ function freightLabels(...sets: ReturnType<typeof freightSets>[]) {
   });
   return {
     textures: slots.map((slot) => slot.texture),
-    show(heading: number, loads?: readonly number[]) {
-      slots.forEach((slot, i) => slot.show(heading, loads?.[i]));
+    show(cameraYaw: number, loads?: readonly number[]) {
+      slots.forEach((slot, i) => slot.show(cameraYaw, loads?.[i]));
     },
   };
 }
@@ -220,9 +223,15 @@ interface Transfer {
   start: number;
 }
 function transferDuration(transfer: Transfer) {
-  return (
-    (transfer.count - 1) * 230 + (transfer.kind === 'boarding' || transfer.kind === 'alighting' ? 1900 : 1200)
-  );
+  if (transfer.kind === 'boarding' || transfer.kind === 'alighting')
+    return passengerSeconds(transfer.count) * 1000;
+  return hoistMs;
+}
+
+// The portrait shot looks down the line. Turn the paper with that shot
+// while retaining the physical orientation of the crate beneath it.
+export function platformYaw(aspect: number) {
+  return T.MathUtils.lerp(1.19, 0.13, T.MathUtils.smoothstep(aspect, 0.45, 1.55));
 }
 
 export function platformShot(
@@ -234,7 +243,7 @@ export function platformShot(
   const { along, weight, target } = cameraTrack(position, journey);
   const normal = nearSide(along), tangent = direction(along);
   const wide = T.MathUtils.smoothstep(aspect, 0.45, 1.55);
-  const yaw = T.MathUtils.lerp(1.19, 0.13, wide);
+  const yaw = platformYaw(aspect);
   const pitch = T.MathUtils.lerp(0.72, 0.57, wide);
   const span = Math.max(8.7, (12.8 * Math.cos(yaw) + 3.1 * Math.sin(yaw)) / Math.max(aspect, 0.3) / 0.9);
   const lens = 2 * Math.tan(T.MathUtils.degToRad(fov / 2));
@@ -338,6 +347,7 @@ export function openPlatform(
   const makePosition = window.getComputedStyle(host).position === 'static';
   if (makePosition) host.style.position = 'relative';
   host.prepend(canvas);
+  const zoom=playCamera(host,canvas,'railway',reduced,()=>render(performance.now(),1));
   const camera = new T.PerspectiveCamera(44, 1, 0.12, 110);
   const aim = new T.Vector3(),
     projection = new T.Vector3();
@@ -379,11 +389,14 @@ export function openPlatform(
     );
   }
   function cratePosition(i: number, delivery = false) {
-    return beside(
-      centres[view.at] + ((i % 2) - 0.5) * 0.75 + (delivery ? 1.6 * headingOf(view) : 0),
-      2.2 + Math.floor(i / 2) * 0.68,
-      platformHeight + 0.03,
-    );
+    // Keep the same four slots on the loading apron and in the wagon.
+    // A delivered pallet sits alongside any stock waiting to go out.
+    const shift = delivery && goodsAt(view.at).length ? 1.88 : 0;
+    const offset = loaded.parts[i]!.position.clone();
+    offset.x -= 2.43 * headingOf(view);
+    offset.z += shift;
+    offset.y = platformHeight + 0.03;
+    return locomotive.wagon.localToWorld(offset);
   }
   function cargoPosition(kind: Cargo, i: number) {
     return locomotive.wagon.localToWorld(loaded[kind][i]!.position.clone());
@@ -391,9 +404,10 @@ export function openPlatform(
   function doorway(y: number, offset: number) {
     return coach.root.localToWorld(new T.Vector3(-offset * headingOf(view), y, 0));
   }
-  function placedCargo(group: T.Group, position: T.Vector3, i: number) {
+  function placedCargo(group: T.Group, position: T.Vector3) {
     group.position.copy(position);
-    group.rotation.y = ((i % 3) - 1) * 0.12;
+    group.rotation.y = locomotive.wagon.rotation.y;
+    group.scale.copy(loaded.parts[0]!.scale);
   }
   function pose(now: number, dt: number, moving: boolean) {
     locomotive.pose(position, now / 1000, moving, reduced);
@@ -417,13 +431,12 @@ export function openPlatform(
             : 0;
     const peopleTransfer = stationary ? passengerTransfer : undefined;
     const freightTransfer = stationary ? cargoTransfer : undefined;
-    labels.show(headingOf(view), freightTransfer ? freightTransfer.loads : cargo?.loads);
-    const progress = (transfer: Transfer, i: number, duration: number) =>
-      T.MathUtils.clamp(((now - transfer.start) / 1000 - i * 0.23) / duration, 0, 1);
+    const paperYaw = platformYaw(width / height) - headingOf(view) * Math.PI / 2;
+    labels.show(paperYaw, freightTransfer ? freightTransfer.loads : cargo?.loads);
     if (peopleTransfer) {
       const elapsed = (now - peopleTransfer.start) / 1000;
-      open = Math.min(1, elapsed * 5, Math.max(0, (peopleTransfer.count * 0.23 + 1.7 - elapsed) * 5));
-      seats = peopleTransfer.kind === 'boarding' ? 0 : peopleTransfer.count;
+      open = Math.min(1, elapsed * 5, Math.max(0, (passengerSeconds(peopleTransfer.count) - elapsed) * 5));
+      seats = 0;
     }
     passengers.forEach((person, i) => {
       const group = person.root;
@@ -432,29 +445,20 @@ export function openPlatform(
       if (peopleTransfer?.kind === 'boarding') group.visible = true;
       group.position.copy(stand);
       group.rotation.y = Math.atan2(nearSide(centres[view.at]).x, nearSide(centres[view.at]).z) + (i % 2 ? -0.5 : 0.55);
-      let walking = false;
+      let speed = 0;
       if (peopleTransfer && i < peopleTransfer.count) {
-        const boarding = peopleTransfer.kind === 'boarding';
-        const p = progress(peopleTransfer, i, 1.65);
-        const phase = boarding ? p : 1 - p;
-        const step = doorway(platformHeight + 0.03, 1.22);
-        const inside = doorway(0.8, 0.23);
-        const location =
-          phase < 0.65
-            ? stand.clone().lerp(step, phase / 0.65)
-            : step.clone().lerp(inside, (phase - 0.65) / 0.35);
-        const heading = inside
-          .clone()
-          .sub(stand)
-          .multiplyScalar(boarding ? 1 : -1);
-        group.visible = boarding ? p < 1 : p > 0;
-        group.position.copy(location);
-        group.rotation.y = Math.atan2(heading.x, heading.z);
-        walking = p > 0 && p < 1;
-        if (boarding && p >= 1) seats++;
-        if (!boarding && p > 0) seats--;
+        const path = passengerPath(
+          (now - peopleTransfer.start) / 1000, peopleTransfer.kind === 'boarding',
+          peopleTransfer.count, i, stand, doorway(platformHeight + 0.03, 1.22),
+          doorway(0.8, 0.23), group.rotation.y,
+        );
+        group.visible = !path.seated;
+        group.position.copy(path.location);
+        group.rotation.y = path.yaw;
+        speed = path.speed;
+        if (path.seated) seats++;
       }
-      if (group.visible) person.motion.update(dt, walking ? 'walk' : 'idle', reduced, 1.65);
+      if (group.visible) person.motion.update(dt, speed ? 'walk' : 'idle', reduced, speed);
     });
     coach.open(open, headingOf(view));
     coach.seats(seats, headingOf(view));
@@ -463,7 +467,7 @@ export function openPlatform(
         const removed = cargo?.kind === kind ? cargo.count : 0;
         stock[kind].forEach((piece, i) => {
           piece.visible = i >= removed && !(freightTransfer?.cargo === kind && i < freightTransfer.count);
-          placedCargo(piece, cratePosition(i), i);
+          placedCargo(piece, cratePosition(i));
         });
       }
       for (const kind of goods) {
@@ -471,33 +475,23 @@ export function openPlatform(
         delivered[kind].forEach((piece, i) => {
           piece.visible = i < Math.min(view.delivered[kind], capacity);
           if (freightTransfer?.cargo === kind && freightTransfer.kind === 'unloading') piece.visible = false;
-          placedCargo(piece, cratePosition(i, true), i);
+          placedCargo(piece, cratePosition(i, true));
         });
       }
     }
     if (freightTransfer?.cargo) {
       const kind = freightTransfer.cargo;
       const loading = freightTransfer.kind === 'loading';
-      for (let i = 0; i < freightTransfer.count; i++) {
-        const p = progress(freightTransfer, i, 1.15);
-        if ((loading && p >= 1) || (!loading && p <= 0)) loaded[kind][i]!.visible = true;
-        const from = cratePosition(i, !loading && cargoDestinations[kind] === view.at);
-        const to = cargoPosition(kind, i);
-        const movingPiece = transferPieces[kind][i]!;
-        movingPiece.visible = p > 0 && p < 1;
-        const phase = loading ? p : 1 - p;
-        const location = from.lerp(to, phase);
-        location.y += Math.sin(phase * Math.PI) * 0.9;
-        placedCargo(movingPiece, location, i);
-        movingPiece.rotation.y += locomotive.wagon.rotation.y;
-        if (loading && p <= 0) {
-          stock[kind][i]!.visible = true;
-        }
-        if (!loading && p >= 1) {
-          const dest = cargoDestinations[kind] === view.at ? delivered : stock;
-          dest[kind][i]!.visible = true;
-        }
-      }
+      const motion = craneTravel(now - freightTransfer.start, loading);
+      const pieces = transferPieces[kind].slice(0, freightTransfer.count);
+      pieces.forEach((piece, i) => {
+        const location = cratePosition(i, !loading && cargoDestinations[kind] === view.at);
+        location.lerp(cargoPosition(kind, i), motion.across);
+        location.y = motion.height;
+        placedCargo(piece, location);
+        piece.visible = true;
+      });
+      stations[view.at].crane.pose(pieces, motion.grip);
     } else if (cargo)
       loaded[cargo.kind].forEach((piece, i) => {
         piece.visible = i < countLoaded;
@@ -508,13 +502,18 @@ export function openPlatform(
       );
     if (passengerTransfer && now - passengerTransfer.start >= transferDuration(passengerTransfer))
       passengerTransfer = undefined;
-    if (cargoTransfer && now - cargoTransfer.start >= transferDuration(cargoTransfer))
+    if (cargoTransfer && now - cargoTransfer.start >= transferDuration(cargoTransfer)) {
+      stations[view.at].crane.pose();
       cargoTransfer = undefined;
+    }
   }
   function aimCamera(dt: number, moving: boolean) {
     const aspect = width / Math.max(1, height);
     camera.aspect = aspect;
     const { centre, eye } = platformShot(position, aspect, camera.fov, journey);
+    // Automatic loop shots must still include the last carriage.
+    const scale=moving?Math.max(1,zoom.distance):1.16*zoom.distance;
+    eye.sub(centre).multiplyScalar(scale).add(centre);
     const blend = !cameraReady || reduced || moving ? 1 : 1 - Math.exp(-dt * 7);
     aim.lerp(centre, blend);
     camera.position.lerp(eye, blend);
@@ -538,7 +537,7 @@ export function openPlatform(
     const current = stations[view.at];
     projectPoint('train', locomotive.engine.localToWorld(new T.Vector3(0, 1.96, -0.1)));
     projectPoint('wagon', locomotive.wagon.localToWorld(new T.Vector3(0, 1.45, 0)));
-    projectPoint('coach', coach.root.localToWorld(new T.Vector3(0, 2.01, 0)));
+    projectPoint('coach', coach.root.localToWorld(new T.Vector3(0, 2.57, 0)));
     projectPoint('station', current.board.localToWorld(new T.Vector3(0, 2.14, 0)));
     projectPoint(
       'signal',
@@ -663,6 +662,7 @@ export function openPlatform(
           };
       } else {
         passengerTransfer = undefined;
+        if (cargoTransfer) stations[previous.at].crane.pose();
         cargoTransfer = undefined;
       }
     }
@@ -696,6 +696,19 @@ export function openPlatform(
         if (match) return match;
       }
     }
+    // A tap between two waiting neighbours should address the group. Test
+    // actual models first so a nearby crate, signal or coach keeps priority.
+    if (view.tickets || passengerTransfer) return;
+    for (const person of passengers) {
+      if (!person.root.visible) continue;
+      projection.copy(person.root.position);
+      projection.y += 0.56;
+      projection.project(camera);
+      if (Math.abs(projection.z) > 1) continue;
+      const dx = (projection.x - pointer.x) * bounds.width / 2;
+      const dy = (projection.y - pointer.y) * bounds.height / 2;
+      if (Math.hypot(dx, dy) <= 24) return 'people';
+    }
   }
   function onClick(event: MouseEvent) {
     const id = pick(event);
@@ -707,6 +720,7 @@ export function openPlatform(
   canvas.addEventListener('click', onClick);
   canvas.addEventListener('pointermove', onMove);
   function destroy() {
+    zoom.destroy();
     if (disposed) return;
     disposed = true;
     if (frame) cancelAnimationFrame(frame);

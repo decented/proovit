@@ -118,7 +118,7 @@ export function park(world: T.Group) {
     for (const y of [0.3, 0.69]) box(world, '#ce965d', x, y, 7.75, 5, 0.12, 0.09);
   }
 }
-export function fairWheel(fair: T.Group, colours: string[], running: boolean) {
+export function fairWheel(fair: T.Group, colours: string[], running: boolean, gondolas?: { board?: (seat: T.Group) => void }) {
   base(fair, 4.8, 2.8);
   for (const s of [-1, 1]) box(fair, steel, s * 0.63, 1.45, 0, 0.18, 2.8, 0.24).rotation.z = s * 0.46;
   const wheel = group(fair, 0, 0.2, 2.67);
@@ -132,10 +132,26 @@ export function fairWheel(fair: T.Group, colours: string[], running: boolean) {
     const car = group(arm, 0, 0.2, 2);
     cabins.push(car);
     car.rotation.z = -arm.rotation.z;
-    box(car, [mint, rust, amber, '#9867b8'][i % 4]!, 0, -0.18, 0, 0.79, 0.51, 0.57);
+    const paint = [mint, rust, amber, '#9867b8'][i % 4]!;
     const colour = colours[i % colours.length] ?? '#ffe06c';
-    light(car, 0, 0.07, 0.2, running, colour, 0.18);
-    if (colours.length) box(car, colour, 0, 0.14, 0, 0.88, 0.11, 0.64);
+    if (gondolas) {
+      car.name = `fair-wheel-gondola-${i + 1}`;
+      box(car, paint, 0, -0.35, 0, 0.86, 0.13, 0.65);
+      box(car, paint, 0, -0.105, -0.28, 0.79, 0.38, 0.09);
+      for (const side of [-1, 1])
+        box(car, paint, side * 0.39, -0.17, 0, 0.08, 0.34, 0.61);
+      box(car, cream, 0, -0.11, -0.11, 0.7, 0.10, 0.29);
+      box(car, paint, 0, -0.20, 0.29, 0.79, 0.23, 0.08);
+      box(car, colour, 0, 0.03, 0.29, 0.79, 0.06, 0.07);
+      light(car, 0, -0.21, 0.35, running, colour, 0.105);
+      const seat = group(car, 0, -0.11, -0.06);
+      seat.name = 'fair-wheel-seat';
+      if (i === 5) gondolas.board?.(seat);
+    } else {
+      box(car, paint, 0, -0.18, 0, 0.79, 0.51, 0.57);
+      light(car, 0, 0.07, 0.2, running, colour, 0.18);
+      if (colours.length) box(car, colour, 0, 0.14, 0, 0.88, 0.11, 0.64);
+    }
   }
   return (t: number) => {
     if (running) {
@@ -144,7 +160,7 @@ export function fairWheel(fair: T.Group, colours: string[], running: boolean) {
     }
   };
 }
-export function plant(g: Grid, colours: string[] = []) {
+export function plant(g: Grid, colours: string[] = [], villageLights = 0) {
   const world = new T.Group(),
     w = weather[g.weather]!,
     f = flow(g);
@@ -164,6 +180,9 @@ export function plant(g: Grid, colours: string[] = []) {
   const solar = group(world, -6.9, -4.3),
     wind = group(world, 0, -4.9),
     fusion = group(world, 6.9, -4.3);
+  // One continuous switch rail joins all three panels. The handle steps along it.
+  box(solar, steel, 0, .51, 1.5, 5.48, .18, .15);
+  box(solar, amber, (g.solar - 1.5) * 1.62, .55, 1.53, .45, .39, .34);
   const blades: T.Group[] = [],
     cells: T.Group[] = [];
   for (let i = 0; i < 3; i++) {
@@ -178,7 +197,7 @@ export function plant(g: Grid, colours: string[] = []) {
       for (let c = 0; c < 3; c++)
         box(
           grid,
-          i < g.solar ? (day ? '#357eda' : '#4c609a') : '#354864',
+          i < g.solar && day ? '#357eda' : '#354864',
           0.51 * (c - 1),
           0.087,
           0.6 * (r - 1.5),
@@ -186,7 +205,7 @@ export function plant(g: Grid, colours: string[] = []) {
           0.06,
           0.55,
         );
-    light(panel, 0, 0.5, 1.21, i < g.solar, day ? '#fff099' : '#809fb9');
+    light(panel, 0, 0.5, 1.21, i < g.solar && day, '#fff099');
     const turbine = group(wind, x * 1.28, i === 1 ? -1.2 : 0.35);
     cylinder(turbine, steel, 0, 0.12, 0, 0.57, 0.72, 0.24);
     cylinder(turbine, cream, 0, 1.65, 0, 0.078, 0.2, 3);
@@ -199,7 +218,7 @@ export function plant(g: Grid, colours: string[] = []) {
     }
     wheel.rotation.z = i * 0.7;
     blades.push(wheel);
-    light(wheel, 0, 0, 0.1, i < g.wind, '#a7fff8', 0.22);
+    light(wheel, 0, 0, 0.1, i < g.wind && w.wind > 0, '#a7fff8', 0.22);
   }
   cylinder(fusion, steel, 0, 0.21, 0, 2, 2.3, 0.42, 32);
   for (let i = 0; i < 10; i++) {
@@ -223,6 +242,16 @@ export function plant(g: Grid, colours: string[] = []) {
     cylinder(cell, steel, 0, 1.64, 0, 0.37, 0.37, 0.13);
     cylinder(cell, amber, 0, 1.78, 0, 0.17, 0.17, 0.16);
     light(cell, 0, 1, 0.37, i < g.stored, '#8cfff2');
+  }
+  // Village deliveries stay lit across shifts, independently of the park's switched loads.
+  for (let i = 0; i < 3; i++) {
+    const x = -3 + i * 1.12;
+    cylinder(world, steel, x, 0.64, 1.22, 0.07, 0.11, 1.2, 8);
+    cylinder(world, rust, x, 1.16, 1.22, 0.31, 0.18, 0.14, 8);
+    const bulb = light(world, x, 1.5, 1.22, i < villageLights, '#ffdc65', 0.32);
+    bulb.name = 'village-lantern-' + i;
+    cylinder(world, mint, x, 1.88, 1.22, 0.06, 0.4, 0.28, 8);
+    if (i < villageLights) ring(world, amber, 0.34, 0.055, 1.46).position.set(x, 1.46, 1.22);
   }
   const glass = greenhouse(world, g);
   const fair = group(world, 7.2, 4.4);

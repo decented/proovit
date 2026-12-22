@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Crop, type Site, gardenCols } from './model';
+import { type RoverRig, contactLift, tireRadius, wheelCenterY, wheelRadius } from './rover-motion';
 
 export const palette = {
   cream: 0xf2f3e5,
@@ -371,33 +373,101 @@ export function bulb(parent: T.Group, x: number, z: number, on: boolean, c = pal
   }
   return g;
 }
+// Seedling-local height of the raised bed's soil; anything rooted reaches down to it.
+const bedSoil = -0.08;
+
+// A low-poly leaf blade spanning two points, lying flat across its width.
+function blade(from: T.Vector3, to: T.Vector3, width: number, thickness: number) {
+  const along = to.clone().sub(from);
+  const length = along.length();
+  along.normalize();
+  const across = new T.Vector3().crossVectors(along, new T.Vector3(0, 1, 0)).normalize();
+  const normal = new T.Vector3().crossVectors(across, along);
+  const middle = from.clone().add(to).multiplyScalar(0.5);
+  return new T.SphereGeometry(1, 8, 5)
+    .scale(width / 2, thickness / 2, length / 2)
+    .applyMatrix4(new T.Matrix4().makeBasis(across.negate(), normal, along).setPosition(middle));
+}
+
+// One mesh per colour keeps draw calls low.
+function foliage(p: T.Group, parts: T.BufferGeometry[], color: number) {
+  const merged = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  return mesh(p, merged, color, 0, 0, 0);
+}
+
+function stem(x: number, z: number, top: number, radius: number) {
+  return new T.CylinderGeometry(radius, radius, top - bedSoil, 6).translate(x, (top + bedSoil) / 2, z);
+}
+
+function lettuceRosette(g: T.Group) {
+  const whorl = (count: number, turn: number, reach: number, y: number, width: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const a = turn + (i * Math.PI * 2) / count;
+      return blade(
+        new T.Vector3(0, 0.02, 0),
+        new T.Vector3(Math.cos(a) * reach, y, Math.sin(a) * reach),
+        width,
+        0.075,
+      );
+    });
+  foliage(g, [...whorl(7, 0, 0.4, 0.09, 0.3), stem(0, 0, 0.06, 0.07)], 0x59a55d);
+  foliage(g, whorl(5, 0.45, 0.29, 0.22, 0.25), 0x8dca69);
+  const heart = ball(g, 0, 0.17, 0, 0.12, 0x8dca69, 8);
+  heart.scale.y = 0.8;
+}
+
+function radishRoot(g: T.Group) {
+  // Plump bulb shouldered out of the soil on +X; narrow leaves stand off to -X.
+  const bulb = ball(g, 0.11, 0.12, 0.03, 0.22, 0xc25d95, 12);
+  bulb.scale.y = 0.93;
+  const crown = new T.Vector3(-0.03, 0.23, 0);
+  const leaf = (x: number, y: number, z: number) => blade(crown, new T.Vector3(x, y, z), 0.09, 0.04);
+  foliage(g, [leaf(-0.27, 0.45, -0.21), leaf(-0.34, 0.42, 0.11)], 0x428860);
+  foliage(g, [leaf(-0.16, 0.49, -0.04), leaf(-0.3, 0.33, -0.08)], 0x79b452);
+}
+
+function strawberryCluster(g: T.Group) {
+  // Three leaflet clusters held behind, three separate berries resting on the soil in front.
+  const profile = [
+    [0, 0],
+    [0.055, 0.04],
+    [0.105, 0.15],
+    [0.085, 0.23],
+    [0, 0.255],
+  ].map(([r, y]) => new T.Vector2(r, y));
+  const calyces: T.BufferGeometry[] = [];
+  for (const [x, z] of [
+    [-0.26, 0.11],
+    [0.02, 0.29],
+    [0.27, 0.08],
+  ] as const) {
+    mesh(g, new T.LatheGeometry(profile, 8), 0xf05d4f, x, bedSoil, z);
+    calyces.push(new T.ConeGeometry(0.065, 0.045, 5).translate(x, bedSoil + 0.27, z));
+  }
+  const leaves: T.BufferGeometry[] = [];
+  for (const [x, y, z] of [
+    [-0.2, 0.2, -0.17],
+    [0.02, 0.3, -0.09],
+    [0.21, 0.2, -0.18],
+  ] as const) {
+    const centre = new T.Vector3(x, y, z);
+    for (const a of [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6])
+      leaves.push(
+        blade(centre, centre.clone().add(new T.Vector3(Math.cos(a) * 0.17, 0.03, Math.sin(a) * 0.17)), 0.13, 0.05),
+      );
+    calyces.push(stem(x, z, y, 0.022));
+  }
+  foliage(g, leaves, 0x57a25b);
+  foliage(g, calyces, 0x92c66a);
+}
+
 export function seedling(parent: T.Group, crop: Crop, scale = 1) {
   const g = group(parent, 0, 0.09, 0);
   g.scale.setScalar(scale);
-  const tones =
-    crop === 'lettuce'
-      ? [0x8dca69, 0x59a55d]
-      : crop === 'radish'
-        ? [0x79b452, 0x428860]
-        : [0x92c66a, 0x57a25b];
-  if (crop === 'radish') ball(g, 0, 0.13, 0, 0.19, 0xc25d95);
-  for (let i = 0; i < 5; i++) {
-    const a = (i * Math.PI * 2) / 5;
-    const leaf = ball(
-      g,
-      Math.cos(a) * 0.16,
-      0.23 + Math.sin(i * 2) * 0.06,
-      Math.sin(a) * 0.16,
-      0.23,
-      tones[i % 2]!,
-      12,
-    );
-    leaf.scale.set(0.65, 0.29, 1.15);
-    leaf.rotation.y = -a;
-  }
-  if (crop === 'strawberry')
-    for (let i = 0; i < 3; i++)
-      ball(g, Math.cos(i * 2.1) * 0.17, 0.19, Math.sin(i * 2.1) * 0.17, 0.095, 0xf05d4f, 10);
+  if (crop === 'lettuce') lettuceRosette(g);
+  else if (crop === 'radish') radishRoot(g);
+  else strawberryCluster(g);
   return g;
 }
 export function bedCell(
@@ -427,11 +497,12 @@ export function greenhouse(
   plants: Array<Crop | null>,
   scale = 1,
   lit = false,
+  openAisle = false,
 ) {
   const g = group(parent, x, 0, z);
   g.scale.setScalar(scale);
   box(g, 0, 0.07, 0, 4.3, 0.14, 3.8, palette.navy);
-  for (let r = 0; r < 4; r++)
+  for (let r = 0; r < (openAisle ? 2 : 4); r++)
     for (let c = 0; c < 5; c++)
       bedCell(g, (c - 2) * 0.72, (r - 1.5) * 0.72, plants[r * gardenCols + c] ?? null, false, 0.69);
   // Four arches and clear back/side cladding leave the growing bed visible from the front.
@@ -441,8 +512,9 @@ export function greenhouse(
   }
   for (const z of [-1.8, 1.8]) box(g, 0, 0.34, z, 4.15, 0.36, 0.11, palette.teal);
   box(g, 0, 0.91, -1.63, 4.13, 1.25, 0.07, 0xa4d9dc, 0, 0.32);
-  box(g, -2.02, 0.76, 0, 0.09, 1.25, 3.3, 0xa4d9dc, 0, 0.28);
-  box(g, 2.02, 0.76, 0, 0.09, 1.25, 3.3, 0xa4d9dc, 0, 0.28);
+  // In the annex the end panes slide back alongside the two planted rows.
+  for (const x of [-2.02, 2.02])
+    box(g, x, 0.76, openAisle ? -0.754 : 0, 0.09, 1.25, openAisle ? 1.79 : 3.3, 0xa4d9dc, 0, 0.28);
   bulb(g, -1.83, 1.49, lit);
   // The supply tank and connected irrigation pipe are visible even in the wide base view.
   cyl(g, 2.46, 0.53, -0.85, 0.34, 0.34, 0.94, palette.metal, 16);
@@ -454,18 +526,46 @@ export function greenhouse(
 }
 
 // Scout is a small wheeled bot with a mast camera and a status lamp, distinct from the expedition rover.
+// Six rectangular treads. The lowest outer corner is on the tread nearest vertical.
+export function scoutClearance(angle: number) {
+  const sector = Math.PI / 3;
+  const offset = Math.abs(angle - Math.round(angle / sector) * sector);
+  return 0.24 - (0.232 * Math.cos(offset) + 0.03 * Math.sin(offset));
+}
+
 export function scoutBot(parent: T.Group, x: number, z: number, status: number) {
   const dock = group(parent, x, 0, z);
   const bot = group(dock);
   bot.name = 'Scout lunar helper';
-  box(bot, 0, 0.36, 0, 0.92, 0.31, 0.9, palette.teal);
+  // A narrow hull under a thin deck leaves the wheels room to steer.
+  box(bot, 0, 0.36, 0, 0.48, 0.31, 0.9, palette.teal).name = 'hull';
+  box(bot, 0, 0.5, 0, 0.9, 0.025, 0.9, palette.teal).name = 'deck';
   box(bot, 0, 0.66, -0.04, 0.74, 0.32, 0.69, palette.cream);
+  const wheels: T.Group[] = [];
+  const steering: [T.Group, number][] = [];
+  for (const z of [-0.33, 0.33]) {
+    const shaft = cyl(bot, 0, .24, z, .05, .05, .92, palette.navy, 10);
+    shaft.name = 'steering axle';
+    shaft.rotation.z = Math.PI / 2;
+  }
   for (const side of [-1, 1]) {
     for (const wheelZ of [-0.33, 0.33]) {
-      const wheel = cyl(bot, side * 0.46, 0.24, wheelZ, 0.22, 0.22, 0.18, palette.navy, 16);
+      const pivot = group(bot, side * 0.46, 0.24, wheelZ);
+      // The angle that lines the wheel up with its circle about the body centre.
+      steering.push([pivot, Math.atan(-wheelZ / (side * 0.46))]);
+      const axle = group(pivot);
+      wheels.push(axle);
+      const wheel = cyl(axle, 0, 0, 0, 0.21, 0.21, 0.18, palette.navy, 16);
       wheel.rotation.z = Math.PI / 2;
-      const hub = cyl(bot, side * 0.57, 0.24, wheelZ, 0.09, 0.09, 0.06, palette.metal, 12);
+      const hub = cyl(axle, side * 0.105, 0, 0, 0.155, 0.155, 0.03, palette.cream, 20);
       hub.rotation.z = Math.PI / 2;
+      // A broad off-centre pointer keeps rotation readable at phone size.
+      box(axle, side * 0.128, 0.07, 0, 0.016, 0.14, 0.085, palette.navy).name = 'hub mark';
+      for (let i = 0; i < 6; i++) {
+        const tread = group(axle);
+        tread.rotation.x = i * Math.PI / 3;
+        box(tread, 0, 0.211, 0, 0.2, 0.042, 0.06, palette.metal).name = 'tread';
+      }
     }
   }
   cyl(bot, 0, 0.94, -0.1, 0.075, 0.09, 0.25, palette.metal);
@@ -481,22 +581,100 @@ export function scoutBot(parent: T.Group, x: number, z: number, status: number) 
   const lamp = ball(head, 0.24, 0.44, 0, 0.1, status, 16);
   lamp.material.emissive.setHex(status);
   lamp.material.emissiveIntensity = 0.8;
-  return { dock, bot, head, lamp };
+  return {
+    dock, bot, head, lamp,
+    turnRadius: Math.hypot(0.46, 0.33),
+    restOn(height: number) {
+      const left = scoutClearance(wheels[0]!.rotation.x);
+      const right = scoutClearance(wheels[2]!.rotation.x);
+      dock.position.y = height - Math.min(left, right) * dock.scale.y;
+    },
+    // 0 points the wheels straight ahead, 1 sets them to pivot on the spot.
+    steer(amount: number) {
+      for (const [pivot, angle] of steering) pivot.rotation.y = angle * amount;
+    },
+    // World distances rolled by the wheels on the -x and +x sides. Radius includes the tread.
+    roll(distance: number, otherDistance = distance) {
+      for (let i = 0; i < wheels.length; i++)
+        wheels[i]!.rotation.x = (i < 2 ? distance : otherDistance) / (0.232 * dock.scale.x);
+    },
+  };
+}
+interface WheelKit {
+  readonly tire: T.CylinderGeometry;
+  readonly hub: T.CylinderGeometry;
+  readonly axle: T.CylinderGeometry;
+  readonly mark: T.BoxGeometry;
+  readonly lug: T.BoxGeometry;
+  readonly dark: T.MeshStandardMaterial;
+  readonly light: T.MeshStandardMaterial;
+}
+// One set of geometry and materials is shared by all six wheels of a rover.
+function wheelKit(): WheelKit {
+  const lit = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.72 });
+  return {
+    tire: new T.CylinderGeometry(tireRadius, tireRadius, 0.25, 24),
+    hub: new T.CylinderGeometry(0.12, 0.12, 0.09, 12),
+    axle: new T.CylinderGeometry(0.04, 0.04, 1.38, 8),
+    mark: new T.BoxGeometry(0.016, 0.1, 0.05),
+    lug: new T.BoxGeometry(0.23, (wheelRadius - tireRadius) * 2, 0.07),
+    dark: lit(palette.navy),
+    light: lit(palette.metal),
+  };
+}
+// The group pivots on the axle line, so rotation.x rolls tire, lugs, hub and marker together.
+// Children: 0 tire, 1 hub, 2 hub marker, 3..8 tread lugs.
+function wheelAssembly(parent: T.Group, kit: WheelKit, x: number, z: number) {
+  const wheel = group(parent, x, wheelCenterY, z);
+  const hubX = x * 0.19;
+  const tire = new T.Mesh(kit.tire, kit.dark);
+  tire.rotation.z = Math.PI / 2;
+  const hub = new T.Mesh(kit.hub, kit.light);
+  hub.rotation.z = Math.PI / 2;
+  hub.position.x = hubX;
+  const mark = new T.Mesh(kit.mark, kit.dark);
+  mark.position.set(hubX + Math.sign(x) * 0.053, 0.06, 0);
+  wheel.add(tire, hub, mark);
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const lug = new T.Mesh(kit.lug, kit.light);
+    lug.position.set(0, Math.cos(a) * tireRadius, Math.sin(a) * tireRadius);
+    lug.rotation.x = a;
+    wheel.add(lug);
+  }
+  return wheel;
 }
 export function rover(parent: T.Group, x = 0, z = 0, scale = 1, upgraded = false) {
-  const g = group(parent, x, 0, z);
-  g.scale.setScalar(scale);
+  return buildRover(parent, x, z, scale, upgraded, false).root;
+}
+/** Same vehicle for the expedition track: lifted so the treads meet the track top, with wheel handles. */
+export function expeditionRover(parent: T.Group, x = 0, z = 0, scale = 1, upgraded = false) {
+  return buildRover(parent, x, z, scale, upgraded, true);
+}
+function buildRover(
+  parent: T.Group,
+  x: number,
+  z: number,
+  scale: number,
+  upgraded: boolean,
+  expedition: boolean,
+): RoverRig {
+  const root = group(parent, x, 0, z);
+  root.scale.setScalar(scale);
+  const g = expedition ? group(root, 0, contactLift(scale), 0) : root;
   box(g, 0, 0.54, 0, 1.22, 0.35, 1.53, palette.orange);
   box(g, 0, 0.87, -0.13, 0.84, 0.42, 0.92, palette.cream);
   box(g, 0, 1.04, 0.31, 0.7, 0.26, 0.09, palette.navy);
   box(g, 0, 1.19, -0.18, 0.92, 0.13, 1.04, palette.teal);
-  for (const x of [-0.69, 0.69])
-    for (const z of [-0.63, 0, 0.63]) {
-      const wheel = cyl(g, x, 0.31, z, 0.29, 0.29, 0.25, palette.navy, 16);
-      wheel.rotation.z = Math.PI / 2;
-      const hub = cyl(g, x * 1.19, 0.31, z, 0.12, 0.12, 0.09, palette.metal, 12);
-      hub.rotation.z = Math.PI / 2;
-    }
+  const kit = wheelKit();
+  const wheels: T.Group[] = [];
+  for (const z of [-0.63, 0, 0.63]) {
+    const axle = new T.Mesh(kit.axle, kit.dark);
+    axle.position.set(0, wheelCenterY, z);
+    axle.rotation.z = Math.PI / 2;
+    g.add(axle);
+    for (const x of [-0.69, 0.69]) wheels.push(wheelAssembly(g, kit, x, z));
+  }
   for (const x of [-0.33, 0.33]) ball(g, x, 0.6, 0.8, 0.12, upgraded ? palette.gold : palette.cream, 12);
   cyl(g, 0, 1.44, -0.42, 0.04, 0.04, 0.48, palette.navy, 8);
   ball(g, 0, 1.69, -0.42, 0.1, palette.orange);
@@ -504,7 +682,7 @@ export function rover(parent: T.Group, x = 0, z = 0, scale = 1, upgraded = false
     box(g, 0, 0.92, -0.77, 0.52, 0.49, 0.25, palette.teal);
     box(g, 0, 1.15, -0.77, 0.19, 0.1, 0.16, palette.gold);
   }
-  return g;
+  return { root, wheels };
 }
 export function probe(parent: T.Group, x = 0, z = 0, scale = 1) {
   const g = group(parent, x, 0.28, z);
@@ -530,7 +708,7 @@ export function sampleSite(parent: T.Group, site: Site, collected: boolean) {
     g = group(parent, x, 0, z);
   if (site === 'base') {
     pad(g, 0, 0).scale.setScalar(0.5);
-    box(g, -0.83, 0.3, 0, 0.48, 0.6, 0.85, palette.teal);
+    box(g, -1.25, 0.3, 0, 0.48, 0.6, 0.85, palette.teal);
     return g;
   }
   if (site === 'crater') {
@@ -538,14 +716,17 @@ export function sampleSite(parent: T.Group, site: Site, collected: boolean) {
     ring(g, 0, 0.08, 0, 1.35, 0.16, 0xd0ced7);
   }
   for (let i = 0; i < 5; i++) {
-    const r = 0.23 + seed(i + 46) * 0.35;
+    // Keep stones beyond the parking circle, on the side away from incoming tracks.
+    const r = 0.21 + seed(i + 46) * 0.2;
+    const along = (i - 2) * .64;
+    const outside = 1.52 + seed(i + 17) * .17;
     const stone = mesh(
       g,
       new T.DodecahedronGeometry(r, 0),
       site === 'ice' ? 0x84cde4 : site === 'ridge' ? 0x625c78 : 0xc3bbc6,
-      (seed(i + 17) - 0.5) * 1.5,
+      site === 'crater' ? outside : along,
       r * 0.4,
-      (seed(i + 31) - 0.5) * 1.4,
+      site === 'crater' ? along : -outside,
     );
     stone.rotation.y = i * 0.7;
   }

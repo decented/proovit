@@ -1,3 +1,7 @@
+import {moonProjects} from './projects';
+import { Odometer, driveTrip, tripSeconds } from './rover-motion';
+import { animateScout } from './scout';
+import { plate } from './mission-art';
 import * as T from 'three';
 import type { Skill } from '@core/session/practicalSkills';
 import type { Action, Outcome, PlaceFrame, PlaceGame } from '../contract';
@@ -50,6 +54,7 @@ import {
   rocket,
   rover,
   roverPoints,
+  expeditionRover,
   sampleSite,
   scoutBot,
   seedling,
@@ -84,6 +89,22 @@ const moonPositions = {
 function station(i: number, count: number, r = 2.45) {
   const a = (i * Math.PI * 2) / count;
   return [Math.sin(a) * r, -Math.cos(a) * r] as const;
+}
+
+// An unrendered sphere that only answers taps: about 15px of reach at 320 wide (31px per unit),
+// still short of the neighbouring station's centres when there are eight.
+function touchTarget(parent: T.Object3D) {
+  const target = new T.Object3D();
+  const sphere = new T.Sphere(undefined, 0.48);
+  target.raycast = (raycaster, hits) => {
+    sphere.center.setFromMatrixPosition(target.matrixWorld);
+    const point = raycaster.ray.intersectSphere(sphere, new T.Vector3());
+    if (!point) return;
+    const distance = raycaster.ray.origin.distanceTo(point);
+    if (distance >= raycaster.near && distance <= raycaster.far)
+      hits.push({ distance, point, object: target });
+  };
+  parent.add(target);
 }
 
 function scoutRequest(save: MoonSave) {
@@ -138,17 +159,39 @@ export const createMoon: PlaceGame = (ctx) => {
     feedback = '',
     hint = false,
     arrived = false;
+  const projects=moonProjects(ctx,save.works,(works,outcome)=>persist({...save,works},outcome));
   let returnPoint: [number, number] | undefined;
   let watering = false;
-  let roverFrom: Site = save.rover;
-  let relayFrom = save.relay,
-    relayTravel = 0;
+  let manualPosition: [number, number] | undefined;
+  let expeditionFrame = 0;
+  // Automatic trip in flight. save.rover stays the last site truly reached until arrival.
+  let trip: { id: number; to: Site } | undefined,
+    tripCount = 0,
+    heading = 0;
+  function arrive(site: Site) {
+    manualPosition = undefined;
+    trip = undefined;
+    feedback = `Arrived at ${siteNames[site]}. ${site === 'base' ? 'Choose where to explore next.' : save.samples.includes(site) ? 'You have already collected a sample here.' : 'Look for the golden sample marker, then collect it.'}`;
+    persist({ ...save, rover: site });
+  }
+  function arriveTrip(id: number) {
+    if (!trip || trip.id !== id || mode !== 'rover') return;
+    arrive(trip.to);
+  }
+  // Where the probe was last drawn (fractional station) and the signed distance still to fly.
+  // Only the newest orbit frame may move them.
+  let relayAt: number = save.relay,
+    relayTravel = 0,
+    relayFrame = 0;
   function persist(next: MoonSave, outcome?: Outcome) {
     save = next;
     ctx.change(next, outcome);
   }
   function enter(next: Mode, message = '') {
     mode = next;
+    relayFrame++;
+    if (next !== 'rover') trip = undefined;
+    manualPosition = undefined;
     feedback = message;
     hint = false;
     watering = false;
@@ -162,6 +205,16 @@ export const createMoon: PlaceGame = (ctx) => {
     else if (mode === 'rover') returnPoint = [6.2, 5];
     enter('moon', message);
   }
+  function guide(job: Job, next = save): MoonSave {
+    const key = job === 'garden' ? 'planting' : job;
+    const plan = next[key];
+    return plan && !plan.guided ? { ...next, [key]: { ...plan, guided: true } } : next;
+  }
+  function openPlan(job: 'orbit' | 'garden', next: MoonSave) {
+    const guided = hint ? guide(job, next) : next;
+    if (guided !== save) persist(guided);
+    else ctx.redraw();
+  }
   function start(job: Job, fresh = false) {
     mode = job;
     feedback = '';
@@ -170,33 +223,34 @@ export const createMoon: PlaceGame = (ctx) => {
     const level = ctx.challenge(skills[job]).level,
       visit = save.visits[job];
     if (job === 'orbit') {
-      if (save.orbit) ctx.redraw();
+      if (save.orbit) openPlan(job, save);
       else if (!fresh && visit > 0) {
-        relayFrom = save.relay;
+        relayAt = save.relay;
         relayTravel = 0;
         enter('orbit-free');
-      } else persist({ ...save, orbit: newOrbit(level, visit) });
+      } else openPlan(job, { ...save, orbit: newOrbit(level, visit) });
     } else if (job === 'garden') {
-      if (save.planting) ctx.redraw();
+      if (save.planting) openPlan(job, save);
       else if (!fresh && visit > 0) enter('garden-free');
-      else persist({ ...save, planting: newGarden(level, visit) });
+      else openPlan(job, { ...save, planting: newGarden(level, visit) });
     } else if (save.energy) ctx.redraw();
     else if (!fresh && visit > 0) enter('energy-free');
     else persist({ ...save, energy: newEnergy(level, visit) });
   }
   function complete(job: Job, changed: MoonSave, message: string) {
+    const plan = save[job === 'garden' ? 'planting' : job];
     mode = `${job}-free` as Mode;
     feedback = message;
     hint = false;
     persist(
       { ...changed, visits: { ...save.visits, [job]: save.visits[job] + 1 } },
-      { jobs: 1, gifts: 1, skill: skills[job], result: 'success' },
+      { jobs: 1, gifts: 1, skill: skills[job], result: plan?.guided ? 'supported' : 'success' },
     );
   }
   function showHint(job: Job, message: string) {
     hint = true;
     feedback = message;
-    persist(save, { skill: skills[job], result: 'hint' });
+    persist(guide(job), { skill: skills[job], result: 'hint' });
   }
   function checkOrbit() {
     const plan = save.orbit;
@@ -205,16 +259,16 @@ export const createMoon: PlaceGame = (ctx) => {
       arrival = fired.fired!;
     if (arrival !== plan.target) {
       const difference = plan.pulses - requiredPulses(plan);
-      feedback = `The probe reached station ${arrival + 1}. ${difference < 0 ? 'Add' : 'Remove'} ${plural(Math.abs(difference), 'pulse')} to dock at the gold relay.`;
-      persist({ ...save, orbit: fired }, { skill: 'orbits', result: 'miss' });
+      feedback = `${plural(plan.pulses, 'pulse')} ${plan.pulses === 1 ? 'reaches' : 'reach'} station ${arrival + 1}. ${difference < 0 ? 'Add' : 'Remove'} ${plural(Math.abs(difference), 'pulse')} to dock at the gold relay.`;
+      persist(guide('orbit', { ...save, orbit: fired }), { skill: 'orbits', result: 'miss' });
       return;
     }
-    relayFrom = plan.start;
+    relayAt = plan.start;
     relayTravel = plan.clockwise ? plan.pulses : -plan.pulses;
     complete(
       'orbit',
       { ...save, orbit: null, relay: arrival, relaySectors: plan.sectors },
-      `Docked at the relay with ${plural(plan.pulses, 'pulse')}! Earth received a signal. Fly your probe around the Moon whenever you like.`,
+      `${plural(plan.pulses, 'pulse')} ${plan.pulses === 1 ? 'reaches' : 'reach'} station ${arrival + 1}. Signal sent to Earth! Tap any station to fly there.`,
     );
   }
   function adjustPulse(pulses: number) {
@@ -228,18 +282,43 @@ export const createMoon: PlaceGame = (ctx) => {
     if (!plan) return;
     const { missing, extra } = assessGarden(plan);
     if (missing || extra) {
-      feedback =
-        `${missing ? `Fill ${plural(missing, 'empty square')} in the rectangle. ` : ''}${extra ? `Lift ${plural(extra, 'plant')} outside it.` : ''}`.trim();
-      persist(save, { skill: 'area', result: 'miss' });
+      const total = plan.rows * plan.cols;
+      if (plan.cells.length !== total)
+        feedback =
+          `${missing ? `Fill ${plural(missing, 'empty square')} in the rectangle. ` : ''}${extra ? `Lift ${plural(extra, 'plant')} outside it.` : ''}`.trim();
+      else {
+        // A solid rectangle with its sides swapped has the right product, but the wrong row count.
+        const swapped = assessGarden({ ...plan, rows: plan.cols, cols: plan.rows });
+        feedback =
+          !swapped.missing && !swapped.extra
+            ? `${total} is right, but this needs ${plural(plan.rows, 'row')}. Turn your rectangle.`
+            : `${total} is right. Line up the rows into a rectangle. Move ${plural(missing, 'plant')} to the empty ${missing === 1 ? 'square' : 'squares'}.`;
+      }
+      persist(guide('garden'), { skill: 'area', result: 'miss' });
       return;
     }
     // Nursery deliveries are additional plantings. They cannot uproot an existing keeper's garden.
     const plants = save.plants.map((crop, index) => crop ?? (plan.cells.includes(index) ? save.crop : null));
     watering = true;
+    // The delivery is the whole rectangle; only empty squares change the home bed.
+    const crops = plan.rows * plan.cols;
+    const before = save.plants.filter(Boolean).length;
+    const ready = plants.filter(Boolean).length;
+    const added = ready - before;
+    const already = crops - added;
+    const home = !added
+      ? `All ${crops} squares already planted. Still ${ready} to harvest.`
+      : already
+        ? `${plural(already, 'square')} already planted, ${plural(added, 'new plant')}. ${ready} to harvest.`
+        : before
+          ? `${before} planted + ${added} new = ${ready} to harvest.`
+          : `${plural(added, 'new plant')}. ${ready} to harvest.`;
     complete(
       'garden',
       { ...save, planting: null, plants },
-      `${plan.rows} rows of ${plan.cols} made ${plan.rows * plan.cols} crops. The village has a packet of lunar seeds. ${save.visits.garden ? 'Your established crops are still growing. ' : ''}Harvest or grow your own pattern.`,
+      !save.visits.garden && !before
+        ? `${plan.rows} rows of ${plan.cols} made ${crops} crops. The village has a packet of lunar seeds. Harvest or grow your own pattern.`
+        : `${plural(plan.rows, 'row')} of ${plan.cols} made ${crops} crops for the nursery. Village seeds sent! ${home}`,
     );
   }
   function checkEnergy() {
@@ -251,30 +330,43 @@ export const createMoon: PlaceGame = (ctx) => {
         difference < 0
           ? `${plural(-difference, 'lamp')} still ${difference === -1 ? 'needs' : 'need'} power. Switch on more energy.`
           : `There ${difference === 1 ? 'is' : 'are'} ${plural(difference, 'spare unit')} of power. Turn off a source or swap panels and batteries.`;
-      persist(save, { skill: 'energy', result: 'miss' });
+      persist(guide('energy'), { skill: 'energy', result: 'miss' });
       return;
     }
     complete(
       'energy',
       { ...save, energy: null, grid: plan, light: true },
-      `All ${plan.demand} lamps are on. Rover charged! A power experiment goes to the village. Drive to the polar ice field.`,
+      `All ${plan.demand} lamps are on. Rover charged. A power experiment goes to the village. Drive to the polar ice field.`,
     );
   }
   function drive(site: Site) {
+    if (trip || site === save.rover) return;
     if (!mayVisit(save, site)) {
       feedback =
         'The ice field is too far for this battery. Balance the Moon Base power first to charge the rover for longer journeys.';
       ctx.redraw();
       return;
     }
-    roverFrom = save.rover;
-    feedback = `Driving to ${siteNames[site]}. ${site === 'base' ? 'Choose where to explore next.' : save.samples.includes(site) ? 'You have already collected a sample here.' : 'Look for the golden sample marker.'}`;
-    persist({ ...save, rover: site });
+    const [x, z] = roverPoints[save.rover];
+    const [tx, tz] = roverPoints[site];
+    heading = Math.atan2(tx - x, tz - z);
+    if (manual || ctx.reduced) arrive(site);
+    else {
+      trip = { id: ++tripCount, to: site };
+      feedback = `Driving to ${siteNames[site]}. Wait for the rover to park.`;
+      ctx.redraw();
+    }
   }
-  function collect() {
-    const site = save.rover;
-    if (site === 'base' || save.samples.includes(site)) return;
-    roverFrom = site;
+  function collect(site: Site, rig: T.Group) {
+    if (trip || site === 'base' || site !== save.rover || save.samples.includes(site)) return;
+    const [sx, sz] = roverPoints[site];
+    if (manual && Math.hypot(rig.position.x - sx, rig.position.z - sz) > 1.3) {
+      manualPosition = [rig.position.x, rig.position.z];
+      feedback = 'Drive the rover back to the golden marker to collect the sample.';
+      ctx.redraw();
+      return;
+    }
+    manualPosition = undefined;
     feedback = `You collected a ${site === 'ice' ? 'water ice' : site === 'ridge' ? 'basalt' : 'silver-grey rock'} sample for the village. Explore another site or head home.`;
     persist({ ...save, samples: [...save.samples, site] }, { gifts: 1 });
   }
@@ -330,6 +422,7 @@ export const createMoon: PlaceGame = (ctx) => {
     const from = outbound ? -4.5 : 5.4,
       to = outbound ? 4.5 : -4.4;
     const ship = rocket(scene, from, 2.5, 2.2, 0.66);
+    ship.p.name = 'flight-rocket';
     ship.plume.visible = true;
     const point = (t: number) =>
       new T.Vector3(
@@ -344,13 +437,17 @@ export const createMoon: PlaceGame = (ctx) => {
       spot.material.emissiveIntensity = 0.6;
     }
     function position(t: number) {
-      const current = point(t),
-        next = point(Math.min(1, t + 0.01));
-      ship.p.position.copy(current);
-      const heading = t < 0.985 ? next.sub(current).normalize() : new T.Vector3(0, 1, 0);
-      ship.p.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), heading);
-      ship.plume.visible = t < 0.985;
-      ship.plume.scale.y = 0.85 + Math.sin(t * 100) * 0.15;
+      // Keeps the launch speed, then comes to rest exactly at the end of the path.
+      const u = t + t * t - t * t * t;
+      ship.p.position.copy(point(u));
+      const arc = Math.PI * Math.cos(u * Math.PI);
+      const heading = new T.Vector3(to - from, 1.45 * arc, -1.2 * arc).normalize();
+      ship.p.quaternion
+        .setFromUnitVectors(new T.Vector3(0, 1, 0), heading)
+        .slerp(new T.Quaternion(), T.MathUtils.smootherstep(t, 0.5, 1));
+      const thrust = 1 - T.MathUtils.smoothstep(t, 0.75, 1);
+      ship.plume.visible = thrust > 0;
+      ship.plume.scale.set(thrust, thrust * (0.85 + Math.sin(t * 100) * 0.15), thrust);
     }
     position(ctx.reduced ? 1 : 0);
     const f = frame(
@@ -450,7 +547,13 @@ export const createMoon: PlaceGame = (ctx) => {
       seedling(crate, cropKinds[i % cropKinds.length]!, 0.64).position.y = 0.33;
     }
     const request = scoutRequest(save);
-    const scout = scoutBot(scene, 1.95, 1.75, request.ready ? palette.gold : request.color);
+    // Keep both inspection runs on one low apron above the crossing paths.
+    const apron = disc(scene, 2.30, 1.56, 1.52, palette.track, .055);
+    apron.name = 'Scout apron';
+    const scout = scoutBot(scene, apron.position.x, apron.position.z, request.ready ? palette.gold : request.color);
+    scout.dock.scale.setScalar(.94);
+    const apronTop = apron.position.y + .0275;
+    scout.restOn(apronTop);
     const log = group(scene, 0.7, 0, 4.2);
     box(log, 0, 0.33, 0, 1.12, 0.62, 0.57, palette.navy);
     for (let i = 0; i < 4; i++)
@@ -509,7 +612,6 @@ export const createMoon: PlaceGame = (ctx) => {
       'Drive the rover',
       () => {
         manual = true;
-        roverFrom = save.rover;
         enter('rover');
       },
       roverBay,
@@ -528,17 +630,15 @@ export const createMoon: PlaceGame = (ctx) => {
       log,
       false,
     );
+    projects.decorate(f);
     tool(f, 'return-earth-tool', 'Return to Earth', () => enter('inbound'));
     f.animate = (seconds) => {
       if (signal) {
         signal.position.y = 2.6 + Math.sin(seconds * 1.7) * 0.08;
         signal.rotation.y = relayAngle + Math.sin(seconds * 0.7) * 0.12;
       }
-      scout.bot.position.x = Math.sin(seconds * 0.65) * 0.64;
-      scout.bot.position.z = Math.sin(seconds * 1.3) * 0.15;
-      scout.bot.rotation.y = Math.sin(seconds * 0.65) * 0.55;
-      scout.head.rotation.y = Math.sin(seconds * 1.3) * 0.3;
-      scout.lamp.material.emissiveIntensity = 0.68 + Math.sin(seconds * 3) * 0.2;
+      animateScout(scout, seconds);
+      scout.restOn(apronTop);
       Earth.rotation.y = 0.8 + seconds * 0.035;
     };
     return f;
@@ -548,27 +648,26 @@ export const createMoon: PlaceGame = (ctx) => {
       scene = moonGround(true),
       sectors = plan?.sectors ?? save.relaySectors,
       r = 2.46;
-    antenna(scene, -5.4, -3.7, 1.05, save.visits.orbit > 0);
-    paths(scene, [
-      [-4.5, -3.8],
-      [-4.5, 3.4],
-    ]);
+    antenna(scene, 3.7, -3.55, 0.55, save.visits.orbit > 0).name = 'relay-dish';
     const center = group(scene, 0, 0, -0.65);
     disc(center, 0, 0, 3.25, palette.navy);
     disc(center, 0, 0, 2.93, 0x46506b, 0.09);
     const miniature = planet(center, 0, 0.64, 0, 0.49, false);
     miniature.rotation.y = 0.28;
+    miniature.name = 'relay-planet';
     ring(center, 0, 0.16, 0, r, 0.045, palette.metal);
     // A physical console, with a little control antenna and an illuminated rim.
     const stand = group(scene, -3.52, 0, -2.4);
     box(stand, 0, 0.23, 0, 0.82, 0.45, 0.9, palette.navy);
-    antenna(stand, 0, 0, 0.45, save.visits.orbit > 0);
+    const consoleAntenna = antenna(stand, 0, 0, 0.45, save.visits.orbit > 0);
+    consoleAntenna.name = 'console-antenna';
+    consoleAntenna.position.y = 0.455;
     for (let i = 0; i < 3; i++)
-      bulb(scene, 3.42, -2.2 + i * 0.64, save.visits.orbit > 0).scale.setScalar(0.56);
+      bulb(scene, 4, -2.2 + i * 0.64, save.visits.orbit > 0).scale.setScalar(0.56);
     const f = frame(
       scene,
       free
-        ? 'The relay is yours. Tap any station to steer the probe. Plot a different relay route when ready.'
+        ? 'The relay is yours. Tap any station to fly there.'
         : `${sectors} stations. Start at blue ${plan.start + 1} and reach gold ${plan.target + 1}, moving ${plan.clockwise ? 'clockwise (increasing station numbers)' : 'anticlockwise (decreasing station numbers)'}. One pulse moves one station. Set pulses and fire.`,
       free ? 'Your lunar relay' : 'Plot the relay orbit',
       [0, 0, 9.6, 8.8],
@@ -594,22 +693,30 @@ export const createMoon: PlaceGame = (ctx) => {
         0.04,
       );
       if (isGoal) ring(point, 0, 0.15, 0, 0.36, 0.06, palette.gold);
+      // Radial offsets are set for the tilted camera: the bottom plate moves in to clear the
+      // pulse tokens, lower diagonals and sides move out, and rear plates move in.
+      const offset = z > r - 0.01 ? -1.12 : z > 0.01 ? 0.96 : z > -0.01 ? 0.77 : -0.96;
+      const [nx, nz] = station(i, count, r + offset);
+      const number = group(point, nx - x, 0.1, nz - z);
+      number.name = `station-number-${i + 1}`;
+      plate(number, i + 1, 0, 0, 0, 0.44);
       const a = ((i + 0.5) * Math.PI * 2) / count;
-      const arrow = box(center, Math.sin(a) * r, 0.2, -Math.cos(a) * r, 0.1, 0.05, 0.22, 0xdbe2df);
-      arrow.rotation.y = plan?.clockwise === false ? Math.PI - a : -a;
       // Arrow tips indicate the actual direction of travel around the ring.
-      const dir = plan?.clockwise === false ? -1 : 1;
-      const tip = meshArrow(center, a, r, dir);
-      tip.material.color.setHex(0xe7e3c9);
+      meshArrow(center, a, r, plan?.clockwise === false ? -1 : 1).name = `relay-arrow-${i + 1}`;
+      if (free) [point, number].forEach(touchTarget);
       if (free)
         add(
           f,
           `relay-${i + 1}`,
           `Steer probe to station ${i + 1}`,
           () => {
-            relayFrom = save.relay;
-            relayTravel = (i - save.relay + count) % count;
-            feedback = `Probe is heading to station ${i + 1}. Fly wherever you choose.`;
+            relayFrame++;
+            // The same station keeps its remaining flight; a new one is reached flying forward.
+            if (i !== save.relay) {
+              const ahead = (((i - relayAt) % count) + count) % count;
+              relayTravel = ahead > count - 1e-6 ? 0 : ahead;
+            }
+            feedback = `Station ${i + 1} selected. Tap another station to steer.`;
             persist({ ...save, relay: i });
           },
           point,
@@ -618,8 +725,10 @@ export const createMoon: PlaceGame = (ctx) => {
           save.relay === i,
         );
     }
-    const start = plan?.start ?? relayFrom;
+    const id = ++relayFrame;
+    const start = plan?.start ?? relayAt;
     const craft = probe(center, 0, 0, 0.7);
+    craft.name = 'relay-probe';
     const travel = plan
       ? plan.fired === null
         ? 0
@@ -630,13 +739,18 @@ export const createMoon: PlaceGame = (ctx) => {
     function position(progress: number) {
       const [x, z] = station(start + travel * progress, count, r);
       craft.position.set(x, 0.27, z);
-      craft.rotation.y = ((start + travel * progress) * Math.PI * 2) / count;
+      // Negative yaw keeps the solar wings along the ring, away from the radial number plates.
+      craft.rotation.y = (-(start + travel * progress) * Math.PI * 2) / count;
+      if (free && id === relayFrame) {
+        relayAt = start + travel * progress;
+        relayTravel = travel * (1 - progress);
+      }
     }
     position(ctx.reduced ? 1 : 0);
     f.animate = (seconds) => position(Math.min(1, seconds / 1.8));
     if (free) {
-      add(f, 'relay-console', 'Plan another relay route at the console', () => startJob('orbit'), stand);
-      tool(f, 'new-orbit', 'Plot a new route', () => startJob('orbit'));
+      add(f, 'relay-console', 'New pulse challenge at the console', () => startJob('orbit'), stand);
+      tool(f, 'new-orbit', 'New pulse challenge', () => startJob('orbit'));
       back(f);
       return f;
     }
@@ -674,11 +788,10 @@ export const createMoon: PlaceGame = (ctx) => {
     return f;
   }
   function meshArrow(center: T.Group, a: number, r: number, dir: number) {
-    const arrow = cyl(center, Math.sin(a) * r, 0.21, -Math.cos(a) * r, 0, 0.1, 0.28, palette.gold, 3);
-    arrow.quaternion.setFromUnitVectors(
-      new T.Vector3(0, 1, 0),
-      new T.Vector3(Math.cos(a) * dir, 0, Math.sin(a) * dir),
-    );
+    // A broad flat triangle: its point leads along the direction of travel.
+    const arrow = cyl(center, Math.sin(a) * r, 0.31, -Math.cos(a) * r, 0, 0.27, 0.54, 0xffec8a, 3);
+    arrow.geometry.rotateX(Math.PI / 2);
+    arrow.rotation.y = Math.atan2(Math.cos(a) * dir, Math.sin(a) * dir);
     return arrow;
   }
   function startJob(job: Job) {
@@ -741,7 +854,7 @@ export const createMoon: PlaceGame = (ctx) => {
     if (save.visits.garden && !free && !feedback)
       f.message += ' This nursery delivery keeps the existing garden safe.';
     const target = plan ? gardenCells(plan) : [];
-    const outline = !!plan && (plan.rows * plan.cols <= 6 || hint || ctx.challenge('area').help);
+    const outline = !!plan && (hint || ctx.challenge('area').help);
     for (let r = 0; r < gardenRows; r++)
       for (let c = 0; c < gardenCols; c++) {
         const i = r * gardenCols + c;
@@ -877,7 +990,7 @@ export const createMoon: PlaceGame = (ctx) => {
   function levelGardenMessage(plan: NonNullable<MoonSave['planting']>) {
     return plan.rows * plan.cols <= 9
       ? `Plant a rectangle of ${plan.rows} rows, ${plan.cols} squares across. Start anywhere. Then water.`
-      : `Grow ${plan.rows * plan.cols} crops in ${plan.rows} equal rows anywhere in the bed. How many fit across?`;
+      : `Make a rectangle of ${plan.rows * plan.cols} crops in ${plan.rows} equal rows. Start anywhere. How many fit across?`;
   }
   function energyBoard() {
     const free = mode === 'energy-free';
@@ -889,7 +1002,7 @@ export const createMoon: PlaceGame = (ctx) => {
       scene,
       free
         ? `The greenhouse and rover charge station are yours. ${save.light ? 'Lights are shining.' : 'Lights are switched off.'} Try the rover or work on a new energy balance.`
-        : `Switch on solar panels (${plan.panelYield} unit${plan.panelYield === 1 ? '' : 's'} each) and battery packs (${plan.packYield} unit${plan.packYield === 1 ? '' : 's'} each). The workshop needs exactly ${plan.demand} units.`,
+        : `${mayVisit(save, 'ice') ? 'Rover charged.' : 'Charge the rover for polar ice.'} Supply exactly ${plan.demand} unit${plan.demand === 1 ? '' : 's'}. Each panel gives ${plan.panelYield}. Each pack gives ${plan.packYield}.`,
       free ? 'Powered workshop' : 'Power Moon Base',
       [0, 0, 11.5, 8.2],
     );
@@ -1025,10 +1138,11 @@ export const createMoon: PlaceGame = (ctx) => {
         true,
         save.light,
       );
+      // Caption above the demand lamps, leader down to the board's upper edge.
+      Object.assign(f.actions[f.actions.length - 1]!, { pinHeight: 3.9, pinLeaderHeight: 3.4 });
       tool(f, 'new-energy', 'Balance new demand', () => startJob('energy'));
       tool(f, 'charged-rover', 'Drive the charged rover', () => {
         manual = false;
-        roverFrom = save.rover;
         enter('rover');
       });
     }
@@ -1065,11 +1179,23 @@ export const createMoon: PlaceGame = (ctx) => {
         if (!feedback) f.message += ' Try the Power Planet backup battery for the greenhouse seed starter.';
       } else f.message += ' The village sent a backup power experiment from Power Planet.';
     }
+    const opened = mode;
+    f.actions.push(
+      projects.annex(scene, () => {
+        // Leave for Moon Base first, so the job's back button lands where it says.
+        if (mode !== opened) return false;
+        base();
+        return true;
+      }),
+    );
     back(f);
     return f;
   }
   let manual = false;
   function explore() {
+    const epoch = ++expeditionFrame;
+    const active = () => mode === 'rover' && epoch === expeditionFrame;
+    const moving = trip;
     const scene = moonGround(true);
     for (const site of sites) {
       if (site === 'base') continue;
@@ -1089,7 +1215,7 @@ export const createMoon: PlaceGame = (ctx) => {
     }
     const f = frame(
       scene,
-      'Pick a place to drive your rover. Collect the golden samples for the village. Power the workshop to reach the distant ice field.',
+      `Pick a place to drive your rover. Collect the golden samples for the village. ${mayVisit(save, 'ice') ? 'Rover charged. You can reach polar ice.' : 'For polar ice, charge the rover at the Power workshop.'}`,
       'Rover expeditions',
       [0, 0, 13.0, 9.6],
     );
@@ -1099,35 +1225,59 @@ export const createMoon: PlaceGame = (ctx) => {
       add(
         f,
         `site-${site}`,
-        collecting
+        moving ? siteNames[site] : collecting
           ? `Collect ${siteNames[site]} sample`
           : site === save.rover
             ? `At ${siteNames[site]}`
             : `Drive to ${siteNames[site]}`,
-        collecting ? collect : () => drive(site),
+        () => {
+          if (!active() || moving) return;
+          if (collecting) collect(site, buggy);
+          else drive(site);
+        },
         marker,
         true,
         true,
-        site === save.rover,
+        site === (moving?.to ?? save.rover),
+        !!moving,
       );
+      // Keep both ends of the road clear as the rover passes underneath.
+      if (!manual && roverPoints[site][1] > 0) {
+        const pin = f.actions.at(-1)!;
+        pin.pinBelow = true;
+        pin.pinHeight = 0;
+      }
       if (site === 'ice' && !mayVisit(save, site)) {
         for (let i = 0; i < 3; i++) box(marker, -0.6 + i * 0.6, 0.36, 1.19, 0.09, 0.65, 0.09, palette.orange);
         box(marker, 0, 0.58, 1.19, 1.35, 0.12, 0.12, palette.gold);
       }
     }
-    const [ax, az] = roverPoints[roverFrom],
-      [bx, bz] = roverPoints[save.rover];
-    const buggy = rover(scene, ctx.reduced ? bx : ax, ctx.reduced ? bz : az, 0.78, save.visits.energy > 0);
+    const [ax, az] = roverPoints[save.rover],
+      [bx, bz] = roverPoints[moving ? moving.to : save.rover];
+    const rig = expeditionRover(scene, ax, az, 0.78, save.visits.energy > 0);
+    const buggy = rig.root;
+    // A parked rover keeps its last heading instead of snapping to yaw 0.
+    const pose = (s: number) => {
+      driveTrip(rig, ax, az, bx, bz, s);
+      if (!moving) rig.root.rotation.y = heading;
+    };
+    pose(0);
+    // In route view the parked rover covers its sample marker, so it takes the same tap.
+    if (!manual && !moving && save.rover !== 'base' && !save.samples.includes(save.rover))
+      f.actions.find((a) => a.id === `site-${save.rover}`)!.hit = buggy;
+    const tripId = moving?.id;
     f.animate = (seconds) => {
-      const t = Math.min(1, seconds / 1.6);
-      buggy.position.set(T.MathUtils.lerp(ax, bx, t), 0, T.MathUtils.lerp(az, bz, t));
-      buggy.rotation.y = Math.atan2(bx - ax, bz - az);
+      pose(seconds);
+      if (tripId !== undefined && seconds >= tripSeconds) arriveTrip(tripId);
     };
     if (manual) {
       f.focus = undefined;
       f.vehicle = buggy;
-      f.keeperAt = [bx, bz + 0.65];
-      f.animate = undefined;
+      f.keeperAt = manualPosition ?? [bx, bz + 0.65];
+      buggy.position.set(f.keeperAt[0], 0, f.keeperAt[1]);
+      // Manual driving: the stage moves and turns the vehicle; wheels only measure the real travel.
+      const odometer = new Odometer(rig);
+      f.animate = () => odometer.update();
       f.canMove = (x, z) =>
         mayVisit(save, 'ice') || Math.hypot(x - roverPoints.ice[0], z - roverPoints.ice[1]) > 1.6;
       f.invitation =
@@ -1137,7 +1287,7 @@ export const createMoon: PlaceGame = (ctx) => {
             (sites.find((s) => s !== 'base' && !save.samples.includes(s) && mayVisit(save, s)) ?? 'base');
       f.message =
         feedback ||
-        'Drive with the stick or arrows. Tap a marker to park and collect a sample. The orange gate needs workshop power.';
+        `Drive with the stick or arrows. Tap a marker to park and collect a sample. ${mayVisit(save, 'ice') ? 'Rover charged. You can reach polar ice.' : 'For polar ice, charge the rover at the Power workshop.'}`;
       for (const a of f.actions) {
         const site = sites.find((s) => a.id === 'site-' + s);
         if (!site) continue;
@@ -1145,13 +1295,20 @@ export const createMoon: PlaceGame = (ctx) => {
       }
     }
     tool(f, 'wheel', manual ? 'Route map' : 'Take the wheel', () => {
+      if (!active() || moving) return;
       manual = !manual;
-      roverFrom = save.rover;
+      manualPosition = undefined;
       feedback = '';
       ctx.redraw();
-    });
-    if (save.rover !== 'base' && !save.samples.includes(save.rover))
-      tool(f, 'collect-sample', 'Collect sample', collect);
+    }, !!moving);
+    const stop = moving ? moving.to : save.rover;
+    if (stop !== 'base' && !save.samples.includes(stop))
+      tool(f, 'collect-sample', 'Collect sample', () => {
+        if (active() && !moving) collect(stop, buggy);
+      }, !!moving);
+    // Keep the toolbar still under a second tap, especially on a narrow phone.
+    else if (stop !== 'base')
+      tool(f, 'sample-collected', 'Collected ✓', () => {}, true);
     back(f);
     return f;
   }
@@ -1164,7 +1321,7 @@ export const createMoon: PlaceGame = (ctx) => {
       case 'inbound':
         return flight(false);
       case 'moon':
-        return overview();
+        return projects.render()??overview();
       case 'orbit':
         return orbitBoard(save.orbit);
       case 'orbit-free':

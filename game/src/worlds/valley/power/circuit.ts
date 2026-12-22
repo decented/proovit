@@ -65,6 +65,7 @@ interface SavedCircuit {
   chase: boolean;
   tested: boolean;
   clue: number;
+  guided?: true;
 }
 function rotate(mask: number, turns: number): number {
   return ((mask << turns) | (mask >> (4 - turns))) & 15;
@@ -115,6 +116,8 @@ function state(value: unknown, level: Level): SavedCircuit {
     turns,
     clue: natural(raw.clue, turns.length - 1, -1),
     tested: raw.tested === true,
+    ...(raw.guided === true || (typeof raw.clue === 'number' && raw.clue >= 0) || (raw.tested && !raw.complete)
+      ? { guided: true as const } : {}),
   };
   return {
     ...candidate,
@@ -266,7 +269,7 @@ export function circuit(
   box(generator, lit, 0.59, 0.76, 0, 0.68, 0.13, 0.15);
   const lamp = group(scene, boardX + width / 2 + 0.95, 0, pz(board.path.at(-1)!));
   box(lamp, steel, 0, 0.14, 0, 1.66, 0.28, 1.65);
-  box(lamp, current.lamp ? lit : steel, -0.63, 0.76, 0, 0.61, 0.14, 0.15);
+  box(lamp, current.lamp ? lit : steel, -0.65, 0.80, 0, 0.67, 0.14, 0.15);
   cylinder(lamp, steel, 0, 0.92, 0, 0.12, 0.22, 1.55);
   cylinder(lamp, cream, 0, 1.71, 0, 0.47, 0.49, 0.19);
   bulb(lamp, 0, 2.08, 0, lit, current.lamp, 0.4);
@@ -274,7 +277,7 @@ export function circuit(
   const test = () => {
     if (!current.ready) {
       change(
-        { ...s, tested: true, clue: challenge.help ? clueIndex : -1 },
+        { ...s, tested: true, clue: challenge.help ? clueIndex : -1, guided: true },
         { skill: 'direction', result: 'miss' },
       );
     } else if (!s.complete) {
@@ -286,7 +289,7 @@ export function circuit(
           clue: -1,
           colours: s.colours.length ? s.colours : [...initialColours],
         },
-        { skill: 'direction', result: 'success', jobs: 1, gifts: 1 },
+        { skill: 'direction', result: s.guided ? 'supported' : 'success', jobs: 1, gifts: 1 },
       );
     }
   };
@@ -311,7 +314,7 @@ export function circuit(
     tools.push({
       id: 'circuit-clue',
       label: 'A clue',
-      run: () => change({ ...s, clue: clueIndex }, { skill: 'direction', result: 'hint' }),
+      run: () => change({ ...s, clue: clueIndex, guided: true }, { skill: 'direction', result: 'hint' }),
     });
   }
   // Four working, tappable fairground lanterns. Their colour pattern is used on the main wheel too.

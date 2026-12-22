@@ -961,7 +961,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     // configured or the capability is off (decisions.md B-1/B-2).
     const rawAudio = new SpeechAudioPrompt({
       prefs: () => prefsStore.get(),
-      onUnavailable: () => captions.captionText(t('caption.voice.unavailable')),
+      onUnavailable: () => captions.captionText(t(root.querySelector('.la-shop-pay') ? 'caption.voice.shop' : 'caption.voice.unavailable')),
       onSpeaking: holdSpeech,
     });
     const audio: AiAudioPromptService = createAiAudioPrompt({
@@ -2579,6 +2579,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
     function openCareBoard(remind = false): void {
       const done = readyForVisitors(day);
       const api = createCareBoard({
+        onProjects: countryside ? () => leaveForMap('farm-projects') : undefined,
         helper: workshop.farm && {
           colour: t('factory.paint' + workshop.farm.paint),
           kind: t(carrier ? 'factory.water' : 'factory.sweep'),
@@ -3306,18 +3307,32 @@ export async function startGame(root: HTMLElement): Promise<void> {
           openFarmEditor(item.itemId);
         },
         requestPurchaseTask,
-        onPurchase: (item, result, task) => {
+        onEquip: (item) => {
+          const slot = item.costumeSlot;
+          if (!slot || !save.inventory.owned.includes(item.itemId) || activeOverlay !== api) return false;
+          save = {
+            ...save,
+            inventory: {
+              ...save.inventory,
+              equippedOutfit: { ...outfitFromInventory(save.inventory), [slot]: item.itemId },
+            },
+          };
+          syncWorld();
+          runGuarded('shop-wear', persistWorld);
+          return true;
+        },
+        onPurchase: (item, result, task) => new Promise<boolean>((resolve) => {
           runGuarded(
             'shop-purchase',
             async () => {
               if (task) await recordPurchaseTask(task, result);
               const outcome = purchase(save.wallet, item.priceMinor, walletCurrency);
-              if (!outcome.ok) return;
+              if (!outcome.ok) return resolve(false);
               cue.purchase();
               // The child directing part of the household's value: recorded
               // so the settle-up can say what share was their choice — and
               // that it was never a separate charge.
-              writePledge(recordShopSpend(pledge, item.priceMinor));
+              const previous = save;
               save = {
                 ...save,
                 wallet: outcome.wallet,
@@ -3331,32 +3346,35 @@ export async function startGame(root: HTMLElement): Promise<void> {
                 inventory: {
                   ...save.inventory,
                   owned: [...save.inventory.owned, item.itemId],
-                  // A new costume goes straight on (its slot composes with
-                  // whatever else the keeper is wearing) — buying something
-                  // and seeing nothing happen is the failure mode here.
-                  ...(item.category === 'costume' && item.costumeSlot
-                    ? {
-                        equippedOutfit: {
-                          ...outfitFromInventory(save.inventory),
-                          [item.costumeSlot]: item.itemId,
-                        },
-                      }
-                    : {}),
                 },
               };
+              try {
+                await persistWorld();
+              } catch (error) {
+                // Preserve other changes (including a new outfit) made while saving.
+                save = {
+                  ...save,
+                  wallet: previous.wallet,
+                  purchaseLog: previous.purchaseLog,
+                  inventory: { ...save.inventory, owned: previous.inventory.owned },
+                };
+                throw error;
+              }
+              writePledge(recordShopSpend(pledge, item.priceMinor));
               api.setWallet(save.wallet.balanceMinor);
               syncWorld();
-              await persistWorld();
+              resolve(true);
               // An item already belongs to this keeper even if they leave
               // before choosing its spot. Never reopen a shop they have left.
               if (item.category !== 'costume' && activeOverlay === api) openFarmEditor(item.itemId);
             },
             () => {
+              resolve(false);
               api.setWallet(save.wallet.balanceMinor);
               syncWorld();
             },
           );
-        },
+        }),
         onExit: () => {
           closeOverlay();
           if (opts.arrange) openFarmEditor(undefined, 'items');
@@ -4524,6 +4542,7 @@ export async function startGame(root: HTMLElement): Promise<void> {
       const api = createPauseMenu({
         onGarden: () => openGarden(openPause),
         picnic: picnicOffer(openPause),
+        onProjects: countryside ? () => leaveForMap('farm-projects') : undefined,
         onWorlds: () => leaveForMap(),
         onVillage: playableWorld('village') ? () => leaveForMap('village') : undefined,
         audio, dayNumber:day.dayNumber,

@@ -30,6 +30,7 @@ export interface Grid {
   flowers: number;
   deliveries: number;
   need?: Need;
+  guided?: true;
 }
 export function gridState(value: unknown): Grid {
   const raw = (value ?? {}) as Grid;
@@ -50,6 +51,7 @@ export function gridState(value: unknown): Grid {
     flowers: n(raw.flowers, 18),
     deliveries: n(raw.deliveries, 1e6),
     ...(raw.need === 'fair' || raw.need === 'path' ? { need: raw.need } : {}),
+    ...(raw.guided === true ? { guided: true } : {}),
   };
 }
 export function offer(g: Grid) {
@@ -105,7 +107,7 @@ export function check(g: Grid) {
     o = offer(g);
   if (f.short)
     return (
-      'Still short by ' +
+      (f.change < 0 ? 'Even with ' + -f.change + ' stored, still short by ' : 'Still short by ') +
       f.short +
       '. ' +
       (g.stored === 0
@@ -114,7 +116,8 @@ export function check(g: Grid) {
           ? 'Connect the battery.'
           : g.free && g.reserve
             ? 'Release a saved cell or add a source.'
-            : 'Make more energy.')
+            : 'Make more energy.') +
+      (f.change < 0 ? ' No charge used.' : '')
     );
   if (f.spill && !g.free)
     return (
@@ -142,5 +145,5 @@ export function run(g: Grid) {
 }
 export function next(g: Grid, level: Level): Grid {
   const round = g.round + 1;
-  return { ...g, round, weather: round % 6, level, solar: 0, wind: 0, fusion: 0, connected: true };
+  return { ...g, round, weather: round % 6, level, solar: 0, wind: 0, fusion: 0, connected: true, guided: undefined };
 }

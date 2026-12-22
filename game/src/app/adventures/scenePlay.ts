@@ -9,6 +9,7 @@ export interface PlayControls {
   reduced: boolean;
   choose: (id: string) => void;
   order: import('./workOrders').OpenOrder;
+  projects?: (station?:string) => void;
   tools: () => void;
   farm: () => void;
   factory: () => void;
@@ -46,6 +47,7 @@ export function frame(el: HTMLElement, opts: PlayControls, rail = false) {
   menu.setAttribute('aria-haspopup', 'dialog');
   const extra = h('div', 'potter-list');
   dialog.append(extra);
+  if(opts.projects)button(extra,rail?'station.depot':'station.factory',()=>opts.projects!());
   button(extra, rail ? 'play.desk' : 'play.tools', opts.tools);
   button(extra, 'village.name', opts.village);
   const notice = (key: string, slots?: Record<string, string>) => {
@@ -65,7 +67,10 @@ export function pin(el: HTMLElement, b: HTMLElement, x: number, y: number) {
   const px = Math.round(Math.max(edge, Math.min(el.clientWidth - edge, x)));
   const story = el.querySelector<HTMLElement>('.potter-story');
   const bottom = story?.offsetHeight ? story.offsetTop - 16 : el.clientHeight - 112;
-  const py = Math.round(Math.max(66, Math.min(bottom - b.offsetHeight, y - b.offsetHeight)));
+  const zoom = el.querySelector<HTMLElement>('.play-zoom:not([hidden])');
+  const clearance = zoom && px - edge < zoom.offsetLeft + zoom.offsetWidth
+    ? zoom.offsetTop + zoom.offsetHeight + 6 : 66;
+  const py = Math.round(Math.max(66, Math.min(bottom - b.offsetHeight, Math.max(clearance, y - b.offsetHeight))));
   b.style.left = px + 'px';
   b.style.top = py + 'px';
   b.dataset.direction =

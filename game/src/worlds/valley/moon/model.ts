@@ -14,11 +14,13 @@ export interface OrbitPlan {
   clockwise: boolean;
   pulses: number;
   fired: number | null;
+  guided?: true;
 }
 export interface GardenPlan {
   rows: number;
   cols: number;
   cells: number[];
+  guided?: true;
 }
 export interface EnergyPlan {
   panelYield: number;
@@ -26,8 +28,10 @@ export interface EnergyPlan {
   demand: number;
   panels: number;
   packs: number;
+  guided?: true;
 }
 export interface MoonSave {
+  works?:import('../bay/glasshouse/workshop').Works;
   visits: Record<Job, number>;
   orbit: OrbitPlan | null;
   planting: GardenPlan | null;
@@ -67,13 +71,19 @@ function restoreOrbit(value: unknown): OrbitPlan | null {
     (fired !== null && !whole(fired, 0, sectors - 1))
   )
     return null;
-  return { sectors, start, target, clockwise, pulses, fired };
+  return {
+    sectors, start, target, clockwise, pulses, fired,
+    ...(value.guided === true || (fired !== null && fired !== target) ? { guided: true } : {}),
+  };
 }
 function restoreGarden(value: unknown): GardenPlan | null {
   if (!isObject(value)) return null;
   const { rows, cols, cells } = value;
   if (!whole(rows, 1, gardenRows) || !whole(cols, 1, gardenCols) || !Array.isArray(cells)) return null;
-  return { rows, cols, cells: distinct(cells.filter((cell) => whole(cell, 0, gardenRows * gardenCols - 1))) };
+  return {
+    rows, cols, cells: distinct(cells.filter((cell) => whole(cell, 0, gardenRows * gardenCols - 1))),
+    ...(value.guided === true ? { guided: true } : {}),
+  };
 }
 function restoreEnergy(value: unknown): EnergyPlan | null {
   if (!isObject(value)) return null;
@@ -86,7 +96,10 @@ function restoreEnergy(value: unknown): EnergyPlan | null {
     !whole(packs, 0, 7)
   )
     return null;
-  const result = { panelYield, packYield, demand, panels, packs };
+  const result: EnergyPlan = {
+    panelYield, packYield, demand, panels, packs,
+    ...(value.guided === true ? { guided: true } : {}),
+  };
   // Old/corrupt drafts must remain solvable with the six available switches.
   for (let p = 0; p <= 3; p++)
     for (let b = 0; b <= 3; b++) if (p * panelYield + b * packYield === demand) return result;
@@ -99,6 +112,7 @@ export function restoreMoon(value: unknown): MoonSave {
   const relaySectors =
     s.relaySectors === 4 || s.relaySectors === 6 || s.relaySectors === 8 ? s.relaySectors : 8;
   return {
+    ...(isObject(s.works)?{works:s.works as unknown as MoonSave['works']}:{}),
     visits: { orbit: count(visits.orbit), garden: count(visits.garden), energy: count(visits.energy) },
     orbit: restoreOrbit(s.orbit),
     planting: restoreGarden(s.planting),

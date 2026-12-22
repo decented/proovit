@@ -1,18 +1,7 @@
-import 'fake-indexeddb/auto';
-import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
-import { defaultPreferences } from '@app/accessibility/prefs';
-import { createJourneySession, type JourneySession } from '@app/adventures/session';
-import { newWorldSave } from '@app/game';
-import { STORES, transactionDone } from '@app/persistence/db';
-import { IdbEvidenceStore } from '@app/persistence/evidenceStore';
-import { IdbSaveStore } from '@app/persistence/saveStore';
-import { fixedClock } from '@core/clock';
-import { initItemState } from '@core/scheduler/stability';
-import { createSessionDirector } from '@core/session/director';
+import { DAY_MS } from '@core/clock';
+import { learningVisits, profile, otherProfile, play } from './fixtures/learningVisits';
 import { skills } from '@core/session/practicalSkills';
-import type { Profile } from '@core/types';
-import { adventures } from '../src/worlds';
 import { createBay } from '../src/worlds/valley/bay';
 import { craneWeight, restoreBay } from '../src/worlds/valley/bay/save';
 import { createMoon } from '../src/worlds/valley/moon';
@@ -21,110 +10,9 @@ import { createPower } from '../src/worlds/valley/power';
 import { gridState } from '../src/worlds/valley/power/grid';
 import { createWood } from '../src/worlds/valley/wood';
 import { restoreWood } from '../src/worlds/valley/wood/model';
-import type { Place, PlaceGame } from '../src/worlds/valley/contract';
-import { disposeScene } from '../src/worlds/valley/stage';
-
-const at = Date.UTC(2026, 11, 20, 12);
-const profile: Profile = {
-  profileId: 'farm-keeper',
-  displayName: 'Kit',
-  farmName: 'Orchard',
-  createdAtUtc: at,
-  avatarSeed: 3,
-  settings: defaultPreferences(),
-};
-const otherProfile = { ...profile, profileId: 'other-keeper' };
-
-async function setup() {
-  const store = await IdbSaveStore.open({
-    factory: new IDBFactory(),
-    tabGuard: { isReadOnly: false, subscribe: () => () => {}, dispose() {} },
-  });
-  await store.putProfile(profile);
-  await store.putProfile(otherProfile);
-  const farm = newWorldSave(profile.profileId);
-  farm.dayState = createSessionDirector({ lastDayNumber: () => 5 }).startDay(
-    profile.profileId,
-    fixedClock(at).localDate(),
-  );
-  await store.saveWorld(farm);
-  // Model an existing farm save with multiplication facts already secure.
-  // The practical session must read the normal item store, never a blanket level.
-  const tx = store.database.transaction(STORES.items, 'readwrite');
-  for (const atomId of ['mult.fact.2x5', 'mult.fact.3x5', 'mult.fact.4x5']) {
-    const item = initItemState({
-      profileId: profile.profileId,
-      cueItemId: atomId + '#numeric',
-      familyId: 'fam.' + atomId,
-      atomId,
-      difficultyDefault: 0.4,
-    });
-    tx.objectStore(STORES.items).put({ ...item, masteryState: 'secure', reviewCount: 6 });
-  }
-  await transactionDone(tx);
-  const facts = await store.loadItemStates(profile.profileId);
-  const visit = (keeper = profile) =>
-    createJourneySession({
-      profile: keeper,
-      clock: fixedClock(at),
-      saveStore: store,
-      evidenceStore: new IdbEvidenceStore(store.database),
-      appVersion: 'test',
-      contentVersion: 'test',
-      worlds: adventures,
-    });
-  return { store, visit, facts, farm };
-}
-
-// Exercise the same PlaceGame action and outcome contract used by the live player,
-// including the real session's queued IndexedDB saves. Recreate the game to revisit.
-function play(session: JourneySession, place: Place, game: PlaceGame) {
-  let write = Promise.resolve();
-  const render = game({
-    saved: session.project(place).data,
-    gifts: {},
-    reduced: true,
-    challenge: session.challenge,
-    redraw() {},
-    change(data, outcome) {
-      const previous = session.project(place);
-      write = session.saveProject(
-        place,
-        {
-          data: structuredClone(data),
-          jobs: previous.jobs + (outcome?.jobs ?? 0),
-          gifts: previous.gifts + (outcome?.gifts ?? 0),
-        },
-        outcome?.skill,
-        outcome?.result,
-      );
-    },
-  });
-  async function tap(id: string) {
-    const frame = render();
-    try {
-      const target = [...frame.actions, ...(frame.tools ?? [])].find((action) => action.id === id);
-      expect(target, id).toBeDefined();
-      expect(target!.disabled, id).not.toBe(true);
-      target!.run();
-      await write;
-    } finally {
-      disposeScene(frame.scene);
-    }
-  }
-  function actions() {
-    const frame = render();
-    try {
-      return frame.actions.map((action) => action.id);
-    } finally {
-      disposeScene(frame.scene);
-    }
-  }
-  return { tap, actions, data: () => session.project(place).data };
-}
 
 it('preserves fluent farm groups while an unfamiliar crane skill scaffolds, recovers and survives a reload', async () => {
-  const { store, visit, facts, farm } = await setup();
+  const { store, visit, facts, farm } = await learningVisits();
   try {
     let session = await visit();
     for (const skill of skills) {
@@ -165,11 +53,14 @@ it('preserves fluent farm groups while an unfamiliar crane skill scaffolds, reco
     expect(saved().crane?.load).toBe(2);
     expect(session.challenge('balance')).toEqual({ level: 1, help: true });
     await balance();
+    expect(session.challenge('balance')).toEqual({ level: 1, help: false });
+    await yard.tap('bay-new-crane');
+    await balance();
     await yard.tap('bay-new-crane');
     await balance();
     expect(session.challenge('balance')).toEqual({ level: 2, help: false });
     expect(saved().loads[1]).toMatchObject({ site: 'yard', moves: 1 });
-    expect(session.project('builders-yard')).toMatchObject({ jobs: 5, gifts: 5 });
+    expect(session.project('builders-yard')).toMatchObject({ jobs: 6, gifts: 6 });
     expect((await visit()).challenge('balance')).toEqual({ level: 2, help: false });
     expect(session.challenge('groups')).toEqual({ level: 3, help: false });
     expect(await store.loadWorld(profile.profileId)).toEqual(farm);
@@ -184,7 +75,7 @@ it('preserves fluent farm groups while an unfamiliar crane skill scaffolds, reco
 });
 
 it('carries direction practice from woodland paths into a harder fair circuit and retains unrelated beginner skills', async () => {
-  const { store, visit } = await setup();
+  const { store, visit } = await learningVisits();
   try {
     const session = await visit();
     const wood = play(session, 'wildwood', createWood);
@@ -225,7 +116,7 @@ it('carries direction practice from woodland paths into a harder fair circuit an
 });
 
 it('records battery storage and lunar orbit progress independently for returning keepers', async () => {
-  const { store, visit } = await setup();
+  const { store, visit } = await learningVisits();
   try {
     const session = await visit();
     const power = play(session, 'power-planet', createPower);
@@ -253,7 +144,7 @@ it('records battery storage and lunar orbit progress independently for returning
     }
     await dock();
     expect(returning.challenge('orbits')).toEqual({ level: 1, help: true });
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < 3; round++) {
       await moon.tap('new-orbit');
       await dock();
     }
@@ -270,6 +161,30 @@ it('records battery storage and lunar orbit progress independently for returning
     expect(other.challenge('storage')).toEqual({ level: 1, help: false });
     expect(other.project('moon-base').jobs).toBe(0);
     expect(other.project('power-planet').jobs).toBe(0);
+  } finally {
+    store.close();
+  }
+});
+
+it('keeps an unfinished counterweight choice through a sibling visit and a week away', async () => {
+  const { store, visit, farm, facts } = await learningVisits();
+  try {
+    const start = await visit();
+    const yard = play(start, 'builders-yard', createBay);
+    await yard.tap('bay-crane');
+    await yard.tap('bay-weight-1');
+    const pending = restoreBay(yard.data()).crane!;
+    expect(craneWeight(pending)).toBe(1);
+    const sibling = await visit(otherProfile, DAY_MS);
+    expect(restoreBay(sibling.project('builders-yard').data).crane).toBeFalsy();
+    expect(sibling.challenge('groups').level).toBe(1);
+    const next = await visit(profile, 7 * DAY_MS);
+    expect(restoreBay(next.project('builders-yard').data).crane).toEqual(pending);
+    expect(next.challenge('groups').level).toBe(3);
+    expect(next.challenge('length')).toEqual({ level: 1, help: false });
+    expect(next.project('builders-yard').jobs).toBe(0);
+    expect(await store.loadWorld(profile.profileId)).toEqual(farm);
+    expect(await store.loadItemStates(profile.profileId)).toEqual(facts);
   } finally {
     store.close();
   }
