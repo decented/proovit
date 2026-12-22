@@ -41,7 +41,7 @@ function open() {
 it('keeps the latest choices and upgrades pictures without replacing the selected row', async () => {
   const { el, button, saved, destroy } = open();
   button('[aria-label="Deep brown"]').click();
-  button('button.la-fitrow').click();
+  button('[data-wardrobe-action="try"]').click();
   const row = button('.la-fitrow--trying');
   expect(saved).toHaveBeenCalledWith({ skin: 'deep' });
   expect(row.querySelector('.la-fitrow__thumb svg')).not.toBeNull();

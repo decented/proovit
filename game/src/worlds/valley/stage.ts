@@ -1,3 +1,5 @@
+import {objectFocus} from './objectFocus';
+import {playCamera} from '../playCamera';
 import * as T from 'three';
 import { groundFor, route, steer } from './paths';
 import { buildKeeper } from '@world/models/characters';
@@ -23,6 +25,98 @@ export function disposeScene(root: T.Object3D) {
   root.removeFromParent();
 }
 
+/** Animate the keeper by the ground covered this frame, not by the input held.
+ * `scale` is the drawn size relative to the built rig. Returns the pace to pass
+ * back next frame, so a stop fades out from the stride it was in. */
+export function keeperGait(
+  motion: Pick<import('@world/personMotion').PersonMotion, 'update'>,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  dt: number,
+  scale: number,
+  still: boolean,
+  pace: number,
+): number {
+  const speed = dt > 0 ? Math.hypot(to.x - from.x, to.z - from.z) / dt / scale : 0;
+  const walking = speed > 0.05;
+  // Ease changes so one short frame at a path corner does not twitch the legs.
+  const next = !walking ? pace : pace > 0 ? pace + (speed - pace) * (1 - Math.exp(-dt * 12)) : speed;
+  motion.update(dt, walking ? 'walk' : 'idle', still, next);
+  return next;
+}
+
+// Sample points over the head and torso, relative to the keeper's feet. Outstretched
+// limbs are left out: clipping one of those does not lose sight of the keeper.
+const torso = [-0.22, -0.11, 0, 0.11, 0.22].flatMap((x) =>
+  Array.from({ length: 9 }, (_, row) => new T.Vector3(x, 0.48 + row * 0.23, 0)),
+);
+// Optional extra samples down the boots, with a little clearance under the soles.
+const booted = torso.concat(
+  [-0.22, -0.11, 0, 0.11, 0.22].flatMap((x) => [-0.08, 0.04, 0.2, 0.34].map((y) => new T.Vector3(x, y, 0))),
+);
+
+/** Drawn size of the keeper relative to the built rig. */
+export function keeperScale(focused: boolean, follow: boolean, moon: boolean, width: number, height: number): number {
+  if (focused) return 1;
+  if (!follow) return 1.46;
+  // Small portrait phones on the Moon need a slightly larger keeper.
+  return moon && width < 480 && width < height * 0.86 ? 1.9 : 1.7;
+}
+
+const torsoSpan = new T.Box3().setFromPoints(torso),
+  bootedSpan = new T.Box3().setFromPoints(booted),
+  sight = new T.Ray(),
+  struck = new T.Vector3();
+
+/** Whether a mesh's world bounds hide the keeper from the camera at `eye`. */
+export function blocksKeeper(bounds: T.Box3, keeper: T.Vector3, eye: T.Vector3, soles = false): boolean {
+  const { min, max } = bounds;
+  // A single mesh can contain the entire quay or forest. Never fade a whole landscape.
+  if (max.x - min.x > 12 || max.z - min.z > 12) return false;
+  // Things level with or behind the keeper are not in the foreground.
+  if (max.z < keeper.z + 0.15) return false;
+  // An eye that is not a real point in front of the keeper has no foreground.
+  const depth = eye.z - keeper.z;
+  if (!(depth > 1e-6) || !Number.isFinite(eye.x + eye.y + eye.z)) return false;
+  // Broad phase. Every sight line runs from the flat torso patch (t = 0) to the eye (t = 1),
+  // so over the box's depth the corridor's edges move linearly: compare the box with their
+  // extremes at both ends. The slack keeps grazing contacts for the exact test.
+  const near = Math.max(0, (min.z - keeper.z) / depth),
+    far = Math.min(1, (max.z - keeper.z) / depth),
+    slack = 1e-6;
+  if (near > far + slack) return false;
+  const dx = eye.x - keeper.x,
+    dy = eye.y - keeper.y,
+    // Ground, paths and low pads never count against the boots.
+    span = soles && max.y > keeper.y + 0.15 ? bootedSpan : torsoSpan,
+    left = span.min.x,
+    right = span.max.x,
+    low = span.min.y,
+    high = span.max.y;
+  if (max.x < keeper.x + left + Math.min(near * (dx - left), far * (dx - left)) - slack) return false;
+  if (min.x > keeper.x + right + Math.max(near * (dx - right), far * (dx - right)) + slack) return false;
+  if (max.y < keeper.y + low + Math.min(near * (dy - low), far * (dy - low)) - slack) return false;
+  if (min.y > keeper.y + high + Math.max(near * (dy - high), far * (dy - high)) + slack) return false;
+  // Exact test. The direction spans the whole segment, so no normalising is needed.
+  for (const point of span === bootedSpan ? booted : torso) {
+    sight.origin.copy(keeper).add(point);
+    sight.direction.subVectors(eye, sight.origin);
+    if (sight.intersectBox(bounds, struck) && struck.distanceToSquared(sight.origin) <= sight.direction.lengthSq())
+      return true;
+  }
+  return false;
+}
+
+/** World point a label's leader line ends on. The height is added in world units. */
+export function leaderEnd(
+  a: Pick<Action, 'pinHeight' | 'pinLeaderHeight'> & { object: T.Object3D },
+  out = new T.Vector3(),
+): T.Vector3 {
+  a.object.getWorldPosition(out);
+  out.y += a.pinLeaderHeight ?? a.pinHeight ?? 1.1;
+  return out;
+}
+
 export function openStage(host: HTMLElement, look: unknown, still: boolean, run: (a: Action) => void) {
   const renderer = factoryRenderer();
   const canvas = renderer.domElement;
@@ -37,6 +131,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
   const keeper = buildKeeper(look);
   keeper.root.position.set(host.parentElement?.dataset.place === 'power-planet' ? -4.25 : 0, 0, 4.2);
   const keeperSize = keeper.root.scale.x;
+  const moon = host.parentElement?.dataset.place === 'moon-base';
   // Attach the helmet and air pack to the animated bones, leaving the keeper's face visible.
   const helmet = new T.Group(),
     pack = new T.Group();
@@ -151,12 +246,66 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
   view.type = 'button';
   view.className = 'place-camera';
   view.hidden = true;
+  let topDown=false;
+  let riding=false;
+  // Retain stable button positions during a ride. The leader lines belong
+  // to the whole-line view and would otherwise point to moving scenery.
+  function stopRide(){
+    if(!riding)return;
+    riding=false;
+    frameCamera();
+  }
+  function ride(seconds:number){
+    const trip=frame?.ride;
+    if(!trip || !frame?.focus || !riding)return;
+    if(seconds>=trip.seconds || topDown){stopRide();return}
+    const r=T.MathUtils.smoothstep(Math.min(seconds,trip.seconds-seconds),0,Math.min(.95,trip.seconds*.22));
+    const [x,z,w,d]=frame.focus;
+    const centre=trip.subject.position;
+    const tight=trip.width/w;
+    const width=host.clientWidth,height=host.clientHeight;
+    const head=host.parentElement!.querySelector('header')!.offsetHeight+48;
+    const foot=host.parentElement!.querySelector('footer')!.offsetHeight;
+    const available=Math.max(120,height-head-foot);
+    const pitch=.83-.26*r, focal=Math.max(width,height)*.89;
+    const span=T.MathUtils.lerp(1,tight,r);
+    const unit=Math.max(w*span/Math.max(140,width-22),(d*span*Math.sin(pitch)+2)/available);
+    const distance=(unit*focal+d*span*.5*Math.cos(pitch)+.37)*zoom.distance;
+    const aimX=T.MathUtils.lerp(x,centre.x,r),aimZ=T.MathUtils.lerp(z,centre.z,r);
+    close.position.set(aimX,.36+distance*Math.sin(pitch),aimZ+distance*Math.cos(pitch));
+    close.lookAt(aimX,.36,aimZ);
+    close.updateMatrixWorld();
+    for(const lead of leads.values())lead.hidden=true;
+    cursor.align();
+  }
   view.onclick = () => {
-    wide = !wide;
+    stopRide();
+    if(frame?.focus)topDown=!topDown;
+    else wide = !wide;
     resize();
   };
   host.append(view);
+  const zoom=playCamera(host,canvas,host.parentElement?.dataset.place??'walk',still,()=>{
+    stopRide();
+    if(!frame?.focus)wide=false;frameCamera();dirty=true;schedule();
+  });
+  const cursor=objectFocus(host,()=>camera,choose);
   const leads = new Map<Action, HTMLElement>();
+  // Keep the label steady under a finger while its line tracks the moving object.
+  const leadTip = new T.Vector3();
+  function trackLeads(){
+    if(!frame?.focus || !leads.size)return;
+    const width=host.clientWidth, height=host.clientHeight;
+    for(const [a,line] of leads){
+      if(line.hidden || !a.object)continue;
+      leaderEnd({ ...a, object: a.object }, leadTip).project(camera);
+      const dx=(leadTip.x+1)*width/2-parseFloat(line.style.left);
+      const dy=(1-leadTip.y)*height/2-parseFloat(line.style.top);
+      line.style.width=Math.hypot(dx,dy)+'px';
+      line.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
+    }
+    cursor.align();
+  }
   const anchor = (a: Action) => a.object!.getWorldPosition(new T.Vector3());
   function schedule() {
     if (!disposed && !raf) raf = requestAnimationFrame(tick);
@@ -187,6 +336,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       run(a);
     } else walk(anchor(a), a);
   }
+  let gaitPace = 0;
   function tick(now: number) {
     raf = 0;
     if (disposed || !frame) return;
@@ -194,6 +344,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
     previous = now;
     const pos = keeper.root.position;
     const steering = keys.size > 0 || pad.lengthSq() > 0;
+    const from = { x: pos.x, z: pos.z };
 
     if (steering) {
       const dx =
@@ -236,10 +387,18 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       frame.carried.position.set(0.76, 0.67, 0.04).applyQuaternion(keeper.root.quaternion).add(pos);
       frame.carried.rotation.y = keeper.root.rotation.y;
     }
-    if (follow && (centreX !== pos.x || centreZ !== pos.z)) frameCamera();
+    if (follow && (centreX !== pos.x || centreZ !== pos.z)) {
+      const k = still || Math.hypot(pos.x-centreX,pos.z-centreZ)<.015 ? 1 : 1-Math.exp(-dt*9);
+      frameCamera(k);
+    }
     shade.position.set(pos.x, 0.045, pos.z);
-    keeper.motion.update(dt, goal || steering ? 'walk' : 'idle', still, 4);
-    if (!still && frame.animate) frame.animate((now - started) / 1000);
+    gaitPace = keeperGait(keeper.motion, from, pos, dt, keeper.root.scale.x / keeperSize, still, gaitPace);
+    if (!still && frame.animate) {
+      const seconds=Math.max(0,(now-started)/1000);
+      frame.animate(seconds);
+      if(riding)ride(seconds);
+      else trackLeads();
+    }
     if (dirty || !still || goal || steering) renderer.render(scene, camera);
     dirty = false;
     if (!still || goal || steering) schedule();
@@ -271,30 +430,13 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
   function clearSightline() {
     restoreSightline();
     if (!follow || !frame || frame.vehicle) return;
-    const distance = close.position.z - centreZ;
+    const soles = moon;
     frame.scene.traverseVisible((node) => {
       if (!(node instanceof T.Mesh) || Array.isArray(node.material)) return;
       if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
       bounds.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
-      const { min, max } = bounds;
-      // A single mesh can contain the entire quay or forest. Never fade a whole landscape.
-      if (max.x - min.x > 12 || max.z - min.z > 12) return;
-      if (
-        max.x < centreX - 0.42 ||
-        min.x > centreX + 0.42 ||
-        max.z < centreZ + 0.15 ||
-        min.z > close.position.z ||
-        max.y < 0.48
-      )
-        return;
-      const near = Math.max(0, (min.z - centreZ) / distance);
-      const far = Math.min(1, (max.z - centreZ) / distance);
-      if (
-        max.y < T.MathUtils.lerp(0.48, close.position.y, near) ||
-        min.y > T.MathUtils.lerp(2.32, close.position.y, far)
-      )
-        return;
-      for (let parent = node.parent; parent; parent = parent.parent) if (parent === frame?.carried) return;
+      if (!blocksKeeper(bounds, keeper.root.position, close.position, soles)) return;
+      for (let parent = node.parent; parent; parent = parent.parent) if (parent === frame?.carried || (soles && parent === keeper.root)) return;
       const original = node.material;
       let ghost = translucent.get(original);
       if (!ghost) {
@@ -308,35 +450,58 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       node.material = ghost;
     });
   }
-  function frameCamera() {
+  function frameCamera(blend=1) {
     if (!frame) return;
     const width = host.clientWidth,
       height = host.clientHeight;
     const canFollow = !frame.focus && frame.actions.some((a) => a.object);
-    view.hidden = !canFollow;
-    view.textContent = wide ? 'Walk close' : 'Wide view';
+    const work = !!frame.focus && (frame.workCamera === true || frame.tools?.some(a => a.id === 'works-back') === true);
+    zoom.focus(work?frame.job??'project':'');
+    zoom.enable(canFollow||work);
+    view.hidden = !canFollow&&!work;
+    view.textContent = work ? (topDown?'Angle view':'From above') : wide ? 'Walk close' : 'Wide view';
     follow = canFollow && !wide;
     stick.hidden = !follow;
-    centreX = keeper.root.position.x;
-    centreZ = keeper.root.position.z;
+    centreX += (keeper.root.position.x-centreX)*blend;
+    centreZ += (keeper.root.position.z-centreZ)*blend;
     const [x, z, w, d] = frame.focus ?? [0, 0, 21, 14];
-    const scale = frame.focus ? 1 : follow ? 1.65 : 1.46;
+    const scale = keeperScale(!!frame.focus, follow, moon, width, height);
     keeper.root.scale.setScalar(scale * keeperSize);
     shade.scale.setScalar(scale);
     const head = host.parentElement!.querySelector('header')!.getBoundingClientRect().height;
-    const foot = host.parentElement!.querySelector('footer')!.getBoundingClientRect().height;
-    const top = head + (canFollow ? 53 : 0);
+    const actualFoot = host.parentElement!.querySelector('footer')!.getBoundingClientRect().height;
+    const foot = frame.stableRows && work && width < 480
+      ? Math.max(actualFoot, Math.min(300, height * .39))
+      : actualFoot;
+    const top = head + (canFollow ? 60 : work ? 48 : 0);
     view.style.top = head + 'px';
     const available = Math.max(120, height - top - foot);
-    if (follow) {
+    if (canFollow) {
       camera = close;
       stick.style.bottom = foot + 8 + 'px';
-      const distance = width < height * 0.86 ? 7.65 : 6.1;
-      close.position.set(centreX, 4.55, centreZ + distance);
-      close.lookAt(centreX, 0, centreZ - 3.15);
+      const portrait=width<height*.86;
+      const factor=zoom.distance;
+      const distance=wide?Math.max(23,27*available/width):(portrait?15:12.6)*factor;
+      const pitch=wide?.79:Math.min(1.08,.32+factor*.32);
+      const aimX=wide?0:centreX,aimZ=wide?0:centreZ-1.9;
+      close.position.set(aimX, .6+distance*Math.sin(pitch),aimZ+distance*Math.cos(pitch));
+      close.lookAt(aimX,.6,aimZ);
       const fit = Math.min(1.75, height / available);
-      close.fov = (2 * Math.atan(0.33 * fit) * 180) / Math.PI;
+      close.fov = (2 * Math.atan(0.405 * fit) * 180) / Math.PI;
       close.setViewOffset(width, height, 0, (foot - head) / 2, width, height);
+      close.updateProjectionMatrix();
+    } else if(work){
+      // Fit the nearest edge of the work surface, including room for handles,
+      // while keeping the local horizon consistent with the walking camera.
+      camera=close;
+      const pitch = topDown ? 1.49 : (frame.workPitch ?? .83);
+      const focal=Math.max(width,height)*.89;
+      const unit=Math.max(w/Math.max(140,width-22),(d*Math.sin(pitch)+2)/available);
+      const distance=(unit*focal+d*.5*Math.cos(pitch)+.37)*zoom.distance;
+      close.fov=2*Math.atan(height/(2*focal))*180/Math.PI;
+      close.position.set(x,.36+distance*Math.sin(pitch),z+distance*Math.cos(pitch));
+      close.lookAt(x,.36,z);
+      close.setViewOffset(width,height,0,(foot-top)/2,width,height);
       close.updateProjectionMatrix();
     } else {
       camera = overhead;
@@ -352,6 +517,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
     camera.updateMatrixWorld();
     frame.scene.updateMatrixWorld();
     clearSightline();
+    cursor.align();
     // The walking view has one invitation. All landmarks stay interactive.
     let invitation =
       [...markers.keys()].find((a) => a.id === frame?.invitation) ?? markers.keys().next().value;
@@ -410,8 +576,13 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
         box = new DOMRect();
       const w = b.offsetWidth,
         h = b.offsetHeight;
-      const preferAbove = !a.pinBelow && (frame.focus || py < (height + top - foot) * 0.5);
-      const aim = preferAbove ? py - h - 22 : py + 22;
+      const middle = (height + top - foot) * 0.5;
+      const preferAbove = !a.pinBelow && (work ? py < middle : frame.focus || py < middle);
+      // Reserve the central apparatus for the player. Especially on portrait
+      // screens the labels have ample space above and below the job.
+      const margin = work ? Math.min(width*.36,available*.29) : 0;
+      const aim = preferAbove ? Math.min(py-22,work?middle-margin:py)-h :
+        Math.max(py+22,work?middle+margin:py);
       for (let r = -4; r <= 4; r++)
         for (let c = -3; c <= 3; c++) {
           const x = clamp(px - w / 2 + c * (w + 6) * 0.5, 6, width - w - 6);
@@ -430,8 +601,23 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
             box = new DOMRect(x, y, w, h);
           }
         }
-      const dx = px - box.x - w / 2,
-        dy = py - box.y - h / 2;
+      if (work && best>=10000) {
+        // The model and Actions list remain interactive. Never stack two
+        // button targets on top of one another on a narrow display.
+        b.hidden=true;
+        leads.get(a)!.hidden=true;
+        continue;
+      }
+      // A raised label's leader can end on the object itself. Placement above is unaffected.
+      let endX = px,
+        endY = py;
+      if (a.pinLeaderHeight !== undefined && a.object) {
+        const end = leaderEnd({ ...a, object: a.object }).project(camera);
+        endX = ((end.x + 1) * width) / 2;
+        endY = ((1 - end.y) * height) / 2;
+      }
+      const dx = endX - box.x - w / 2,
+        dy = endY - box.y - h / 2;
       const lead = leads.get(a)!;
       Object.assign(lead.style, {
         left: box.x + w / 2 + 'px',
@@ -449,6 +635,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
   observer.observe(host.parentElement!.querySelector('footer')!);
   let walkingPosition: T.Vector3 | undefined;
   function show(next: PlaceFrame) {
+    hideReading();
     // Close work can place the keeper beside a model in local coordinates.
     if (next.focus && next.keeperAt) walkingPosition ??= keeper.root.position.clone();
     else if (walkingPosition) {
@@ -458,10 +645,13 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
     restoreSightline(true);
     if (frame && frame.scene !== next.scene) disposeScene(frame.scene);
     if (!frame || frame.focus || frame.job !== next.job) explored = false;
+    const resetCursor=frame?.job!==next.job;
+    if(resetCursor)topDown=false;
     frame = next;
     helmet.visible = pack.visible = !!next.spaceSuit;
     scene.add(frame.scene);
     started = performance.now();
+    riding=!!next.ride && !still && !topDown;
     pending = undefined;
     goal = undefined;
     keys.clear();
@@ -483,6 +673,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
     for (const a of frame.actions) {
       if (!a.object) continue;
       byObject.set(a.object, a);
+      if (a.hit) byObject.set(a.hit, a);
       if (!a.pin) continue;
       const b = document.createElement('button');
       b.type = 'button';
@@ -498,6 +689,7 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       markers.set(a, b);
       pins.append(b);
     }
+    cursor.show(next.focus && next.tools?.some(a=>a.id==='works-back')?next.actions:[],resetCursor);
     resize();
     if (next.walkTo && follow) walk(new T.Vector3(next.walkTo[0], 0, next.walkTo[1]));
   }
@@ -518,7 +710,53 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       if (a && visible) return a;
     }
   }
+  // Keep the work surface clear. Hover or hold an individual model to read
+  // its inscription or action at UI size. A hold never commits an edit.
+  const reading = document.createElement('div');
+  reading.className = 'place-reading';
+  reading.setAttribute('aria-hidden', 'true');
+  reading.hidden = true;
+  host.append(reading);
+  let pressTimer = 0;
+  let held = false;
+  let startPoint: [number, number] | undefined;
+  function hideReading() {
+    window.clearTimeout(pressTimer);
+    startPoint = undefined;
+    reading.hidden = true;
+  }
+  function inspect(e: PointerEvent) {
+    if (!frame?.focus) return;
+    const action = pick(e);
+    const sign = !action && ray.intersectObject(frame.scene, true).find(hit => {
+      if (!hit.object.userData.reading) return false;
+      for(let o: T.Object3D | null = hit.object; o; o=o.parent) if(!o.visible) return false;
+      return true;
+    });
+    const label = action?.label || (sign && sign.object.userData.reading);
+    reading.hidden = !label;
+    if (!label) return;
+    reading.textContent = label;
+    const bounds = canvas.getBoundingClientRect();
+    const x = e.clientX-bounds.left, y=e.clientY-bounds.top;
+    reading.style.left = Math.max(6,Math.min(x-reading.offsetWidth/2,bounds.width-reading.offsetWidth-6))+'px';
+    const above = y-reading.offsetHeight-56;
+    reading.style.top = (above>95 ? above : y+36)+'px';
+  }
+  canvas.onpointerdown = e => {
+    hideReading();
+    held = false;
+    if (!frame?.focus || !e.isPrimary || e.pointerType === 'mouse') return;
+    startPoint = [e.clientX, e.clientY];
+    pressTimer = window.setTimeout(() => {
+      inspect(e);
+      held = !reading.hidden;
+    }, 420);
+  };
+  canvas.onpointercancel = canvas.onpointerleave = hideReading;
+  canvas.onpointerup = hideReading;
   canvas.onclick = (e) => {
+    if (held) { held=false; return; }
     const a = pick(e);
     if (a) choose(a);
     else if (!frame?.focus) {
@@ -530,10 +768,19 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
     }
   };
   canvas.onpointermove = (e) => {
-    if (e.pointerType === 'mouse') canvas.style.cursor = pick(e) ? 'pointer' : 'default';
+    if (startPoint && Math.hypot(e.clientX-startPoint[0],e.clientY-startPoint[1]) > 10) hideReading();
+    if (e.pointerType !== 'mouse') return;
+    canvas.style.cursor = pick(e) ? 'pointer' : 'default';
+    hideReading();
+    if (frame?.focus) pressTimer = window.setTimeout(() => inspect(e), 240);
   };
   function key(e: KeyboardEvent) {
-    if (frame?.focus || document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if(frame?.focus){
+      if(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable=true],[role=slider]"))return;
+      if(cursor.move(e.key))e.preventDefault();
+      return;
+    }
     const k = e.key.toLowerCase();
     if (k === 'e' && !e.repeat) {
       const visible = [...markers].find(([, button]) => !button.hidden);
@@ -584,8 +831,12 @@ export function openStage(host: HTMLElement, look: unknown, still: boolean, run:
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
+      hideReading();
+      reading.remove();
       pins.remove();
       stick.remove();
+      cursor.destroy();
+      zoom.destroy();
       view.remove();
     },
   };

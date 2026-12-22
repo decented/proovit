@@ -1,6 +1,10 @@
 import type { StringCatalogue } from '../index';
 
 export const worlds: StringCatalogue = {
+  'station.factory': { text: 'Build robots' },
+  'station.depot': { text: 'Depot jobs' },
+  'station.village': { text: 'Festival jobs' },
+  'station.farm': { text: 'Farm projects' },
   'worlds.soon': { text: 'Coming soon' },
   'worlds.choose': { text: 'Choose a place', iconId: 'compass' },
   'worlds.book': { text: 'My scrapbook', iconId: 'book' },

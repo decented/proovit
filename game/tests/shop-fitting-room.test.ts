@@ -107,7 +107,7 @@ describe('the shop fitting room', () => {
     // The list re-renders on every try-on (the wardrobe's own pattern), so
     // re-query the row after each tap.
     const strawRow = () =>
-      [...shop.el.querySelectorAll<HTMLElement>('button.la-fitrow')].find((r) =>
+      [...shop.el.querySelectorAll<HTMLElement>('.la-fitrow')].find((r) =>
         r.textContent?.includes('Straw'),
       )!;
     strawRow().click();
@@ -147,7 +147,7 @@ describe('the shop fitting room', () => {
 
 describe('purchase evidence', () => {
   function start(shop: ShopApi) {
-    const buy = shop.el.querySelector<HTMLButtonElement>('.la-fitrow__actions button')!;
+    const buy = shop.el.querySelector<HTMLButtonElement>('.la-shop-buy')!;
     buy.click();
     return shop.el.querySelector<HTMLElement>('.la-shop-pay')!;
   }
@@ -163,6 +163,22 @@ describe('purchase evidence', () => {
   function handOver(pay: HTMLElement) {
     pay.querySelector<HTMLButtonElement>('button.la-btn--primary')!.click();
   }
+
+  it.each([false, true])('waits for settlement before offering wear, success %s', async confirmed => {
+    let finish!: (saved: boolean) => void;
+    const receipt = new Promise<boolean>(resolve => { finish = resolve; });
+    const shop = mountShop({ onPurchase: () => receipt, onEquip: () => true });
+    const pay = start(shop);
+    enter(pay, '3.00');
+    handOver(pay);
+    expect(shop.el.querySelector('.la-shop-buy')).toBeNull();
+    expect(shop.el.querySelector('button[aria-label^="Wear this"]')).toBeNull();
+    finish(confirmed);
+    await receipt;
+    expect(!!shop.el.querySelector('button[aria-label^="Wear this"]')).toBe(confirmed);
+    expect(shop.el.querySelectorAll('.la-shop-buy')).toHaveLength(confirmed ? 1 : 2);
+    shop.destroy();
+  });
 
   it.each([[3, false, false], [4, false, true], [2, true, true]] as const)(
     'sweeping robot at %i stars, owned %s, available %s', (reputationStars, owned, open) => {
@@ -322,10 +338,9 @@ describe('the wardrobe in the fitting room', () => {
     document.body.appendChild(api.el);
     expect(api.el.querySelector('.la-fit')).not.toBeNull();
     expect(api.el.querySelector('.la-fitrow__thumb')).not.toBeNull();
-    // The row itself is a button (tap = try on); the equip action is the
-    // inner .la-btn — find that, not the row.
+    // Trying and keeping clothes are separate actions.
     const equip = [...api.el.querySelectorAll<HTMLButtonElement>('button.la-btn')].find((b) =>
-      b.textContent?.includes('Wear it'),
+      b.textContent?.includes('Wear this'),
     )!;
     equip.click();
     expect(onEquip).toHaveBeenCalledWith('hat', 'costume-straw-hat');

@@ -43,6 +43,14 @@ try {
       assert.match(response.headers()['content-type'], /^image\//);
     }
   }
+  await page.goto('/activities/');
+  const sheets = await page.locator('a[download]').evaluateAll(links => links.map(link => link.href));
+  assert.equal(new Set(sheets).size, 18);
+  for (const url of sheets) {
+    const sheet = await page.request.get(url);
+    assert.equal(sheet.status(), 200, url);
+    assert.equal((await sheet.body()).subarray(0, 5).toString(), '%PDF-', url);
+  }
   await page.goto('/play/');
   await page.locator('[data-land-target="farm"]').waitFor();
   assert.equal(await page.locator('[data-land-target]:visible').count(), 8);

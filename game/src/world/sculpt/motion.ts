@@ -62,11 +62,13 @@ export abstract class AnimalMotion {
   /** Distance-like clock for the walk cycle. */
   protected stride = 0
   protected mode: AnimalMode = 'idle'
+  protected readonly root: THREE.Group
   protected readonly bone: Record<string, THREE.Bone>
   private readonly lids: { bone: THREE.Bone; axis: THREE.Vector3; shut: number }[]
 
   /** @param phase Seconds of head start, so a pen of animals never moves in step. */
   constructor(rig: SculptRig, data: SculptData, protected readonly phase = 0) {
+    this.root = rig.root
     this.bone = rig.bone
     const lids = (data.extra.lids ?? []) as [string, [number, number, number], number?][]
     this.lids = lids.map(([name, axis, shut = 1.5]) => ({ bone: rig.bone[name]!, axis: new THREE.Vector3(...axis), shut }))
@@ -468,6 +470,208 @@ abstract class BirdMotion extends AnimalMotion {
 
 /** The hen: a head that holds still while her body catches up, and an eye for crumbs. */
 export class ChickenMotion extends BirdMotion {
+  private readonly lastRoot = this.root.position.clone()
+  private readonly lastFacing = this.root.quaternion.clone()
+  private readonly feet = (['L', 'R'] as const).map(side => {
+    const leg = this.bone['leg' + side]!, shin = this.bone['shin' + side]!, foot = this.bone['foot' + side]!
+    const rest = this.bone.body!.position.clone().add(leg.position).add(shin.position).add(foot.position)
+    return { leg, shin, foot, rest, at: rest.clone(), facing: new THREE.Quaternion() }
+  })
+  private readonly span = this.feet[0]!.shin.position.length() + this.feet[0]!.foot.position.length()
+  private readonly stepLength = this.span * .59
+  private active = false
+  private settling = 0
+  private swing = 0
+  private progress = 0
+  private readonly from = new THREE.Vector3()
+  private readonly turnFrom = new THREE.Quaternion()
+  private readonly landing = new THREE.Vector3()
+  private readonly landFacing = new THREE.Quaternion()
+  private landingCommitted = false
+  private crouch = 0
+  private cycle = 0
+  private readonly scratch = [0, 0]
+
+  override update(dt: number, mode: AnimalMode, still = false, speed = 1): void {
+    // The actor moves the root before posing. Use that actual displacement:
+    // strolling, running to food, squeezing past a neighbour, and turning
+    // all move less than or differently from the animation's nominal speed.
+    const travel = this.root.position.clone().sub(this.lastRoot)
+    travel.y = 0
+    const distance = travel.length()
+    const turn = this.root.quaternion.angleTo(this.lastFacing)
+    const moving = mode === 'walk' && (distance > .00005 || turn > .001)
+    const live = !!this.root.parent || distance > .00005 || this.active
+    if (still || mode === 'happy' || !live || distance > this.span * 2 || dt > .25) {
+      this.active = false
+      this.settling = 0
+      this.crouch = 0
+      super.update(dt, mode, still, speed)
+    } else {
+      if (moving) {
+        if (!this.active) this.beginWalk()
+        else if (this.settling) this.beginSwing()
+        this.settling = 0
+        const advance = (distance + turn * this.span * .2) / this.stepLength
+        this.progress = min(1, this.progress + advance)
+        this.cycle = (this.swing + this.progress) * PI
+        const ahead = distance > .00005 ? travel.multiplyScalar(1 / distance) : new THREE.Vector3()
+        this.moveFoot(ahead, (1.5 - this.progress) * this.stepLength)
+      } else if (this.active) {
+        if (!this.settling) {
+          this.settling = 2
+          this.beginSwing()
+        }
+        this.progress = min(1, this.progress + dt / .16)
+        this.moveFoot(new THREE.Vector3(), 0)
+      }
+
+      super.update(dt, mode === 'walk' && !moving ? 'idle' : mode, still, speed)
+      if (this.active) {
+        const wanted = this.settling === 1 ? 1 - ease(this.progress) : 1
+        this.crouch += (wanted - this.crouch) * min(1, dt * 20)
+        // A small knee bend leaves enough reach on either side of the body
+        // for the flat, planted ankle; the body still sways over the legs.
+        this.bone.body!.position.y -= this.span * .17 * this.crouch
+        this.poseFeet()
+        if (this.progress >= 1) {
+          if (this.settling) this.settling--
+          this.active = moving || this.settling > 0
+          if (!this.active) this.crouch = 0
+          this.swing = 1 - this.swing
+          this.beginSwing()
+        }
+      } else if (mode !== 'petted') {
+        // Eating and pecking lean the body towards the food. The feet stay
+        // where the bird stopped, while her knees accommodate that lean.
+        for (const f of this.feet) {
+          f.at.copy(f.rest).multiply(this.root.scale).applyQuaternion(this.root.quaternion).add(this.root.position)
+          f.facing.copy(this.root.quaternion)
+        }
+        this.poseFeet()
+      }
+    }
+    this.lastRoot.copy(this.root.position)
+    this.lastFacing.copy(this.root.quaternion)
+  }
+
+  private beginWalk(): void {
+    // The preceding frame's feet are the first footprints. The root is
+    // already farther along the path, so reconstruct its preceding matrix.
+    const before = new THREE.Matrix4().compose(this.lastRoot, this.lastFacing, this.root.scale)
+    const body = this.bone.body!
+    body.updateMatrix()
+    before.multiply(body.matrix)
+    for (const f of this.feet) {
+      f.leg.updateMatrix(); f.shin.updateMatrix(); f.foot.updateMatrix()
+      const at = before.clone().multiply(f.leg.matrix).multiply(f.shin.matrix).multiply(f.foot.matrix)
+      f.at.setFromMatrixPosition(at)
+      f.facing.copy(this.lastFacing)
+    }
+    const left = this.feet[0]!, right = this.feet[1]!
+    if (abs(left.at.y - right.at.y) > .008) this.swing = left.at.y > right.at.y ? 0 : 1
+    this.active = true
+    this.settling = 0
+    this.cycle = this.swing * PI
+    this.beginSwing()
+  }
+
+  private beginSwing(): void {
+    const foot = this.feet[this.swing]!
+    this.from.copy(foot.at)
+    this.turnFrom.copy(foot.facing)
+    this.progress = 0
+    this.landingCommitted = false
+  }
+
+  private moveFoot(ahead: THREE.Vector3, reach: number): void {
+    const foot = this.feet[this.swing]!, other = this.feet[1 - this.swing]!
+    const ground = (f: typeof foot) => this.root.position.y + f.rest.y * this.root.scale.y
+    if (!this.landingCommitted) {
+      // Aim ahead while the foot is airborne, then commit to the footprint
+      // before landing. A changing heading must not drag the arriving toes.
+      this.landing.copy(foot.rest).multiply(this.root.scale).applyQuaternion(this.root.quaternion)
+        .add(this.root.position).addScaledVector(ahead, reach)
+      this.landFacing.copy(this.root.quaternion)
+      this.landingCommitted = this.progress >= .72
+    }
+    this.landing.y = ground(foot)
+    const across = ease(max(0, min(1, (this.progress - .12) / .72)))
+    foot.at.copy(this.from).lerp(this.landing, across)
+    const lift = max(0, this.span * .20 - max(0, this.from.y - this.landing.y))
+    foot.at.y = this.from.y + (this.landing.y - this.from.y) * ease(this.progress) + sin(this.progress * PI) * lift
+    foot.facing.copy(this.turnFrom).slerp(this.landFacing, across)
+    // Keep the weight-bearing foot in the same horizontal footprint until
+    // it is its turn to lift. The root height follows the ramp into a pen.
+    other.at.y = ground(other)
+  }
+
+  private poseFeet(): void {
+    const body = this.bone.body!
+    this.root.updateMatrix()
+    body.updateMatrix()
+    const toBody = this.root.matrix.clone().multiply(body.matrix).invert()
+    const bodyFacing = this.root.quaternion.clone().multiply(body.quaternion)
+    // Lower the hips just enough to reach all the footprints, including
+    // while leaning into a meal. Preserve the original pelvis height where
+    // it is already reachable.
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(body.quaternion.clone().invert()).divide(body.scale)
+    let lowerBy = 0
+    for (const foot of this.feet) {
+      const hipToFoot = foot.at.clone().applyMatrix4(toBody).sub(foot.leg.position)
+      const limit = foot.shin.position.length() + foot.foot.position.length() - .001
+      const excess = hipToFoot.lengthSq() - limit * limit
+      const a = up.lengthSq(), b = hipToFoot.dot(up), discriminant = b * b - a * excess
+      if (excess > 0 && b < 0 && discriminant >= 0) lowerBy = max(lowerBy, (-b - Math.sqrt(discriminant)) / a)
+    }
+    if (lowerBy > 0) {
+      body.position.y -= min(this.span * .3, lowerBy)
+      body.updateMatrix()
+      toBody.copy(this.root.matrix).multiply(body.matrix).invert()
+    }
+    for (const [index, foot] of this.feet.entries()) {
+      const curl = this.active && index === this.swing ? sin(this.progress * PI) * .35 : 0
+      const scratch = this.active ? 0 : this.scratch[index]!
+      // A scratching hen deliberately draws one foot back through the dirt.
+      // That foot blends into the original scratch while the other bears
+      // her weight in its fixed footprint.
+      const leg = foot.leg.quaternion.clone(), shin = foot.shin.quaternion.clone(), toes = foot.foot.quaternion.clone()
+      this.plantFoot(foot, toBody, bodyFacing, curl)
+      if (scratch > 0) {
+        foot.leg.quaternion.slerp(leg, scratch)
+        foot.shin.quaternion.slerp(shin, scratch)
+        foot.foot.quaternion.slerp(toes, scratch)
+      }
+    }
+  }
+
+  /** Two-link IK from the hip to the ankle, with the hock bent back. */
+  private plantFoot(f: typeof this.feet[number], toBody: THREE.Matrix4, bodyFacing: THREE.Quaternion, curl: number): void {
+    const goal = f.at.clone().applyMatrix4(toBody).sub(f.leg.position)
+    const upper = f.shin.position.length(), lower = f.foot.position.length()
+    const length = max(.001, goal.length())
+    const direction = goal.multiplyScalar(1 / length)
+    const distance = min(upper + lower - .0001, max(abs(upper - lower) + .0001, length))
+    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance)
+    const pole = new THREE.Vector3(0, 0, -1)
+    pole.addScaledVector(direction, -pole.dot(direction)).normalize()
+    const knee = direction.clone().multiplyScalar(along).addScaledVector(pole, Math.sqrt(max(0, upper * upper - along * along)))
+    const ankle = direction.clone().multiplyScalar(distance).sub(knee)
+    f.leg.quaternion.setFromUnitVectors(f.shin.position.clone().normalize(), knee.clone().normalize())
+    ankle.applyQuaternion(f.leg.quaternion.clone().invert()).normalize()
+    f.shin.quaternion.setFromUnitVectors(f.foot.position.clone().normalize(), ankle)
+    // Toes have their own orientation: level when bearing weight, curled
+    // a little when lifted. Do not inherit the hock's rotation.
+    f.foot.quaternion.copy(bodyFacing).multiply(f.leg.quaternion).multiply(f.shin.quaternion).invert()
+      .multiply(f.facing).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), curl))
+  }
+
+  protected override apply(p: BonePose): void {
+    super.apply(p)
+    this.scratch[0] = p.scratchL ?? 0
+    this.scratch[1] = p.scratchR ?? 0
+  }
+
   protected pose(mode: AnimalMode, still: boolean): BonePose {
     const t = still ? 0 : this.t + this.phase
     const { blink } = fidget(t, this.phase, still)
@@ -489,13 +693,14 @@ export class ChickenMotion extends BirdMotion {
         bodyZ: fluff * sin(t * 30) * .06, spread: fluff * (.40 + sin(t * 32) * .12), flap: fluff * .10, wattle: tap * .3 }
       const kick = scratch * (.5 + .5 * sin(next * TAU * 2.6 - 1.2))
       p['leg' + side] = kick * .75 - scratch * .25; p['shin' + side] = kick * .35; p['curl' + side] = kick * .6
+      p['scratch' + side] = scratch
       p.hip = scratch * (side === 'L' ? .014 : -.014)
       return p
     }
 
     if (mode === 'walk') {
       if (still) return base
-      const c = this.stride * TAU * 1.75, u = (c / PI + .35) % 1
+      const c = this.active ? this.cycle : this.stride * TAU * 1.75, u = (c / PI + .35) % 1
       // Thrust, then hold: the head stays where it is in the world while the body walks up to it.
       const head = u < .28 ? -1 + 2 * ease(u / .28) : 1 - 2 * (u - .28) / .72
       return this.step({ ...base, y: abs(cos(c)) * .010 - .004, bodyX: .05 + sin(c * 2) * .02, bodyZ: sin(c) * .05, bodyY: cos(c) * .05, hip: sin(c) * .010,

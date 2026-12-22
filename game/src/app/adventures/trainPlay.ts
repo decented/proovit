@@ -40,6 +40,7 @@ export function trainPlay(
   const clock = h('div', 'rail-journey-clock');
   clock.setAttribute('role', 'status');
   ui.header.insertBefore(clock, ui.menu);
+  const depotJobs=opts.projects&&ui.button(ui.foot,'station.depot',()=>opts.projects!());
   const route = ui.button(ui.foot, 'journey.book', () => plan());
   route.setAttribute('aria-haspopup', 'dialog');
   const plan = journeyBook(el, opts.audio, () => rail, change, () => route.focus({ preventScroll: true }));
@@ -97,6 +98,7 @@ export function trainPlay(
       rail.at === 'depot' || rail.to
         ? undefined
         : ui.button(ui.foot, 'rail.play.visit', visitStop, { place: name(rail.at) });
+    if(depotJobs)depotJobs.hidden=!!rail.to||rail.at!=='depot';
     route.hidden = !!rail.to;
     end.hidden = !rail.to;
     if (rail.to) {

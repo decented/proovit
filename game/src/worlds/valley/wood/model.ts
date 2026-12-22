@@ -2,13 +2,14 @@ export const directions = ['north', 'east', 'south', 'west'] as const;
 export type Direction = (typeof directions)[number];
 export type Cell = [column: number, row: number];
 export type Leg = { direction: Direction; steps: number };
-export type Trail = { start: Cell; legs: Leg[]; leg: number; steps: number; path: Cell[] };
-export type Nest = { birds: number; capacity: number; fixed: number; boxes: boolean[] };
-export type Pool = { target: number; larger: number; pours: number[] };
+export type Trail = { start: Cell; legs: Leg[]; leg: number; steps: number; path: Cell[]; guided?: true };
+export type Nest = { birds: number; capacity: number; fixed: number; boxes: boolean[]; guided?: true };
+export type Pool = { target: number; larger: number; pours: number[]; guided?: true };
 export type WoodJob = 'trail' | 'nest' | 'pool';
 export const habitatJobs: readonly WoodJob[] = ['trail', 'nest', 'pool'];
 export const plantingSpots = 3;
 export type WoodSave = {
+  works?: unknown;
   version: 1;
   visits: Record<WoodJob, number>;
   trail: Trail | null;
@@ -236,7 +237,9 @@ function parseTrail(value: unknown, complete: boolean): Trail | null {
   // Reconstruct from the step count so a saved path cannot jump off the trail.
   const length = legs.reduce((count, leg) => count + leg.steps, 0);
   if (!Array.isArray(raw.path) || !integer(raw.path.length, 1, length + 1)) return null;
-  let trail: Trail = { start, legs, leg: 0, steps: 0, path: [start] };
+  let trail: Trail = {
+    start, legs, leg: 0, steps: 0, path: [start], ...(raw.guided === true ? { guided: true } : {}),
+  };
   for (let i = 1; i < raw.path.length; i++) {
     const next = follow(trail, trail.legs[trail.leg]!.direction);
     const cell = parseCell(raw.path[i]);
@@ -254,7 +257,7 @@ function parseTrail(value: unknown, complete: boolean): Trail | null {
   return trail;
 }
 function parseNest(value: unknown, complete: boolean): Nest | null {
-  const { birds, capacity, fixed, boxes } = record(value);
+  const { birds, capacity, fixed, boxes, guided } = record(value);
   if (
     !integer(capacity, 1, 3) ||
     !integer(birds, 3 * capacity, nestStands * capacity) ||
@@ -264,11 +267,11 @@ function parseNest(value: unknown, complete: boolean): Nest | null {
     boxes.slice(0, fixed).some((box) => !box)
   )
     return null;
-  const nest: Nest = { birds, capacity, fixed, boxes: [...boxes] };
+  const nest: Nest = { birds, capacity, fixed, boxes: [...boxes], ...(guided === true ? { guided: true } : {}) };
   return !complete || spaces(nest) === birds ? nest : null;
 }
 function parsePool(value: unknown, complete: boolean): Pool | null {
-  const { target, larger, pours } = record(value);
+  const { target, larger, pours, guided } = record(value);
   if (
     !integer(target, 4, 14) ||
     !integer(larger, 2, 4) ||
@@ -277,7 +280,7 @@ function parsePool(value: unknown, complete: boolean): Pool | null {
     !pours.every((p) => p === 1 || p === larger)
   )
     return null;
-  const pool: Pool = { target, larger, pours: [...pours] };
+  const pool: Pool = { target, larger, pours: [...pours], ...(guided === true ? { guided: true } : {}) };
   if (water(pool) > target + larger || (complete && water(pool) !== target)) return null;
   return pool;
 }
@@ -304,6 +307,7 @@ export function restoreWood(value: unknown): WoodSave {
       : lilies.findIndex(Boolean);
   return {
     version: 1,
+    works: raw.works,
     visits: { trail: count('trail'), nest: count('nest'), pool: count('pool') },
     trail: habitats.trail,
     trailDraft: parseTrail(raw.trailDraft, false),

@@ -1,3 +1,6 @@
+import { invitations } from '../invitations';
+import { field } from './field';
+import { habitat as habitatProjects } from './habitat';
 import * as T from 'three';
 import type { Action, Outcome, PlaceGame } from '../contract';
 import {
@@ -30,6 +33,7 @@ import {
 } from './model';
 import {
   animatedFox,
+  potterFox,
   bankFlower,
   bird,
   box,
@@ -131,7 +135,7 @@ const planting: Record<
 };
 const periods = ['Morning', 'Afternoon', 'Evening'];
 const foxStops: Array<[number, number]> = [
-  [-0.75, 2.5], // Main trail
+  [-1.65, 1.42], // Main trail, clear of the keeper and the shelter on entry
   [-3.55, 1.55], // Edge of the tracking clearing
   [0.65, -1.1], // Outside the nesting grove
   [1.05, 5.35], // Bank of the rain pool
@@ -148,12 +152,17 @@ export const createWood: PlaceGame = (ctx) => {
   let watchedBirds = false;
   let hintVisible = false;
   let foxFrom: [number, number] | undefined;
+  let foxFromYaw = -0.32;
   let frogFrom: number | undefined;
 
   function commit(next: WoodSave, outcome?: Outcome) {
     save = next;
     ctx.change(next, outcome);
   }
+  const projects = invitations(ctx, {...field,...habitatProjects},save.works,
+    (works,result)=>commit({...save,works},result),
+    [['WI01','WI04','WI07'],['WI02','WI05','WI08'],['WI03','WI06','WI09'],['WI10','WI11','WI12']],
+    'Back to Wildwood');
   function overview() {
     mode = 'woods';
     feedback = '';
@@ -168,6 +177,16 @@ export const createWood: PlaceGame = (ctx) => {
     foxTrack = undefined;
     ctx.redraw();
   }
+  function guide(job: WoodJob, next = save): WoodSave {
+    const key = `${job}Draft` as const;
+    const draft = next[key];
+    return draft && !draft.guided ? { ...next, [key]: { ...draft, guided: true } } : next;
+  }
+  function openDraft(job: WoodJob, next: WoodSave) {
+    const guided = ctx.challenge(skills[job]).help ? guide(job, next) : next;
+    if (guided !== save) commit(guided);
+    else ctx.redraw();
+  }
   function start(job: WoodJob, newRound = false) {
     feedback = '';
     wrongStone = undefined;
@@ -181,14 +200,11 @@ export const createWood: PlaceGame = (ctx) => {
     mode = job;
     const visits = save.visits[job];
     if (job === 'trail') {
-      if (save.trailDraft) ctx.redraw();
-      else commit({ ...save, trailDraft: newTrail(ctx.challenge(skills.trail).level, visits) });
+      openDraft(job, save.trailDraft ? save : { ...save, trailDraft: newTrail(ctx.challenge(skills.trail).level, visits) });
     } else if (job === 'nest') {
-      if (save.nestDraft) ctx.redraw();
-      else commit({ ...save, nestDraft: newNest(ctx.challenge(skills.nest).level, visits) });
+      openDraft(job, save.nestDraft ? save : { ...save, nestDraft: newNest(ctx.challenge(skills.nest).level, visits) });
     } else {
-      if (save.poolDraft) ctx.redraw();
-      else commit({ ...save, poolDraft: newPool(ctx.challenge(skills.pool).level, visits) });
+      openDraft(job, save.poolDraft ? save : { ...save, poolDraft: newPool(ctx.challenge(skills.pool).level, visits) });
     }
   }
   function done(job: WoodJob, next: WoodSave, message: string) {
@@ -196,7 +212,7 @@ export const createWood: PlaceGame = (ctx) => {
     feedback = message + ' You earned a native plant for any restored habitat.' + seedReward;
     commit(
       { ...next, visits: { ...save.visits, [job]: Math.max(save.visits[job], save[job] ? 1 : 0) + 1 } },
-      { jobs: 1, gifts: 1, skill: skills[job], result: 'success' },
+      { jobs: 1, gifts: 1, skill: skills[job], result: save[`${job}Draft`]?.guided ? 'supported' : 'success' },
     );
   }
   function travel(direction: Direction) {
@@ -210,7 +226,7 @@ export const createWood: PlaceGame = (ctx) => {
     if (followed === trail) {
       wrongStone = next;
       feedback = `Those tracks head ${turnName[leg.direction]}. Try the stone on that side.`;
-      commit(save, { skill: skills.trail, result: 'miss' });
+      commit(guide('trail'), { skill: skills.trail, result: 'miss' });
       return;
     }
     if (followed.leg === followed.legs.length) {
@@ -255,7 +271,7 @@ export const createWood: PlaceGame = (ctx) => {
         beds < nest.birds
           ? `${difference} ${difference === 1 ? 'bird is' : 'birds are'} still on the ground. Hang another box to make more space.`
           : `${difference} ${difference === 1 ? 'space is' : 'spaces are'} empty. Take down a spare box for the next flock.`;
-      commit(save, { skill: skills.nest, result: 'miss' });
+      commit(guide('nest'), { skill: skills.nest, result: 'miss' });
       return;
     }
     watchedBirds = true;
@@ -292,7 +308,7 @@ export const createWood: PlaceGame = (ctx) => {
         amount < pool.target
           ? `The pool needs ${pool.target - amount} more. Choose a can and count the gauge.`
           : `It is ${amount - pool.target} above the golden marker. Empty the last can back into the barrel.`;
-      commit(save, { skill: skills.pool, result: 'miss' });
+      commit(guide('pool'), { skill: skills.pool, result: 'miss' });
       return;
     }
     done(
@@ -320,6 +336,10 @@ export const createWood: PlaceGame = (ctx) => {
   }
 
   return () => {
+    if(mode==='woods'){
+      const current=projects.render();
+      if(current)return current;
+    }
     const stop = foxFrom && foxStops[save.foxStop];
     const { scene, shelter } = woodland(ctx.reduced);
     const actions: Action[] = [];
@@ -375,9 +395,10 @@ export const createWood: PlaceGame = (ctx) => {
       );
 
       const [x, z] = foxStops[save.foxStop]!;
-      const { root: traveller, pose } = animatedFox(scene, x, z);
+      const travellerFox = animatedFox(scene, x, z, ctx.reduced);
+      const { root: traveller, pose } = travellerFox;
       traveller.name = 'Woodland fox';
-      traveller.scale.setScalar(1.35);
+      traveller.scale.setScalar(1.48);
       const from = foxFrom;
       foxFrom = undefined;
       const route = from
@@ -387,30 +408,46 @@ export const createWood: PlaceGame = (ctx) => {
             ),
           )
         : undefined;
-      const travelTime = route ? route.getLength() / 1.45 : 0;
-      const next = new T.Vector3();
-      const pause = (t: number, ease: number) => {
-        const a = (t + period * 2) * 0.65;
-        traveller.position.set(
-          x + Math.sin(a) * 0.42 * ease,
-          Math.abs(Math.sin(t * 5)) * 0.04,
-          z + Math.cos(a) * 0.32 * ease,
-        );
-        traveller.rotation.y = Math.atan2(Math.cos(a) * 0.42, -Math.sin(a) * 0.32);
+      const length = route?.getLength() ?? 0;
+      const travelTime = length ? length / 1.3 + 0.35 : 0;
+      const anticipation = travelTime ? 0.4 : 0;
+      const tangent = new T.Vector3();
+      const heading = (progress: number) => {
+        route!.getTangentAt(progress, tangent);
+        return Math.atan2(tangent.x, tangent.z);
       };
-      if (ctx.reduced) traveller.rotation.y = 0.65;
+      const arriveYaw = travelTime ? heading(1) : -0.32;
+      if (ctx.reduced) traveller.rotation.y = -0.32;
       else {
         const move = (t: number) => {
-          pose(t, true);
-          if (!route || t >= travelTime) {
-            pause(Math.max(0, t - travelTime), route ? Math.min(1, t - travelTime) : 1);
+          const age = Math.max(0, t - anticipation);
+          if (!route || !travelTime || age >= travelTime) {
+            potterFox(travellerFox, Math.max(0, age - travelTime), x, z, 0.19 + period * 0.025, arriveYaw);
             return;
           }
-          const progress = t / travelTime;
+          if (t < anticipation) {
+            route.getPointAt(0, traveller.position);
+            const delta = Math.atan2(Math.sin(heading(0) - foxFromYaw), Math.cos(heading(0) - foxFromYaw));
+            traveller.rotation.y = foxFromYaw + delta * T.MathUtils.smoothstep(t / anticipation, 0, 1);
+            pose(t, false);
+            return;
+          }
+          const ramp = Math.min(0.35, travelTime / 3);
+          const duration = travelTime - ramp;
+          const remaining = travelTime - age;
+          let travelled = age - ramp / 2;
+          let pace = 1;
+          if (age < ramp) {
+            travelled = age * age / (2 * ramp);
+            pace = age / ramp;
+          } else if (remaining < ramp) {
+            travelled = duration - remaining * remaining / (2 * ramp);
+            pace = remaining / ramp;
+          }
+          const progress = travelled / duration;
           route.getPointAt(progress, traveller.position);
-          route.getPointAt(Math.min(1, progress + 0.025), next);
-          traveller.rotation.y = Math.atan2(next.x - traveller.position.x, next.z - traveller.position.z);
-          traveller.position.y = Math.abs(Math.sin(t * 9)) * 0.075;
+          traveller.rotation.y = heading(progress);
+          pose(t, true, length / duration * pace, 0, length * progress);
         };
         move(0);
         motions.push(move);
@@ -418,6 +455,7 @@ export const createWood: PlaceGame = (ctx) => {
       target('wood-follow-fox', 'Watch the wandering fox', traveller, () => {
         const foxStop = (save.foxStop + 1) % foxStops.length;
         foxFrom = [traveller.position.x, traveller.position.z];
+        foxFromYaw = traveller.rotation.y;
         feedback = [
           'The fox trots back to the trailhead.',
           save.trail
@@ -517,7 +555,8 @@ export const createWood: PlaceGame = (ctx) => {
     if (save.trail && mode !== 'woods' && (!tracking || trackingPlay)) {
       const cell = foxTrack ?? trailPosition(save.trail);
       const [x, z] = stonePoint(cell);
-      const { root: animal, pose } = animatedFox(scene, x + 0.43, z - 0.34);
+      const trailFox = animatedFox(scene, x + 0.43, z - 0.34, ctx.reduced);
+      const { root: animal, pose } = trailFox;
       animal.rotation.y = -0.7;
       if (trackingPlay)
         target('wood-watch-fox', 'Watch the fox', animal, () => {
@@ -535,16 +574,11 @@ export const createWood: PlaceGame = (ctx) => {
           animal.position.x += 0.32;
         }
         motions.push((t) => {
-          pose(t, true);
-          animal.rotation.y = t * 0.8 + Math.PI / 2;
-          animal.position.x = originalX + 0.32 * Math.sin(t * 0.8);
-          animal.position.z = originalZ + 0.22 * Math.cos(t * 0.8);
-          animal.position.y = 0.055 * Math.abs(Math.sin(t * 6));
+          potterFox(trailFox, t, originalX, originalZ, 0.21, -0.7);
         });
       } else
         motions.push((t) => {
-          pose(t, false);
-          animal.rotation.z = 0.025 * Math.sin(t * 1.8);
+          pose(t, false, 0, Math.max(0, Math.sin(t * 0.85 - 1.4)) ** 5 * 0.7);
         });
     }
 
@@ -979,14 +1013,12 @@ export const createWood: PlaceGame = (ctx) => {
         // Every restored patch attracts a small visitor the child can watch.
         let visitor: T.Group;
         if (job === 'trail') {
-          const fox = animatedFox(scene, x + 0.38, z + 0.38);
+          const fox = animatedFox(scene, x + 0.38, z + 0.38, ctx.reduced);
           visitor = fox.root;
           visitor.scale.setScalar(0.68);
           visitor.rotation.y = -0.7;
           motions.push((t) => {
-            fox.pose(t, true);
-            visitor.position.set(x + Math.sin(t + i) * 0.38, 0, z + 0.38 + Math.cos(t + i) * 0.15);
-            visitor.rotation.y = -0.7 + Math.sin(t + i) * 0.9;
+            potterFox(fox, t + i * 0.58, x + 0.38, z + 0.38, 0.15, -0.7);
           });
         } else if (job === 'nest') {
           visitor = bird(scene, x + 0.25, 0.68, z + 0.18, '#b96946');
@@ -1048,7 +1080,7 @@ export const createWood: PlaceGame = (ctx) => {
           else
             feedback =
               'Count up from the last blue mark to the golden line. Pick a can that fills that gap or part of it.';
-          commit(save, { skill: skills[currentJob], result: 'hint' });
+          commit(guide(currentJob), { skill: skills[currentJob], result: 'hint' });
         });
       if (currentJob && mode === currentJob && save[currentJob]) {
         const label =
@@ -1062,6 +1094,35 @@ export const createWood: PlaceGame = (ctx) => {
       tool('wood-back', 'Back to woods', overview);
     }
 
+    if(mode==='woods'){
+      // Keep one physical station at each habitat. A new flower marks each completed field study.
+      projects.add(actions,tools,(_,i)=>{
+        const stand=group(scene,[-3.85,2.4,4.32][i]!,0,[3.75,-.65,1.73][i]!);
+        cylinder(stand,'#79583a',0,.28,0,.36,.45,.56,9);
+        cylinder(stand,'#e0bd82',0,.58,0,.43,.43,.08,9);
+        if(i===0){
+          const book=group(stand,0,.66,0);
+          book.rotation.y=.38;
+          box(book,'#447568',0,0,0,.57,.08,.43);
+          for(const side of [-1,1]){
+            box(book,'#fff1cd',side*.134,.055,0,.25,.05,.37).rotation.z=side*.1;
+            for(let j=-1;j<=1;j++)box(book,'#816047',side*.134,.082,j*.08,.135,.013,.024);
+          }
+        }else if(i===1){
+          const guest=bird(stand,0,.63,0);
+          motions.push(t=>{guest.rotation.y=.78*Math.sin(.85*t);guest.rotation.x=.47*Math.max(0,Math.sin(t*2.1))**14;});
+        }else{
+          cylinder(stand,'#407b93',0,.8,0,.26,.19,.36);
+          cylinder(stand,'#96dadc',0,.98,0,.235,.235,.02);
+          for(let j=0;j<3;j++)box(stand,'#f9edc5',0,.76+j*.07,.23,.16,.022,.04);
+        }
+        for(let j=0;j<4;j++){
+          const key='WI'+String(j<3?1+i*3+j:10+i).padStart(2,'0');
+          if(projects.state.finished[key])bankFlower(stand,-.58+.38*j,.48+.12*(j%2),['#ffd874','#ffb2a3','#c3a6e6'][i]!);
+        }
+        return stand;
+      });
+    }
     return {
       scene,
       actions,

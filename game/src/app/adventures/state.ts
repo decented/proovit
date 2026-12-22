@@ -38,6 +38,8 @@ export interface Region extends AdventureProgress {
 }
 
 export interface JourneyLog {
+  activityCards?: readonly import('./activityCards').ActivityCardId[];
+  attempts?: import('@core/session/practicalEvidence').PracticalAttempt[];
   practical?: import('@core/session/practicalSkills').SkillRecord;
   valley?: import('../../worlds/valley/contract').ValleySave;
   workshop?: Workshop;

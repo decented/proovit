@@ -70,7 +70,7 @@ export const shell: StringCatalogue = {
 
   // ——— Wardrobe ———
   'shell.wardrobe.title': { text: 'Wardrobe', iconId: 'wardrobe' },
-  'shell.wardrobe.equip': { text: 'Wear it', iconId: 'check' },
+  'shell.wardrobe.equip': { text: 'Wear this', iconId: 'check' },
   'shell.wardrobe.takeOff': { text: 'Take it off', iconId: 'undo' },
   'shell.wardrobe.wearing': { text: 'Wearing', iconId: 'tick-circle' },
   'shell.wardrobe.trying': { text: 'Trying it on', iconId: 'sparkle' },
@@ -203,6 +203,15 @@ export const shell: StringCatalogue = {
   'shop.unlockStars': { text: 'Unlocks at {stars} farm stars', iconId: 'star' },
   'shop.buyAnother': { text: 'Buy another', iconId: 'coin' },
   'shop.buy': { text: 'Buy it', iconId: 'coin' },
+  'shop.undoTry': { text: 'Undo try-on', iconId: 'undo' },
+  'shop.previewLabel': { text: 'Trying on', iconId: 'wardrobe' },
+  'shop.saving': { text: 'Saving your purchase…' },
+  'shop.notSaved': { text: 'Could not finish saving. Check your wallet before trying again.' },
+  'shop.resetPreview': { text: 'Clear try-ons', iconId: 'undo' },
+  'shop.tryHint': { text: 'Try things for free. Choose “Wear this” to keep an item on.', iconId: 'wardrobe' },
+  'shop.sections': { text: 'Find a section', iconId: 'shop' },
+  'shop.decorations': { text: 'Farm decorations', iconId: 'shop' },
+  'shop.activities': { text: 'Activities', iconId: 'star' },
   'shop.tryOn': { text: 'That’s you in the mirror.', iconId: 'wardrobe' },
   'shop.tryOnAction': { text: 'Try it on', iconId: 'wardrobe' },
   'shop.notEnough': { text: 'That costs {price}. The wallet holds {balance}.', iconId: 'coin' },
@@ -287,6 +296,7 @@ export const shell: StringCatalogue = {
   'homes.saveForPond': { text: 'Save {left} more in your farm wallet.' },
 
   // ——— Captions for meaningful sound cues (accessibility brief D9) ———
+  'caption.voice.shop': { text: 'No reading voice', iconId: 'sound' },
   'caption.voice.unavailable': { text: 'This computer has no voice to read with. The words are on the screen.', iconId: 'sound' },
   'caption.cue.correct': { text: '(a warm chime)', iconId: 'sound' },
   'caption.cue.gentleRetry': { text: '(a gentle hm)', iconId: 'sound' },

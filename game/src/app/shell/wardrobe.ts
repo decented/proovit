@@ -7,8 +7,8 @@
  * eyes, jumper, trousers, glasses): free, always, saved as you tap, and the
  * turntable shows each choice at once (N-79). Costumes sit over them.
  *
- * Tap a card = try it on (the preview dresses instantly, owned or not).
- * "Wear it" = keep it (owned things only). Costumes not yet owned show their
+ * "Try it on" previews a costume in its slot, owned or not.
+ * "Wear this" = keep it (owned things only). Costumes not yet owned show their
  * price and an "in the shop" marker — buying happens in the shop, with its
  * payment maths, never here.
  */
@@ -89,7 +89,7 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
 
   // What the keeper is WEARING (persisted) vs what they are TRYING (preview).
   const worn: WornOutfit = { ...deps.outfit };
-  let trying: { slot: CostumeSlot; itemId: string } | null = null;
+  let trying: Partial<Record<CostumeSlot, string>> = {};
 
   const layout = h('div', 'la-fit');
   const previewPane = h('div', 'la-fit__left');
@@ -97,7 +97,22 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   let thumbnail: typeof itemThumbnail | undefined;
   const pending = new Map<HTMLElement, ThumbableItem>();
   const tryingLine = h('p', 'la-quiet-line');
-  previewPane.appendChild(tryingLine);
+  tryingLine.setAttribute('role', 'status');
+  const resetPreview = button({
+    key: 'shop.resetPreview',
+    kind: 'quiet',
+    audio: deps.audio,
+    onPress: () => {
+      const firstItem = SLOT_ORDER.map(slot => trying[slot]).find(id => id !== undefined);
+      const restoreFocus = document.activeElement === resetPreview;
+      trying = {};
+      render();
+      if (restoreFocus && firstItem) focusRow(firstItem, 'try');
+    },
+  });
+  const summary = h('div', 'la-shop-mirror');
+  summary.append(tryingLine, resetPreview);
+  previewPane.append(summary);
 
   const racks = h('div', 'la-fit__right');
   layout.appendChild(previewPane);
@@ -141,36 +156,39 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   }
 
   function previewOutfit(): WornOutfit {
-    return trying ? { ...worn, [trying.slot]: trying.itemId } : worn;
+    return { ...worn, ...trying };
   }
 
   function refreshPreview(): void {
     preview?.setOutfit(previewOutfit());
-    tryingLine.textContent = '';
-    if (trying) {
-      const item = deps.costumes.find((c) => c.itemId === trying?.itemId);
-      if (item) {
-        tryingLine.appendChild(iconLabel({ key: 'shell.wardrobe.trying', audio: deps.audio }));
-      }
-    }
+    const names = SLOT_ORDER.flatMap(slot => {
+      const item = deps.costumes.find(c => c.itemId === trying[slot]);
+      return item ? [t(item.nameKey)] : [];
+    });
+    tryingLine.textContent = names.length ? `${t('shop.previewLabel')} ${names.join(', ')}` : '';
+    resetPreview.disabled = names.length === 0;
   }
 
-  /** A listing row: picture, name, then whatever actions the caller adds. */
+  function focusRow(itemId: string, action?: string): void {
+    const row = [...racks.querySelectorAll<HTMLElement>('.la-fitrow')]
+      .find(candidate => candidate.dataset.itemId === itemId);
+    if (!row) return;
+    const buttons = [...row.querySelectorAll<HTMLButtonElement>('button')];
+    const target = buttons.find(btn => btn.dataset.wardrobeAction === action) ?? buttons[0] ?? row;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  /** A listing row: picture, name, then separate action buttons. */
   function fitRow(opts: {
     thumbItem: { itemId: string; category: string; costumeSlot: CostumeSlot };
     iconId: string;
     nameKey: StringKey;
-    tryOn?: () => void;
     trying?: boolean;
   }): { row: HTMLElement; actions: HTMLElement } {
-    const row = opts.tryOn ? (h('button', 'la-fitrow') as HTMLButtonElement) : h('div', 'la-fitrow');
-    if (row instanceof HTMLButtonElement) {
-      row.type = 'button';
-      row.addEventListener('click', (e) => {
-        if (e.target instanceof HTMLElement && e.target.closest('.la-btn')) return;
-        opts.tryOn?.();
-      });
-    }
+    const row = h('div', 'la-fitrow la-fitrow--detail');
+    row.dataset.itemId = opts.thumbItem.itemId;
+    row.tabIndex = -1;
     if (opts.trying) row.classList.add('la-fitrow--trying');
     const thumb = h('div', 'la-fitrow__thumb');
     paintThumb(thumb, opts.thumbItem);
@@ -186,6 +204,11 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
   }
 
   function render(): void {
+    const scroll = racks.scrollTop;
+    const active = document.activeElement;
+    const focusedItem = active instanceof HTMLElement && racks.contains(active)
+      ? active.closest<HTMLElement>('.la-fitrow')?.dataset.itemId : undefined;
+    const focusedAction = active instanceof HTMLElement ? active.dataset.wardrobeAction : undefined;
     pending.clear();
     clear(racks);
     racks.appendChild(lookRack);
@@ -206,53 +229,65 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
           iconLabel({ key: 'shell.wardrobe.wearing', audio: deps.audio, className: 'la-card__done' }),
         );
       } else {
-        plain.actions.appendChild(
-          button({
-            key: 'shell.wardrobe.takeOff',
-            kind: 'secondary',
-            audio: deps.audio,
-            onPress: () => {
-              worn[slot] = null;
-              if (trying?.slot === slot) trying = null;
-              deps.onEquip(slot, null);
-              render();
-            },
-          }),
-        );
+        const takeOff = button({
+          key: 'shell.wardrobe.takeOff',
+          kind: 'secondary',
+          audio: deps.audio,
+          onPress: () => {
+            worn[slot] = null;
+            delete trying[slot];
+            deps.onEquip(slot, null);
+            render();
+          },
+        });
+        takeOff.dataset.wardrobeAction = 'takeOff';
+        takeOff.setAttribute('aria-label', `${t('shell.wardrobe.takeOff')} ${t(SLOT_KEYS[slot])}`);
+        plain.actions.appendChild(takeOff);
       }
       list.appendChild(plain.row);
 
       for (const costume of deps.costumes.filter((c) => c.costumeSlot === slot)) {
         const owned = deps.ownedIds.includes(costume.itemId);
-        // Tapping the row tries it on — owned or not, the preview dresses.
+        const isTrying = trying[slot] === costume.itemId;
         const { row, actions } = fitRow({
           thumbItem: { itemId: costume.itemId, category: 'costume', costumeSlot: slot },
           iconId: costume.iconId ?? 'wardrobe',
           nameKey: costume.nameKey,
-          tryOn: () => {
-            trying = trying?.itemId === costume.itemId ? null : { slot, itemId: costume.itemId };
+          trying: isTrying,
+        });
+        const tryKey = isTrying ? 'shop.undoTry' : 'shop.tryOnAction';
+        const tryOn = button({
+          key: tryKey,
+          kind: 'secondary',
+          audio: deps.audio,
+          onPress: () => {
+            if (isTrying || worn[slot] === costume.itemId) delete trying[slot];
+            else trying[slot] = costume.itemId;
             render();
           },
-          trying: trying?.itemId === costume.itemId,
         });
+        tryOn.dataset.wardrobeAction = 'try';
+        tryOn.setAttribute('aria-label', `${t(tryKey)} ${t(costume.nameKey)}`);
+        if (worn[slot] !== costume.itemId || trying[slot]) actions.appendChild(tryOn);
         if (owned && worn[slot] === costume.itemId) {
           actions.appendChild(
             iconLabel({ key: 'shell.wardrobe.wearing', audio: deps.audio, className: 'la-card__done' }),
           );
         } else if (owned) {
-          actions.appendChild(
-            button({
-              key: 'shell.wardrobe.equip',
-              kind: 'secondary',
-              audio: deps.audio,
-              onPress: () => {
-                worn[slot] = costume.itemId;
-                trying = null;
-                deps.onEquip(slot, costume.itemId);
-                render();
-              },
-            }),
-          );
+          const equip = button({
+            key: 'shell.wardrobe.equip',
+            kind: 'secondary',
+            audio: deps.audio,
+            onPress: () => {
+              worn[slot] = costume.itemId;
+              delete trying[slot];
+              deps.onEquip(slot, costume.itemId);
+              render();
+            },
+          });
+          equip.dataset.wardrobeAction = 'equip';
+          equip.setAttribute('aria-label', `${t('shell.wardrobe.equip')} ${t(costume.nameKey)}`);
+          actions.appendChild(equip);
         } else {
           const price = h('span', 'la-price-chip');
           price.appendChild(svgIcon('coin', 16));
@@ -268,6 +303,8 @@ export function createWardrobe(deps: WardrobeDeps): WardrobeApi {
       racks.appendChild(rack);
     }
     refreshPreview();
+    racks.scrollTop = scroll;
+    if (focusedItem) focusRow(focusedItem, focusedAction);
   }
 
   render();

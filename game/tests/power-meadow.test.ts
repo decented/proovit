@@ -46,7 +46,7 @@ it('keeps independent free planting, flower count, adaptive sharing and an unfin
   tap('bee-order');
   expect(tap()).toContain('8 flowers');
   expect(tap()).toContain('2 + 3 = 5');
-  expect(outcomes.filter((o) => o.skill === 'sharing').map((o) => o.result)).toEqual(['miss', 'success']);
+  expect(outcomes.filter((o) => o.skill === 'sharing').map((o) => o.result)).toEqual(['miss', 'supported']);
 });
 it('bounds damaged meadow data and accepts pre-meadow saves', () => {
   expect(meadow(undefined).beds).toEqual([[], []]);

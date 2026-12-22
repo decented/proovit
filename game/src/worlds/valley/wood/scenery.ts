@@ -445,49 +445,7 @@ export function trailLink(scene: T.Group, from: Cell, to: Cell) {
     groundDisc(middle, '#a08055', z < 0 ? -0.08 : 0.08, z, 0.085, 0.12, 0.014);
   }
 }
-export function fox(scene: T.Group, x: number, z: number) {
-  return animatedFox(scene, x, z).root;
-}
-export function animatedFox(scene: T.Group, x: number, z: number) {
-  const g = group(scene, x, 0, z);
-  const russet = '#d6773d',
-    cream = '#ffe0af',
-    dark = '#513b32';
-  sphere(g, russet, 0, 0.37, -0.06, 0.24, 0.3, 0.46);
-  sphere(g, cream, 0, 0.39, 0.21, 0.22, 0.28, 0.24);
-  const legs: Array<{ part: T.Mesh; z: number; stride: number }> = [];
-  for (const dx of [-0.16, 0.16])
-    for (const dz of [-0.27, 0.2])
-      legs.push({
-        part: sphere(g, dark, dx, 0.15, dz, 0.078, 0.19, 0.087),
-        z: dz,
-        stride: dx * dz > 0 ? 1 : -1,
-      });
-  sphere(g, russet, 0, 0.66, 0.31, 0.245, 0.24, 0.25);
-  for (const x of [-0.16, 0.16]) {
-    const ear = cylinder(g, russet, x, 0.9, 0.29, 0, 0.115, 0.25, 3);
-    ear.rotation.z = x > 0 ? -0.17 : 0.17;
-    sphere(g, dark, x, 0.88, 0.363, 0.044, 0.085, 0.024);
-    sphere(g, dark, x * 0.73, 0.704, 0.533, 0.033, 0.035, 0.035);
-  }
-  sphere(g, cream, 0, 0.59, 0.53, 0.155, 0.105, 0.22);
-  sphere(g, dark, 0, 0.615, 0.72, 0.056, 0.047, 0.046);
-  const tailBase = group(g, 0.06, 0.38, -0.25);
-  const tail = sphere(tailBase, russet, 0.13, 0, -0.32, 0.18, 0.19, 0.46);
-  tail.rotation.y = -0.42;
-  sphere(tailBase, cream, 0.28, -0.03, -0.66, 0.16, 0.15, 0.2).rotation.y = -0.42;
-  return {
-    root: g,
-    pose(t: number, walking: boolean) {
-      for (const { part, z, stride } of legs) {
-        const swing = walking ? Math.sin(t * 11) * stride : 0;
-        part.position.set(part.position.x, 0.15 + Math.abs(swing) * 0.035, z + swing * 0.065);
-        part.rotation.x = swing * 0.48;
-      }
-      tailBase.rotation.y = Math.sin(t * (walking ? 3.5 : 1.25)) * 0.22;
-    },
-  };
-}
+export { animatedFox, fox, potterFox } from './fox';
 export function bird(scene: T.Group, x: number, y: number, z: number, colour = '#588ba1') {
   const g = group(scene, x, y, z);
   sphere(g, colour, 0, 0.12, 0, 0.17, 0.19, 0.23);

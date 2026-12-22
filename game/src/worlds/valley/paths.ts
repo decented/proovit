@@ -33,6 +33,7 @@ const sites: Record<string, Rect[]> = {
     ...[2.35, 4.8, 7.3].map((x): Rect => [x - 0.47, -2.52, x + 0.47, -1.52]),
   ],
   'power-planet': [
+    [-8.36, -.19, -5.22, 1.43], // hand pump and trough
     [-9.73, 2.24, -4.42, 5.76],
     [-4.72, 5.67, -2.65, 7.76], // greenhouse and hive
     [-9.93, -5.82, -3.9, -2.71],
@@ -44,6 +45,10 @@ const sites: Record<string, Rect[]> = {
   ],
   'moon-base': [[1.92, -1.45, 4.88, 1.45]],
   lunar: [
+    [-2.93, -.57, -.67, .87], // greenhouse planting bench
+    [-4.41, 1.07, -2.91, 2.33], // terminal gantry and screen
+    [3.05, 2.85, 4.51, 4.31], // survey beacon
+    [1.26, .77, 3.82, 2.64], // Scout's inspection runs
     [-3.25, 2.8, 0.45, 5.96],
     [0.15, 2.74, 1.86, 4.84], // hab, log and cargo
     [-8.56, 2.34, -5.44, 5.46],

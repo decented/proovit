@@ -68,6 +68,7 @@ export function drivePlay(
   el.append(talk);
   talk.className = 'potter-action';
   talk.hidden = true;
+  const build = opts.projects && ui.button(ui.foot,'station.factory',()=>opts.projects!());
   let tray: (typeof parts)[number] | undefined;
   const sort = ui.button(ui.foot, 'play.sort', () => {
     if (tray) opts.choose(tray);
@@ -140,6 +141,7 @@ export function drivePlay(
     }
     tray = nearby && asPart(nearby);
     sort.hidden = !tray;
+    if(build)build.hidden=!!tray;
     return id;
   }
   function notice() {

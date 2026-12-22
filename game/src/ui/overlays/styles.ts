@@ -262,7 +262,38 @@ h2.la-iconlabel, h3.la-iconlabel { font-weight: 800; }
   border: 2px solid color-mix(in srgb, ${p.straw} 70%, ${p.uiPanelEdge});
   font: inherit; color: ${p.uiInk}; text-align: left;
 }
-button.la-fitrow { cursor: pointer; }
+.la-shop-clothing { cursor: pointer; }
+.la-shop-column {
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+}
+.la-shop-column .la-fit__right { min-height: 0; padding-block: 6px; scroll-padding-block: 6px; }
+.la-shop-sections {
+  flex: none; width: 100%;
+  min-height: 44px; padding: 6px 12px; border-radius: 12px;
+  color: ${p.uiInk}; background: ${p.uiPanel}; border: 2px solid ${p.woodLight};
+  font: inherit; font-weight: 700;
+}
+.la-shop-heading { margin: 4px 0 0; padding: 4px; color: ${p.uiInk}; }
+.la-shop-mirror { display: grid; justify-items: center; gap: 6px; min-width: 0; }
+.la-shop-mirror [hidden] { display: none; }
+.la-fit__left { max-width: ${feel.preview.fitSizePx}px; overflow-y: auto; }
+.la-fit__left .la-quiet-line { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.la-fit__right { scroll-padding-block-start: 58px; }
+.la-fitrow .la-price-chip { align-self: flex-start; }
+.la-fitrow .la-btn, .la-fit__left .la-btn { padding: 6px 10px; gap: 4px; margin: 0; font-size: .93em; }
+.la-fitrow__actions .la-btn { justify-content: center; }
+.la-fitrow__actions .la-btn svg { width: 20px; height: 20px; }
+.la-fitrow--trying { background: color-mix(in srgb, ${p.straw} 32%, white); }
+.la-fit__right .la-shop-pay:empty { display:none; }
+.la-fit__right .la-fitrow { scroll-margin-top: 4px; }
+.la-fitrow__name { overflow-wrap: anywhere; }
+.la-fit__right { container-type: inline-size; }
+@container (max-width: 455px) {
+  .la-fitlist .la-fitrow { display:grid; grid-template-columns:auto minmax(0,1fr); gap: 6px 10px; padding: 9px; }
+  .la-fitlist .la-fitrow__actions { grid-column:1/-1; justify-content: flex-start; }
+  .la-fitlist .la-fitrow__actions:empty { display:none; }
+  .la-fitlist .la-fitrow__actions .la-btn { flex: 1 1 auto; }
+}
 .la-fitrow--detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; padding-block: 12px; }
 .la-fitrow--detail .la-fitrow__actions { grid-column: 1 / -1; }
 .la-fitrow--detail .la-price-chip { align-self: flex-start; }
@@ -280,12 +311,37 @@ button.la-fitrow { cursor: pointer; }
    strip and the list scrolls beneath — it never scrolls away anywhere. */
 @media (max-width: 640px) {
   .la-fit { flex-direction: column; }
-  .la-fit__left { flex-direction: row; justify-content: flex-start; flex-wrap: wrap; }
+  .la-fit__left { flex-direction: row; justify-content: center; flex-wrap: wrap; max-width:100%; max-height: 34vh; }
+  .la-fit__left .la-keeper-preview { order:-2; }
+  .la-fit__left .la-row { order:1; justify-content:center; gap:6px; }
+  .la-fit__left .la-quiet-line { font-size:.88em; }
+  .la-shop-mirror { flex:1 1 110px; }
+  .la-shop-mirror .la-price-chip { padding: 3px 6px; font-size:.85em; }
+  .la-overlay__panel--fit { padding: 10px; }
+  .la-overlay__panel--fit .la-overlay__header { margin-bottom: 8px; gap: 4px; }
+  .la-overlay__panel--fit .la-overlay__header .la-btn { margin: 0; padding: 6px; }
+  .la-fit { gap: 8px; }
   .la-fit__left .la-keeper-preview {
     width: ${feel.preview.fitSizeNarrowPx}px !important;
     height: ${feel.preview.fitSizeNarrowPx}px !important;
   }
   .la-fit__left .la-keeper-preview canvas { width: 100% !important; height: 100% !important; }
+}
+@media (max-width: 640px) {
+  .la-fit__left .la-btn { font-size: .85em; min-height: 44px; padding: 5px 8px; }
+  .la-shop-mirror { gap:4px; }
+  .la-fit__left .la-quiet-line { line-height:1.22; }
+  .la-fit__left .la-row .la-btn svg { display:none; }
+  .la-fit__left .la-row { flex-basis:100%; }
+}
+@media (max-width: 365px), (max-width: 640px) and (max-height: 730px) {
+  .la-fit__left .la-keeper-preview { width: 94px !important; height: 94px !important; }
+  .la-fit__left { max-height: 38vh; }
+  .la-fit__left .la-btn svg, .la-fitrow__actions .la-btn svg { display:none; }
+  .la-fit__left .la-btn, .la-fitrow .la-btn { font-size: 14px; min-height:44px; padding: 4px 7px; }
+  .la-fit__left .la-quiet-line { font-size: 14px; }
+  .la-fitrow__actions { gap:4px; }
+  .la-shop-mirror .la-price-chip { font-size: 14px; }
 }
 .la-card {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -601,6 +657,10 @@ button.la-fitrow { cursor: pointer; }
   z-index: 50; display: flex; flex-direction: column; gap: 8px; align-items: center;
   pointer-events: none;
 }
+/* The till receipt can land beside the lower edge of the rack. Keep
+   the coin sound above the fitting room, clear of Undo and Wear this. */
+:root:has(.la-shop-pay) .la-caption-layer { top: 1px; bottom: auto; gap: 2px; width: 100%; flex-flow: row wrap; justify-content: center; }
+:root:has(.la-shop-pay) .la-caption-chip { padding: 1px 6px; font-size: 14px; }
 /* In a job the captions sit in the bottom bar's empty middle, clear of the
    pieces and of every button. A phone's bar has no middle, so there they
    shrink into the gap above it. */

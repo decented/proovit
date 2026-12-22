@@ -1,6 +1,6 @@
-import { newPlaces, placeNames } from '../../worlds/valley/contract';
+import { newPlaces, projectNames } from '../../worlds/valley/contract';
 import type { Skill, PracticeResult } from '@core/session/practicalSkills';
-import { allocateVillage, arrange, arrangeVillageProject, completeVillageOrder, nextVillageOrder, startVillageOrder, sites,
+import { allocateVillage, arrange, arrangeVillageProject, completeVillageOrder, nextVillageOrder, startVillageOrder, showVillageOrderCue, sites,
   supplies, unallocated, villageOrder, villageProject, villageProjectFeedback, villagePattern, villageView,
   festivalState, festivalPattern, festivalLine, villageBunting, festivalMismatch, flagColours,
   finishFestival, nextFestival, placeFestivalFlag, type Flag, type Site, type Village } from '@core/session/village';
@@ -32,12 +32,13 @@ export function square(
   audio: AudioPromptService,
   reduced: boolean,
   travel: (stop: Stop) => void,
-  save: (v: Village, skill?: Skill, result?: PracticeResult) => void,
+  save: (v: Village, skill?: Skill, result?: PracticeResult, check?: import('@core/session/practicalEvidence').PracticalCheck) => void,
   onFallback?: () => void,
 ) {
   const railway = session.railway();
   const gifts = Object.fromEntries(newPlaces.map(id=>[id,session.project?.(id).gifts ?? 0]));
-  const contributions = newPlaces.filter(id=>gifts[id]).map(id=>placeNames[id]+' × '+gifts[id]);
+  const contributions = [...newPlaces,...(['farm','factory','depot','village'] as const)]
+    .filter(id=>session.project?.(id).gifts).map(id=>projectNames[id]+' × '+session.project(id).gifts);
   let village = session.village();
   let site: Site | undefined;
   let festival = false, freeFlags = false;
@@ -112,10 +113,6 @@ export function square(
   feedback.setAttribute('role', 'status');
   function toggleOrder() {
     orderOpen = !orderOpen;
-    if (site && orderOpen && !village.projects?.[site]) {
-      village = startVillageOrder(village,site,session.challenge?.(site==='parts'?'groups':'sharing').level);
-      save(village);
-    }
     orderFeedback = '';
     paint();
   }
@@ -303,6 +300,8 @@ export function square(
     }
   }
   function paintProject(s: Site) {
+    const skill = s === 'parts' ? 'groups' : 'sharing';
+    const difficulty = session.challenge?.(skill);
     const p = villageProject(village, s);
     const order = villageOrder(s, p);
     const toggleKey = orderOpen ? 'village.order.close' : p.allocation.some(n => n > 0) && !p.done ? 'village.order.reopen' : 'village.order.open';
@@ -322,15 +321,18 @@ export function square(
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.projectAction : undefined;
     projectBody.replaceChildren(h('p', 'vs-order-prompt', t('village.order.' + s, { total: order.total, groups: order.groups, each: order.each })));
     if (land && !p.done) projectBody.append(h('p', 'vs-place-hint', t('village.order.tap')));
-    const skill = s === 'parts' ? 'groups' : 'sharing';
-    const difficulty = session.challenge?.(skill);
-    if (difficulty?.help && !p.done) projectBody.append(h('p','vs-place-hint', order.sharing
+    if (p.cueShown && !p.done) projectBody.append(h('p','vs-place-hint', order.sharing
       ? 'Try one in each place, then another in each. Keep the rows even.'
       : 'Fill one box with '+order.each+' parts before starting another.'));
     function change(next: Village, result?: PracticeResult) {
       if (next === village && !result) return;
       village = next;
-      save(village, result ? skill : undefined, result);
+      save(village, result ? skill : undefined, result, result ? {
+        context: 'village.' + s, primary:skill, subskill:order.sharing?'equal distribution':'fixed group size', version:1, level:p.level ?? 1, problem: (p.serial ?? 0) + '-' + p.round,
+        decisions: { [skill]: [order.total, ...[...p.allocation].sort((a, b) => a - b)] },
+        method: 'objects', tools: ['containers'], automatic: p.cueShown === true,
+        requested: false, response: [...p.allocation], results: { [skill]: result === 'success' },
+      } : undefined);
       paint();
     }
     const remaining = unallocated(s, p);
@@ -415,6 +417,15 @@ export function square(
     }
   }
   function paint() {
+    if (site && orderOpen) {
+      const difficulty = session.challenge?.(site === 'parts' ? 'groups' : 'sharing');
+      let next = startVillageOrder(village, site, difficulty?.level);
+      if (difficulty?.help) next = showVillageOrderCue(next, site);
+      if (next !== village) {
+        village = next;
+        save(village);
+      }
+    }
     const shown = state();
     const active = !!site || festival;
     board.classList.toggle('vs-inspecting', active);
@@ -473,6 +484,19 @@ export function square(
         inspect,
         selectFlag,
         addToOrder,
+        undefined,
+        (target) => {
+          if (orderOpen || !site) return;
+          if (!villageProject(village, site).done) {
+            toggleOrder();
+            return;
+          }
+          // The display fills in order. A tap on the next empty space adds
+          // one item. The last occupied space returns one to the store.
+          const count = state().delivered[site];
+          if (target === count && count < 3) resize(site, 1);
+          else if (target === count - 1 && !minus.disabled) resize(site, -1);
+        },
       );
     })
     .catch(() => {

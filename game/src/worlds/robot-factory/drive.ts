@@ -1,3 +1,4 @@
+import {playCamera} from '../playCamera';
 import { lightFloor } from './lightFloor';
 import { tilePoint } from '@core/session/lightTrail';
 import * as T from 'three';
@@ -119,8 +120,10 @@ export function drive(
   }
   function render() {
     if (!width || !height) return;
-    const behind = width < height ? 7 : 6.35;
-    camera.position.set(centre.x, 5.3, centre.z + behind);
+    zoom.enable(!editing);
+    const factor=editing?1:zoom.distance;
+    const behind=(width<height?9.4:8.1)*factor;
+    camera.position.set(centre.x, 0.3+7.6*factor**1.35, centre.z + behind);
     camera.lookAt(centre.x, 0.3, centre.z - 2.65);
     camera.updateMatrixWorld();
     bot.position.set(p.x, 0.035, p.z);
@@ -362,6 +365,7 @@ export function drive(
   document.addEventListener('visibilitychange', stop);
   const observer = new ResizeObserver(resize);
   host.append(canvas);
+  const zoom=playCamera(host,canvas,'factory',reduced,render);
   observer.observe(host);
   show(yard);
   resize();
@@ -402,6 +406,7 @@ export function drive(
       wake();
     },
     destroy() {
+      zoom.destroy();
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();

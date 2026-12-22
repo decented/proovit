@@ -10,15 +10,18 @@ export type SailSite = 'market' | 'buoy';
 export interface BridgeDraft {
   target: number;
   pieces: number[];
+  guided?: true;
 }
 export interface CraneDraft {
   load: number;
   weights: number[];
+  guided?: true;
 }
 export interface BoatDraft {
   rows: number;
   columns: number;
   tiles: number[];
+  guided?: true;
 }
 export interface Bridge {
   pieces: number[];
@@ -38,6 +41,7 @@ export interface Boat extends BoatDraft {
 }
 
 export interface BaySave {
+  works?: import('./glasshouse/workshop').Works;
   bridge?: BridgeDraft;
   crane?: CraneDraft;
   boat?: BoatDraft;
@@ -90,18 +94,23 @@ function paint(value: unknown): Paint {
 function bridgeDraft(value: unknown): BridgeDraft | undefined {
   const obj = record(value);
   const pieces = integers(obj.pieces, 1, 4, 12);
-  if (integer(obj.target, 3, 11) && pieces) return { target: obj.target, pieces };
+  if (integer(obj.target, 3, 11) && pieces)
+    return { target: obj.target, pieces, ...(obj.guided === true ? { guided: true } : {}) };
 }
 function craneDraft(value: unknown): CraneDraft | undefined {
   const obj = record(value);
   const weights = integers(obj.weights, 1, 4, 16);
-  if (integer(obj.load, 2, 12) && weights) return { load: obj.load, weights };
+  if (integer(obj.load, 2, 12) && weights)
+    return { load: obj.load, weights, ...(obj.guided === true ? { guided: true } : {}) };
 }
 function boatDraft(value: unknown): BoatDraft | undefined {
   const obj = record(value);
   const tiles = integers(obj.tiles, 0, 11, 12);
   if (integer(obj.rows, 1, 3) && integer(obj.columns, 2, 4) && tiles) {
-    return { rows: obj.rows, columns: obj.columns, tiles: [...new Set(tiles)] };
+    return {
+      rows: obj.rows, columns: obj.columns, tiles: [...new Set(tiles)],
+      ...(obj.guided === true ? { guided: true } : {}),
+    };
   }
 }
 function entries<T>(value: unknown, parse: (value: unknown) => T | undefined): T[] {
@@ -117,6 +126,7 @@ function entries<T>(value: unknown, parse: (value: unknown) => T | undefined): T
 export function restoreBay(value: unknown): BaySave {
   const obj = record(value);
   const save: BaySave = {
+    ...(obj.works && typeof obj.works==='object'?{works:obj.works as BaySave['works']}:{}),
     bridge: bridgeDraft(obj.bridge),
     crane: craneDraft(obj.crane),
     boat: boatDraft(obj.boat),

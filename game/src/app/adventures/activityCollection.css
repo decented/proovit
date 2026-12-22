@@ -1,0 +1,68 @@
+.journey .activity-collection {
+  --activity-paper: #fffdf4;
+  max-width: 1110px;
+  padding-top: clamp(16px, 3vw, 36px);
+}
+.activity-collection .journey-heading { align-items: start; }
+.activity-collection .journey-heading p { max-width: 50ch; }
+.activity-contents, .activity-shelf { display: grid; gap: 14px; }
+.activity-shelf:empty { display: none; }
+.activity-shelf h2 { margin: 8px 0 0; color: #28594e; font-size: 1.35em; }
+.activity-shelf > p { color: #40594e; }
+.activity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); gap: 16px; }
+.activity-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  color: #263f38;
+  background: var(--activity-paper);
+  border: 1px solid color-mix(in srgb, var(--card-ink) 60%, white);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--card-ink) 25%, white), 0 7px 14px #23442312;
+}
+.activity-picture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  color: white;
+  background: var(--card-ink);
+  font-weight: 700;
+  background-image: radial-gradient(circle at 90% 20%, #ffffff25 1px, transparent 1.5px);
+  background-size: 12px 12px;
+}
+.activity-picture svg {
+  flex: none;
+  padding: 8px;
+  box-sizing: content-box;
+  color: var(--card-ink);
+  background: var(--activity-paper);
+  border-radius: 50%;
+}
+.activity-card-body { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.activity-card h3 { margin: 0; font-weight: 800; line-height: 1.2; font-size: 1.13em; color: var(--card-ink); overflow-wrap: anywhere; }
+.activity-card-body .la-btn, .activity-pdf { margin-top: auto; }
+.activity-pdf {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 24px;
+  padding: 10px 16px;
+  background: var(--card-ink);
+  color: white;
+  text-align: center;
+  font-weight: 750;
+}
+.activity-pdf:focus-visible { outline: 3px solid #152f57; outline-offset: 3px; box-shadow: 0 0 0 5px #ffdb68; }
+.activity-message { font-size: .9em; color: #465f45; }
+.potter .valley-bar .activity-trigger { background: #fff9eb; }
+.potter .valley-bar .activity-trigger.is-new, .activity-trigger.is-new { background: #ffe9a5; border-color: #8a5e2e; color: #60441d; }
+@media (max-width: 660px) {
+  .potter .valley-bar .activity-trigger svg, .potter .valley-bar:not(.vs-header):has(.activity-trigger) button svg { display: none; }
+  .potter .valley-bar:has(.activity-trigger) button { min-width: 0; padding-inline: 9px; flex: 1 1 0; }
+}
+.high-contrast .activity-card, .high-contrast .activity-pdf { border: 2px solid currentColor; }
+.activity-offline { color: #40594e; font-size: .93em; }
+
+.activity-collection .journey-problem:empty { display: none; }

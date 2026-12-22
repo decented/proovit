@@ -71,7 +71,7 @@ describe('Wildwood scene actions and durable consequences', () => {
       reload.act('wood-dir-' + draft.legs[draft.leg]!.direction);
     }
     expect(reload.data().trail).not.toBeNull();
-    expect(reload.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'success', jobs: 1, gifts: 1 });
+    expect(reload.outcomes.at(-1)).toEqual({ skill: 'direction', result: 'supported', jobs: 1, gifts: 1 });
     reload.act('wood-watch-fox');
     expect(reload.current().message).toMatch(/fox/);
     const before = reload.data().trail;
@@ -96,7 +96,7 @@ describe('Wildwood scene actions and durable consequences', () => {
     game.act('wood-box-3');
     game.act('wood-check-nest');
     expect(game.data().nest?.boxes).toEqual([true, true, true, false, false]);
-    expect(game.outcomes.at(-1)).toEqual({ skill: 'groups', result: 'success', jobs: 1, gifts: 1 });
+    expect(game.outcomes.at(-1)).toEqual({ skill: 'groups', result: 'supported', jobs: 1, gifts: 1 });
     game.act('wood-perch-2');
     expect(game.data().perch).toBe(2);
     const reload = harness(game.data());
@@ -123,7 +123,7 @@ describe('Wildwood scene actions and durable consequences', () => {
     game.act('wood-can-small');
     game.act('wood-can-small');
     game.act('wood-check-pool');
-    expect(game.outcomes.at(-1)).toEqual({ skill: 'capacity', result: 'success', jobs: 1, gifts: 1 });
+    expect(game.outcomes.at(-1)).toEqual({ skill: 'capacity', result: 'supported', jobs: 1, gifts: 1 });
     game.act('wood-lily-1');
     expect(game.data().lilies[1]).toBe(true);
     expect(game.data().frogSpot).toBe(1);
@@ -150,8 +150,17 @@ describe('Wildwood scene actions and durable consequences', () => {
     expect(start.scene.getObjectByName('Frog waiting for water')).toBeDefined();
     expect(start.message).toContain('Morning');
     expect(start.animate).toBeDefined();
-    start.animate!(1.7);
-    expect(fox.position.distanceTo(original)).toBeGreaterThan(0.15);
+    // The fox listens before it sets off. Check both the pause and its first walk.
+    start.animate!(1);
+    expect(fox.position.distanceTo(original)).toBeLessThan(0.01);
+    let furthest = 0;
+    for (let frame=31; frame<=150; frame++) {
+      const before = fox.position.clone();
+      start.animate!(frame/30);
+      expect(fox.position.distanceTo(before)).toBeLessThan(0.03);
+      furthest = Math.max(furthest, fox.position.distanceTo(original));
+    }
+    expect(furthest).toBeGreaterThan(0.3);
     game.act('wood-follow-fox');
     expect(game.data().foxStop).toBe(1);
     expect(game.current().walkTo).toHaveLength(2);

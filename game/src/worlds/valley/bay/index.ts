@@ -1,3 +1,4 @@
+import {glasshouse} from './glasshouse';
 import * as T from 'three';
 import type { Skill } from '@core/session/practicalSkills';
 import type { Action, Outcome, PlaceFrame, PlaceGame } from '../contract';
@@ -58,6 +59,7 @@ const improvements: Record<Job, string> = {
 
 export const createBay: PlaceGame = (ctx) => {
   let save = restoreBay(ctx.saved);
+  const works=glasshouse(ctx,save.works,(works,outcome)=>update({...save,works},'',outcome));
   let active: Job | undefined;
   let selection = {
     bridge: save.bridges.length - 1,
@@ -68,9 +70,15 @@ export const createBay: PlaceGame = (ctx) => {
   let round: DeliveryRun | undefined;
   let feedback = '';
 
+  function guided(next: BaySave, job: Job): BaySave {
+    const draft = next[job];
+    return draft && !draft.guided ? { ...next, [job]: { ...draft, guided: true } } : next;
+  }
   function update(next: BaySave, note = '', outcome?: Outcome, animate?: Job | 'bell') {
     round = undefined;
-    save = next;
+    // Persist exposure on this draft. A new problem can earn independent credit.
+    save = active && (outcome?.result === 'miss' || outcome?.result === 'hint' ||
+      (!note && ctx.challenge(skills[active]).help)) ? guided(next, active) : next;
     feedback = note;
     motion = animate;
     ctx.change(save, outcome);
@@ -83,6 +91,7 @@ export const createBay: PlaceGame = (ctx) => {
     const built = job === 'bridge' ? save.bridges : job === 'crane' ? save.loads : save.boats;
     selection[job] = built.length - 1;
     if (!save[job] && !built.length) start(job);
+    else if (save[job] && !save[job]?.guided && ctx.challenge(skills[job]).help) update(guided(save, job));
     else ctx.redraw();
   }
   function start(job: Job) {
@@ -120,7 +129,7 @@ export const createBay: PlaceGame = (ctx) => {
       (job === 'bridge' ? next.bridges.length : job === 'crane' ? next.loads.length : next.boats.length) - 1;
     update(next, note + ' Building supplies are ready for the village.', {
       skill: skills[job],
-      result: 'success',
+      result: save[job]?.guided ? 'supported' : 'success',
       jobs: 1,
       gifts: 1,
     });
@@ -228,6 +237,8 @@ export const createBay: PlaceGame = (ctx) => {
   }
 
   function frame(): PlaceFrame {
+    const bench=works.render();
+    if(bench)return bench;
     const scene = new T.Group();
     scene.name = 'Builder’s Yard and harbour';
     const actions: Action[] = [];
@@ -346,22 +357,25 @@ export const createBay: PlaceGame = (ctx) => {
           });
         }
       }
+      for(const action of actions)if(action.id!=='bay-round')action.pin=false;
+      works.quay(scene,actions,tools);
       const complete = save.bridges.length + save.loads.length + save.boats.length;
       const requested = nextStop(save);
       message = waitingCargo(save, requested)
         ? `${cargoNames[requested][0]!.toUpperCase() + cargoNames[requested].slice(1)} is waiting at the ${titles[requested].toLowerCase()}. Carry it to Milo or tap his green cart to collect it.`
         : complete || save.rounds
           ? `The builders are pottering about. ${yardNeeds[requested]} Drive your creations or explore the yard.`
-          : 'Milo’s work crew needs timber. Walk to the bridge works where the little red cart is waiting, or explore the crane and boat slip.';
+          : 'Can we get Milo’s plants under cover? Tap the seedling cart, stone crates or glasshouse. You can also explore the harbour.';
       return {
         scene,
         actions,
+        tools,
         carried: delivery.carried,
         invitation: save.carrying
           ? 'bay-round'
           : waitingCargo(save, requested)
             ? 'carry-' + requested
-            : 'bay-' + requested,
+            : works.first,
         message:
           feedback ||
           (save.carrying

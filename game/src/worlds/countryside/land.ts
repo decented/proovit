@@ -1,3 +1,4 @@
+import {playCamera} from '../playCamera';
 import { newPlaces, type Place } from '../valley/contract';
 import { landmarks, addLandmarks, villageGifts } from './landmarks';
 import * as T from 'three';
@@ -136,6 +137,7 @@ export function openLand(
   selectFlag?: (slot: number) => void,
   addToOrder?: (target: number) => void,
   visitExtra?: (id: Place) => void,
+  beginOrder?: (target: number) => void,
 ) {
   const renderer = factoryRenderer();
   renderer.outputColorSpace = T.SRGBColorSpace;
@@ -383,10 +385,11 @@ export function openLand(
     camera.top = (height + header) * unit / 2;
     camera.bottom = (-height + header) * unit / 2;
   }
+  const zoom=inspect?playCamera(host,canvas,'village',reduced,()=>{labelsDirty=true;render()}):undefined;
   function frameVillage() {
     const tall = 1 - T.MathUtils.smoothstep(width / height, 0.5, 1.3);
     const angle = tall * 1.32;
-    const villageOffset = new T.Vector3(Math.sin(angle) * 17, 27, Math.cos(angle) * 17);
+    const villageOffset = new T.Vector3(Math.sin(angle) * 22, 19, Math.cos(angle) * 22);
     camera.position.copy(villageOffset);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
@@ -408,7 +411,10 @@ export function openLand(
     camera.bottom = -height * unit / 2;
   }
   function villageLabels() {
-    const occupied: { x: number; y: number; w: number; h: number }[] = [];
+    const occupied: { x: number; y: number; w: number; h: number }[] = [
+      {x:0,y:58,w:158,h:62},
+      {x:width*.23,y:height*.37,w:width*.54,h:height*.26},
+    ];
     const intro = host.closest('.vs-page')?.querySelector<HTMLElement>('.vs-intro');
     const introTop = intro ? intro.getBoundingClientRect().top - host.getBoundingClientRect().top : height - 70;
     const bottom = Math.min(height - 8, introTop - 8);
@@ -420,7 +426,7 @@ export function openLand(
       const w = button.offsetWidth, h = button.offsetHeight;
       const pad = 7;
       const candidates = [];
-      for (const dy of [-h - 7, 8, -h * 2 - 14, h + 16, -h * 3 - 21, h * 2 + 24])
+      for (const dy of [-h - 7, 8, -h * 2 - 14, h + 16, -h * 3 - 21, h * 2 + 24, -h*4-28,h*3+32, -h*5-35,h*4+40])
         for (const dx of [0, -w * .7, w * .7, -w * 1.3, w * 1.3]) candidates.push([dx, dy]);
       const boxes = candidates.map(([dx, dy]) => ({
         x: T.MathUtils.clamp(x - w / 2 + dx!, pad, width - w - pad),
@@ -442,6 +448,8 @@ export function openLand(
     if (!width || !height || disposed) return;
     const home = isHomeMap();
     const square = isVillageSquare();
+    zoom?.enable(square);
+    camera.zoom=square?1/(1.1*(zoom?.distance??1)):1;
     if ((home || square) && !labelsDirty && !homeZoom) {
       renderer.render(scene, camera);
       return;
@@ -750,18 +758,21 @@ export function openLand(
       if (selected !== undefined) selectFlag(selected);
       return;
     }
-    if (view.project && view.project !== 'festival' && view.allocation && addToOrder) {
+    if (view.project && view.project !== 'festival' && addToOrder) {
       const bounds = canvas.getBoundingClientRect();
       let closest: number | undefined;
       let best = 45;
-      landscape.allocationPoints[view.project].slice(0, view.allocation.length).forEach((point, target) => {
+      landscape.allocationPoints[view.project].slice(0, view.allocation?.length).forEach((point, target) => {
         projected.copy(point).project(camera);
         const x = (projected.x * 0.5 + 0.5) * width;
         const y = (0.5 - projected.y * 0.5) * height;
         const distance = Math.hypot(event.clientX - bounds.left - x, event.clientY - bounds.top - y);
         if (distance < best) { closest = target; best = distance; }
       });
-      if (closest !== undefined) addToOrder(closest);
+      if (closest !== undefined) {
+        if (view.allocation) addToOrder(closest);
+        else beginOrder?.(closest);
+      }
       return;
     }
     const targets = view.focus === 'map' ? stops : view.focus === 'village' && !view.project ? projects : [];
@@ -826,6 +837,7 @@ export function openLand(
   canvas.addEventListener('pointermove', onHover);
   canvas.addEventListener('pointerleave', onLeave);
   function destroy() {
+    zoom?.destroy();
     if (disposed) return;
     disposed = true;
     if (frame) cancelAnimationFrame(frame);

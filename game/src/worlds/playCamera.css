@@ -1,0 +1,37 @@
+.journey .play-zoom {
+  position: absolute;
+  left: 8px;
+  top: 72px;
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  z-index: 3;
+  pointer-events: none;
+}
+.journey .play-zoom[hidden] {
+  display: none;
+}
+.journey .play-zoom button {
+  font: 700 22px/1 system-ui;
+  color: #214438;
+  background: #fffbeded;
+  border: 2px solid #76553366;
+  border-radius: 50%;
+  padding: 0;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  box-shadow: 0 2px 3px #20383333;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.journey .play-zoom button:focus-visible {
+  outline: 3px solid #125294;
+}
+@media (max-height: 500px) {
+  .journey .play-zoom {
+    top: 60px;
+    flex-direction: row;
+  }
+}

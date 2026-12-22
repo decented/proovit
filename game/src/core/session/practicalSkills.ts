@@ -1,9 +1,12 @@
-import { isIndependentOutcome } from '../evidence/independence';
 import type { ItemState } from '../types';
 
 export const skills = [
   'length',
   'balance',
+  'mass',
+  'fit',
+  'data',
+  'fraction',
   'groups',
   'direction',
   'capacity',
@@ -17,7 +20,7 @@ export const skills = [
   'time',
 ] as const;
 export type Skill = (typeof skills)[number];
-export type PracticeResult = 'success' | 'miss' | 'hint';
+export type PracticeResult = 'success' | 'miss' | 'hint' | 'supported';
 export type Level = 1 | 2 | 3;
 export interface Challenge {
   level: Level;
@@ -31,6 +34,9 @@ export interface SkillState {
   assisted: boolean;
   successes: number;
   baseline: Level;
+  lastDecision?:string;
+  // One small record per authored job, retained when old attempt detail expires.
+  contexts?:Record<string,{level:Level; decision?:string}>;
 }
 export type SkillRecord = Partial<Record<Skill, SkillState>>;
 const related: Partial<Record<Skill, RegExp>> = {
@@ -48,7 +54,7 @@ export function skillBaseline(skill: Skill, items: readonly ItemState[]): Level 
   for (const item of items) {
     if (!match.test(item.atomId)) continue;
     if (['secure', 'durable', 'maintenance'].includes(item.masteryState)) secure.add(item.atomId);
-    if (item.recentOutcomes.some((o) => o.scored && o.correct && !o.hinted && isIndependentOutcome(o)))
+    if (item.recentOutcomes.some((o) => o.scored && o.correct && !o.hinted && o.independent===true))
       independent.add(item.atomId);
   }
   return secure.size >= 3 || independent.size >= 6 ? 3 : secure.size >= 1 || independent.size >= 2 ? 2 : 1;
@@ -72,7 +78,9 @@ export function skillState(record: SkillRecord | undefined, skill: Skill, base: 
   // It must not repeatedly undo a deliberate step back after practice.
   const baseline = [1, 2, 3].includes(saved.baseline) ? saved.baseline : 1;
   return {
+    ...(saved.contexts && typeof saved.contexts==='object'?{contexts:saved.contexts}:{}),
     level: base > baseline && base > saved.level ? base : saved.level,
+    ...(typeof saved.lastDecision==='string'?{lastDecision:saved.lastDecision}:{}),
     independent: natural(saved.independent),
     pressure: natural(saved.pressure),
     attempts: natural(saved.attempts),
@@ -85,6 +93,12 @@ export function challenge(s: SkillState): Challenge {
   return { level: s.level, help: s.pressure > 0 || s.assisted };
 }
 export function observe(s: SkillState, result: PracticeResult): SkillState {
+  if (result === 'supported') {
+    // Give credit for the work. Fade the automatic cue after a clean guided
+    // example, so a new problem can be attempted independently.
+    return { ...s, successes: s.successes + 1, pressure: s.assisted ? 1 : 0,
+      attempts: 0, assisted: false, independent: 0 };
+  }
   if (result !== 'success') {
     // Repeating the hint on a single problem is one request, not several errors.
     if (result === 'hint' && s.assisted) return s;

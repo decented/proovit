@@ -10,6 +10,15 @@ const roots = [resolve(process.argv[2]), resolve('dist-site')];
 const stamps = roots.map(
   (root) => readFileSync(join(root, 'play/sw.js'), 'utf8').match(/__CACHE_VERSION = "(\w+)"/)[1],
 );
+// Release checks must identify the installation being upgraded. Keep
+// historical migration fixtures available without mistaking them for live.
+if (process.env.PUBLIC_BUILD) {
+  assert.equal(stamps[0], process.env.PUBLIC_BUILD, 'Prior worker differs from the expected public build');
+  assert.ok(
+    readFileSync(join(roots[0], 'play/index.html'), 'utf8').includes('content="' + stamps[0] + '"'),
+    'Prior HTML and worker disagree',
+  );
+}
 assert.notEqual(...stamps);
 const builds = [];
 for (const outDir of roots)
@@ -62,9 +71,18 @@ try {
   console.log('Updating', ...stamps);
   for (const name of ['Robin', 'Ash']) {
     await page.goto(base);
+    const map = page.locator('[data-land-target="farm"]:visible');
+    await map.or(page.locator('input').first()).or(button('New keeper')).first().waitFor();
+    if (await map.count()) await hit('Keepers');
     if (name === 'Ash') await hit('New keeper');
     await page.locator('input').first().fill(name);
-    await hit('Off to the farm');
+    const old = button('Off to the farm');
+    await old.or(button('Straight into play')).first().waitFor();
+    if (await old.isVisible()) await hit('Off to the farm');
+    else {
+      await hit('Straight into play');
+      await map.click();
+    }
     await hit("I'll look round myself");
     await hit('Go on');
     await button('Farm menu').waitFor();
@@ -80,6 +98,8 @@ try {
   // Leave the running farm so its final onboarding and time writes settle
   // in the prior version before comparing whole records.
   await page.goto(base);
+  await button('New keeper').or(button('Keepers')).first().waitFor();
+  if (await button('Keepers').isVisible()) await hit('Keepers');
   await button('New keeper').waitFor();
   await until(
     async () => (await snapshot())[1].every((w) => w.current.onboarding?.status === 'skipped'),
